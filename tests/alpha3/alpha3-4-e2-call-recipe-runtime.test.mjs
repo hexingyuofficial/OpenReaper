@@ -966,6 +966,52 @@ describe("Alpha3.4-E2 call_recipe runtime", () => {
     assert.equal(stageCalls, 0);
   });
 
+  it("preserves Recipe Undo blockers and gives state-aware recovery steps", async () => {
+    const { runtime } = makeRuntime({ undoController: {
+      async begin() {
+        const error = new Error("A Recipe Undo transaction is already active.");
+        error.code = "QUEUE_CONFLICT";
+        error.outcome = "unknown";
+        error.reconciliation_required = true;
+        error.details = {
+          blocker: "recipe_undo_transaction_state_uncertain",
+          outcome: "unknown",
+          zero_write: false,
+          active_transaction_id: "undo-active-1",
+          active_transaction: {
+            transaction_id: "undo-active-1",
+            project_ref: "project:path:/tmp/session.rpp",
+            label: "OpenReaper Recipe: fixture",
+            owner: "owner-current",
+            generation: 8,
+            mutation_may_have_happened: true,
+            close_outcome_unknown: false,
+            active_project_matches: true,
+            ignored_untrusted_field: "must not leak",
+          },
+          ignored_untrusted_field: "must not leak",
+        };
+        throw error;
+      },
+      async end() { throw new Error("must not close"); },
+    } });
+    const saved = await saveFixture(runtime);
+    const failed = await runtime.call_recipe({
+      operation: "run",
+      ...exactIdentity(saved),
+      inputs: { track_name: "Dialog" },
+    });
+
+    assert.equal(failed.ok, false);
+    assert.equal(failed.execution_truth.mutation, "unknown");
+    assert.equal(failed.error.details.undo_error.details.blocker, "recipe_undo_transaction_state_uncertain");
+    assert.equal(failed.error.details.undo_error.details.active_transaction.transaction_id, "undo-active-1");
+    assert.equal("ignored_untrusted_field" in failed.error.details.undo_error.details, false);
+    assert.equal(failed.recovery.required_action, "inspect_active_project_and_transaction_before_any_retry");
+    assert.match(failed.recovery.safe_next_step, /Do not retry or force-close/);
+    assert.equal(failed.recovery.active_transaction.generation, 8);
+  });
+
   it("keeps verified mutation truth separate when Whole-Recipe Undo close proof fails", async () => {
     let endCalls = 0;
     const { runtime } = makeRuntime({

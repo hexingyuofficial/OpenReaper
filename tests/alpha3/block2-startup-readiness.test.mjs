@@ -63,8 +63,8 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
 
       const source = readFileSync(startPath, "utf8");
       assert.doesNotMatch(source, /clickUniqueExactButton|click matchingElement|startup-status=needs_user_consent/u);
-      assert.match(source, /OpenReaper never clicks or closes REAPER windows/u);
-      assert.match(source, /STARTUP_USER_ACTION_REQUIRED/u);
+      assert.match(source, /OpenReaper does not inspect REAPER windows/u);
+      assert.doesNotMatch(source, /run_startup_dialog_observer|STARTUP_USER_ACTION_REQUIRED/u);
       assert.match(source, /--recover-existing/u);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -136,65 +136,20 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
     assert.match(source, /if expected_launcher and expected_launcher ~= "" then/u);
   });
 
-  it("classifies startup windows read-only and preserves the session for recovery", () => {
+  it("keeps startup readiness independent of window inspection and preserves REAPER on failure", () => {
     const source = readFileSync(START_HELPER, "utf8");
     assert.match(source, /--recover-existing/u);
     assert.match(source, /verified_existing_reaper_pid\(\)/u);
     assert.match(source, /startup-mode=attach_existing(?:_explicit)?/u);
     assert.match(source, /SAME_INSTANCE_BRIDGE_ACTION_REQUIRED/u);
-    assert.match(source, /cannot restart (?:its|a) stopped Bridge/u);
-    assert.match(source, /existing session could not be safely verified; refusing to launch another REAPER/u);
     assert.match(source, /OPENREAPER_SESSION_ROOT="\$\{SESSION_ROOT\}"/u);
-    assert.match(source, /if windowTitle is "Project Load Warning" then/u);
-    assert.match(source, /my uiTextAreaContains\(reaperWindow, "in an off-line state", "filenames should be preserved"\)/u);
-    assert.doesNotMatch(source, /combinedText|uiTextContains\(reaperWindow/u);
-    assert.doesNotMatch(source, /clickUniqueExactButton|click matchingElement|perform action/u);
-    assert.match(source, /return "blocked_missing_media:choice=Ignore all missing files"/u);
-    assert.match(source, /return "blocked_missing_media_offline_warning:choice=OK"/u);
-    assert.match(source, /set windowSubrole to subrole of reaperWindow as text/u);
-    const windowClassificationIndex = source.lastIndexOf('set windowSubrole to ""');
-    const deepTreeScanIndex = source.indexOf("set hasIgnoreMissingFiles to false");
-    assert.ok(windowClassificationIndex >= 0 && deepTreeScanIndex > windowClassificationIndex, "window subrole must be classified before deep accessibility scans");
-    assert.match(source, /set isPotentialDialog to windowSubrole is "AXDialog" or windowSubrole is "AXSheet" or windowTitle is "Project Load Warning"/u);
-    assert.match(source, /on isExactReaScriptRunStatusWindow\(theWindow, hasRunningReaScriptMainWindow\)[\s\S]+windowTitle is "Window" and windowRole is "AXWindow" and windowSubrole is "AXDialog" and windowWidth > 0 and windowWidth is less than or equal to 96 and windowHeight > 0 and windowHeight is less than or equal to 48 and windowButtonCount is 1[\s\S]+end isExactReaScriptRunStatusWindow/u);
-    assert.match(source, /on isNamedReaScriptStatusWindow\(theWindow, windowTitle\)[\s\S]+windowTitle is not "Scripts on" and windowTitle is not "Scripts On"[\s\S]+end isNamedReaScriptStatusWindow/u);
-    assert.match(source, /if \(subrole of candidateWindow as text\) is "AXStandardWindow" and \(name of candidateWindow as text\) contains "\[ReaScript: Run\]" then[\s\S]+set hasRunningReaScriptMainWindow to true/u);
-    assert.match(source, /set isReaScriptRunStatusWindow to isPotentialDialog and my isExactReaScriptRunStatusWindow\(reaperWindow, hasRunningReaScriptMainWindow\)[\s\S]+set sawReaScriptRunStatusWindow to true[\s\S]+set isPotentialDialog to false/u);
-    assert.match(source, /if not isReaScriptRunStatusWindow then set isReaScriptRunStatusWindow to my isNamedReaScriptStatusWindow\(reaperWindow, windowTitle\)/u);
-    assert.match(source, /if not isPotentialDialog and not isReaScriptRunStatusWindow then/u);
-    assert.match(source, /if sawReaScriptRunStatusWindow then return "ignored_reascript_run_status_window"/u);
-    assert.match(source, /if isPotentialDialog then/u);
-    assert.match(source, /if windowSubrole is "AXDialog" or windowSubrole is "AXSheet" then/u);
-    assert.match(source, /if windowSubrole is "AXDialog" or windowSubrole is "AXSheet" then\s+if windowTitle contains "Evaluation"/u);
-    assert.match(source, /if windowSubrole is not "AXWindow" and windowSubrole is not "AXStandardWindow" and windowSubrole is not "" then\s+return "blocked_unknown_dialog:title="/u);
-    assert.match(source, /STARTUP_DIALOG_TIMEOUT_SECONDS="\$\{OPENREAPER_STARTUP_DIALOG_TIMEOUT_SECONDS:-15\}"/u);
-    assert.match(source, /perl -e 'my \$seconds = shift @ARGV; alarm \$seconds; exec @ARGV or die/u);
-    assert.match(source, /"\$\{dialog_timeout_seconds\}"[\s\\]+\/usr\/bin\/osascript - "\$\{reaper_pid\}"/u);
-    assert.match(source, /blocked_dialog_inspection_timeout:seconds=/u);
-    assert.match(source, /blocked_dialog_inspection_failed:status=/u);
-    const directLaunchStart = source.indexOf('nohup "${REAPER_BIN}"');
-    const directLaunchEnd = source.indexOf("\n  fi\n  echo \"${reaper_pid}\" > \"${PID_FILE}\"", directLaunchStart);
-    assert.ok(directLaunchStart >= 0 && directLaunchEnd > directLaunchStart, "direct launch branch must remain inspectable");
-    const directLaunchSource = source.slice(directLaunchStart, directLaunchEnd);
-    assert.ok(
-      directLaunchSource.indexOf('echo "${reaper_pid}" > "${PID_FILE}"')
-        < directLaunchSource.indexOf("wait_for_startup_hook"),
-      "dialog classification must receive the direct launch PID",
-    );
-    assert.match(source, /set launchedPid to item 1 of argv as integer/u);
-    assert.match(source, /every process whose unix id is launchedPid/u);
-    assert.match(source, /if \(count of matchingProcesses\) is not 1 then return "blocked_reaper_identity:pid="/u);
-    assert.doesNotMatch(source, /tell process "REAPER"/u);
-    assert.match(source, /on isExactProjectNotesWindow\(theWindow\)[\s\S]+notesCheckboxCount is 1 and okButtonCount is 1[\s\S]+end isExactProjectNotesWindow/u);
-    assert.match(source, /set isProjectNotesWindow to my isExactProjectNotesWindow\(reaperWindow\)/u);
-    assert.doesNotMatch(source, /if my uiElementNamed\(reaperWindow, "Notes"\) then set isProjectNotesWindow to true/u);
-    assert.doesNotMatch(source, /if my uiElementNamed\(reaperWindow, "Show notes on project load"\) then set isProjectNotesWindow to true/u);
-    assert.match(source, /return "blocked_manual_dialog:title=Project Settings"/u);
-    assert.match(source, /blocked_dialog_classification:title=/u);
-    assert.match(source, /startup-status=user_action_required/u);
-    assert.match(source, /blocker-code=STARTUP_USER_ACTION_REQUIRED/u);
+    assert.doesNotMatch(source, /run_startup_dialog_observer|windowSubrole|uiElementNamed|osascript - "\$\{reaper_pid\}"|STARTUP_USER_ACTION_REQUIRED/u);
+    assert.match(source, /wait_for_startup_readiness\(\)/u);
+    assert.match(source, /if bridge_heartbeat_ready; then/u);
+    assert.match(source, /verify_public_bridge_read \|\| return 1/u);
     assert.match(source, /STARTUP_PRESERVE_REAPER=true/u);
-    assert.match(source, /current REAPER PID and Bridge generation were preserved/u);
+    assert.match(source, /REAPER was left running/u);
+    assert.match(source, /terminate_process_group\(\$child, \$cleanup_ms\) if \$exit_code != 0 && \$exit_code != 75/u);
   });
 
   it("gives the startup public read probe a bounded slow-path window", () => {
@@ -259,66 +214,24 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
     assert.match(source, /manual recovery fallback/u);
   });
 
-  it("fails closed for every observed window except the empty safe result", () => {
+  it("does not inspect windows and relies on Bridge heartbeat plus a read probe", () => {
     const source = readFileSync(START_HELPER, "utf8");
-    const functionStart = source.indexOf("startup_dialog_result_is_safe() {");
-    const functionEnd = source.indexOf("\n}\n\nrecord_dialog_result()", functionStart);
-    assert.notEqual(functionStart, -1);
-    assert.notEqual(functionEnd, -1);
-    const classifier = source.slice(functionStart, functionEnd + 2);
-
-    for (const result of ["no_safe_dialog", "ignored_reascript_run_status_window"]) {
-      assert.equal(runDialogClassifier(classifier, result), 0, result);
-    }
-
-    for (const result of [
-      "dismissed_project_notes",
-      "dismissed_missing_media:choice=Ignore all missing files",
-      "dismissed_missing_media_offline_warning:choice=OK",
-      "unavailable",
-      "blocked_dialog_inspection_timeout:seconds=5",
-      "blocked_dialog_inspection_failed:status=1",
-      "failed",
-      "no_reaper_process",
-      "blocked_reaper_identity:pid=123",
-      "disabled",
-      "blocked_manual_dialog:title=Project Settings",
-      "blocked_dialog_classification:title=Untitled:error=permission denied",
-      "project_notes_seen_not_dismissed:permission denied",
-      "project_settings_seen_but_not_notes",
-      "blocked_missing_media:choice=Ignore all missing files:error=permission denied",
-      "blocked_missing_media_offline_warning:choice=OK:error=permission denied",
-      "blocked_user_decision:title=Project Load Warning",
-      "blocked_unknown_dialog:title=Unexpected",
-    ]) {
-      assert.equal(runDialogClassifier(classifier, result), 1, result);
-    }
-
     const readinessStart = source.indexOf("wait_for_startup_readiness() {");
-    const readinessEnd = source.indexOf("\n}\n\ntrap 'launchservices_cleanup_on_exit'", readinessStart);
+    const readinessEnd = source.indexOf("\n}\n\ntrap 'launchservices_cleanup_on_exit", readinessStart);
     const readiness = source.slice(readinessStart, readinessEnd);
-    const dialogIndex = readiness.indexOf('dialog_result="$(run_startup_dialog_observer)"');
-    const decisionIndex = readiness.indexOf("if ! startup_dialog_result_is_safe \"${dialog_result}\"; then");
     const heartbeatIndex = readiness.indexOf("if bridge_heartbeat_ready; then");
     const probeIndex = readiness.indexOf("verify_public_bridge_read || return 1", heartbeatIndex);
     assert.equal(readinessStart >= 0 && readinessEnd > readinessStart, true);
-    assert.equal(dialogIndex < decisionIndex && decisionIndex < heartbeatIndex && heartbeatIndex < probeIndex, true);
-    assert.match(readiness, /if ! startup_dialog_result_is_safe "\$\{dialog_result\}"; then[\s\S]+report_startup_user_action_required "\$\{dialog_result\}"\s+return 75/u);
-    assert.doesNotMatch(readiness, /startup_dialog_result_requires_manual_clearance/u);
-    assert.doesNotMatch(readiness, /startup_dialog_result_is_probe_indeterminate/u);
-    assert.doesNotMatch(source, /startup_dialog_probe_is_unavailable/u);
+    assert.ok(heartbeatIndex >= 0 && heartbeatIndex < probeIndex);
+    assert.doesNotMatch(source, /run_startup_dialog_observer|startup_dialog_result_is_safe|osascript - "\$\{reaper_pid\}"|STARTUP_USER_ACTION_REQUIRED/u);
 
     const hookStart = source.indexOf("wait_for_startup_hook() {");
     const hookEnd = source.indexOf("\n}\n\nverify_public_bridge_read()", hookStart);
     const hook = source.slice(hookStart, hookEnd);
-    const hookDialogIndex = hook.indexOf('dialog_result="$(run_startup_dialog_observer)"');
-    const hookDecisionIndex = hook.indexOf("if ! startup_dialog_result_is_safe \"${dialog_result}\"; then", hookDialogIndex);
-    const hookStageIndex = hook.indexOf("if startup_status_stage_ready; then", hookDecisionIndex);
-    assert.equal(hookDialogIndex >= 0 && hookDialogIndex < hookDecisionIndex && hookDecisionIndex < hookStageIndex, true);
-    assert.match(hook, /report_startup_user_action_required "\$\{dialog_result\}"\s+return 75/u);
-    assert.doesNotMatch(source, /startup_dialog_result_requires_manual_clearance|startup_dialog_result_allows_transient_observation|startup_dialog_result_is_probe_indeterminate/u);
+    assert.match(hook, /if startup_status_stage_ready; then/u);
+    assert.doesNotMatch(hook, /run_startup_dialog_observer|startup_dialog_result_is_safe|osascript - /u);
     assert.match(source, /terminate_process_group\(\$child, \$cleanup_ms\) if \$exit_code != 0 && \$exit_code != 75/u);
-    assert.match(source, /if \(\( original_status == 75 \)\); then\s+STARTUP_PRESERVE_REAPER=true/u);
+    assert.ok(source.includes('if [[ "${STARTUP_PRESERVE_REAPER}" == "true" ]]; then'));
   });
 
   it("summarizes startup readiness without opening REAPER or spawning processes", () => {
@@ -449,11 +362,11 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
       [],
     );
     assert.equal(expandedProductSurface.agent_startup_guidance_snapshot.startup_dialog_assist.requires_first_use_consent, false);
-    assert.match(expandedProductSurface.agent_startup_guidance_snapshot.startup_dialog_assist.manual_behavior, /never click/iu);
+    assert.match(expandedProductSurface.agent_startup_guidance_snapshot.startup_dialog_assist.manual_behavior, /does not inspect or classify/u);
     assert.deepEqual(expandedProductSurface.agent_startup_guidance_snapshot.startup_dialog_assist.consent_choices, {});
     assert.deepEqual(
       expandedProductSurface.agent_startup_guidance_snapshot.startup_dialog_assist.does_not_dismiss,
-      ["all_native_reaper_windows"],
+      [],
     );
     assert.equal(expandedProductSurface.agent_startup_guidance_snapshot.startup_lifetime.starts_reaper_with_openreaper_env, true);
     assert.equal(expandedProductSurface.agent_startup_guidance_snapshot.startup_lifetime.waits_for_reaper_process, true);
@@ -499,11 +412,11 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
     assert.deepEqual(guidance.startup_dialog_assist.auto_dismisses, []);
     assert.equal(guidance.startup_dialog_assist.requires_first_use_consent, false);
     assert.deepEqual(guidance.startup_dialog_assist.persistent_choices, []);
-    assert.match(guidance.startup_dialog_assist.manual_behavior, /Never click/u);
+    assert.match(guidance.startup_dialog_assist.manual_behavior, /does not inspect or classify/u);
     assert.equal(guidance.startup_dialog_assist.policy_file, null);
     assert.deepEqual(
       guidance.startup_dialog_assist.does_not_dismiss,
-      ["all_native_reaper_windows"],
+      [],
     );
     assert.equal(guidance.startup_lifetime.starts_reaper_with_openreaper_env, true);
     assert.equal(guidance.startup_lifetime.waits_for_reaper_process, true);
@@ -513,28 +426,26 @@ describe("Alpha3 Block2 startup and connection readiness", () => {
     assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /OpenReaper: Start MCP bridge/);
     assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /manual recovery fallback/);
     assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /public read probe/);
-    assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /never clicks or closes REAPER windows/u);
     assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /reconnect/);
-    assert.deepEqual(guidance.startup_dialog_assist.non_blocking_windows, ["REAPER main window", "Scripts on", "ReaScript run status window"]);
-    assert.match(guidance.agent_flow.map((step) => step.agent_action).join("\n"), /Scripts on.*non-blocking/u);
+    assert.deepEqual(guidance.startup_dialog_assist.non_blocking_windows, []);
     assert.equal(guidance.safety.added_tools, 0);
     assert.equal(guidance.safety.hidden_executor, false);
     assert.equal(guidance.safety.public_call_recipe, false);
     assert.equal(guidance.safety.raw_lua_action_shell_or_ui_bypass, false);
   });
 
-  it("keeps Windows startup dialogs user-mediated", () => {
+  it("keeps Windows startup readiness independent of window inspection", () => {
     const guidance = createOpenReaperAgentStartupGuidance({
       package_root: "C:/Users/Unicode/AppData/Local/OpenReaper/current",
       platform: "win32",
     });
 
-    assert.equal(guidance.startup_dialog_assist.platform_scope, "windows_read_only");
+    assert.equal(guidance.startup_dialog_assist.platform_scope, "not_inspected");
     assert.equal(guidance.startup_dialog_assist.requires_first_use_consent, false);
     assert.deepEqual(guidance.startup_dialog_assist.consent_choices, {});
     assert.deepEqual(guidance.startup_dialog_assist.auto_dismisses, []);
     assert.equal(guidance.startup_dialog_assist.policy_file, null);
-    assert.match(guidance.agent_flow[0].agent_action, /Do not dismiss native REAPER windows/u);
+    assert.match(guidance.startup_dialog_assist.manual_behavior, /user resolves any genuine REAPER choice dialog/u);
   });
 });
 

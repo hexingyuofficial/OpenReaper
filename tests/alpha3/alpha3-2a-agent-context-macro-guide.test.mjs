@@ -536,10 +536,10 @@ describe("Alpha3.2-A agent context and macro guide fix round", () => {
       assert.deepEqual(tools.tools.map((tool) => tool.name).sort(), [...EXPECTED_TOOLS].sort());
       assert.equal(tools.tools.length, 6);
       assert.equal(tools.tools.some((tool) => tool.name === "list_macros"), false);
-      assert.match(tools.tools.find((tool) => tool.name === "list_templates").description, /no arguments first.*all 15 executable Macros/);
-      assert.match(tools.tools.find((tool) => tool.name === "list_templates").description, /never query by Macro id/);
-      assert.match(tools.tools.find((tool) => tool.name === "list_recipes").description, /once with no arguments.*official and user-saved Recipes/);
-      assert.match(tools.tools.find((tool) => tool.name === "list_recipes").description, /one call_recipe run/);
+      assert.match(tools.tools.find((tool) => tool.name === "list_templates").description, /Discover executable Macros or exact Template manuals/);
+      assert.match(tools.tools.find((tool) => tool.name === "list_templates").description, /check its capability and safety constraints/);
+      assert.match(tools.tools.find((tool) => tool.name === "list_recipes").description, /Discover or inspect saved Recipes by exact id/);
+      assert.match(tools.tools.find((tool) => tool.name === "list_recipes").description, /complete stored revision identity/);
 
       const pingResult = await client.callTool({ name: "ping", arguments: {} });
       const stateResult = await client.callTool({ name: "get_state", arguments: {} });
@@ -583,13 +583,14 @@ describe("Alpha3.2-A agent context and macro guide fix round", () => {
       const legacy = parseToolJson(legacyResult);
       const render = parseToolJson(renderResult);
       const inspect = parseToolJson(inspectResult);
-      for (const guide of [ping.product_surface.agent_context_macro_guide, recipes.product_surface.agent_context_macro_guide]) {
+      assert.equal(Object.hasOwn(ping, "product_surface"), false);
+      assert.equal(Object.hasOwn(ping, "agent_startup_guidance"), false);
+      const guide = recipes.product_surface.agent_context_macro_guide;
         assert.equal(guide.contract, ALPHA3_3_B1_AGENT_CONTEXT_MACRO_GUIDE_CONTRACT);
         assert.equal(guide.version, ALPHA3_3_B1_AGENT_CONTEXT_MACRO_GUIDE_VERSION);
         assert.deepEqual(guide.macro_menu.macro_ids, EXPECTED_CURRENT_PRODUCT_MACRO_IDS);
         assert.equal(Object.hasOwn(guide, "primary_spine"), false);
         assert.equal(Object.hasOwn(guide, "secondary_menu"), false);
-      }
       const templateGuide = templates.product_surface.agent_context_macro_guide;
       assert.equal(templateGuide.contract, ALPHA3_3_B1_AGENT_CONTEXT_MACRO_GUIDE_CONTRACT);
       assert.equal(templateGuide.version, ALPHA3_3_B1_AGENT_CONTEXT_MACRO_GUIDE_VERSION);

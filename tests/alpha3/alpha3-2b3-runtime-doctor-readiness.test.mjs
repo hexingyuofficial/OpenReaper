@@ -1105,6 +1105,8 @@ done
       const tools = await client.listTools();
       assert.deepEqual(tools.tools.map((tool) => tool.name).sort(), [...EXPECTED_TOOLS].sort());
       assert.equal(tools.tools.length, 6);
+      const descriptionBytes = tools.tools.reduce((total, tool) => total + (tool.description?.length ?? 0), 0);
+      assert.equal(descriptionBytes < 2_000, true, `tool descriptions should stay compact; got ${descriptionBytes} characters`);
       const ping = parseToolJson(await client.callTool({ name: "ping", arguments: {} }));
       assert.equal(ping.ok, true);
       assert.equal(ping.runtime_readiness.contract, ALPHA3_2B3_RUNTIME_DOCTOR_READINESS_CONTRACT);
@@ -1112,9 +1114,23 @@ done
       assert.equal(ping.runtime_readiness.bridge.status, "bridge_ready");
       assert.equal(ping.runtime_readiness.render_root.status, "render_root_ready");
       assert.equal(ping.runtime_readiness.request_response.status, "not_run");
+      assert.equal(ping.runtime_readiness.request_response.ready, false);
+      assert.deepEqual(ping.runtime_readiness.safety, {
+        read_only: true,
+        dispatch_performed: false,
+        direct_bridge_request_created: false,
+        reaper_started: false,
+        render_root_created: false,
+      });
+      assert.equal(ping.live_bridge.status, "bridge_ready");
+      assert.equal(ping.live_bridge.observed.generation, 1);
+      assert.equal(ping.next_action.code, "bridge_ready");
+      assert.match(ping.next_action.instruction, /ready/u);
       assert.equal(ping.live_bridge.status, "bridge_ready");
       assert.deepEqual(await readdir(fixture.requests), []);
-      const serialized = JSON.stringify(ping.runtime_readiness);
+      const serialized = JSON.stringify(ping);
+      assert.equal(Object.hasOwn(ping, "agent_startup_guidance"), false);
+      assert.equal(serialized.length < 6_000, true, `default ping should stay compact; got ${serialized.length} characters`);
       assert.equal(serialized.includes(fixture.root), false);
       assert.equal(serialized.includes(renderRoot), false);
     } finally {

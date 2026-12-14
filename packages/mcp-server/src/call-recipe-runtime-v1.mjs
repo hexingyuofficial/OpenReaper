@@ -2258,12 +2258,14 @@ async function beginRecipeUndo(controller, {
     const openUnknown = error?.outcome === "unknown"
       || error?.code === "BRIDGE_TIMEOUT"
       || error?.reconciliation_required === true;
+    const details = compactRecipeUndoErrorDetails(error?.details);
     return recipeUndoFailure(openUnknown ? "open_unknown" : "open_failed", label, projectRef, {
       code: boundedText(error?.code, 80),
       message: boundedText(error?.message, 160),
       outcome: openUnknown ? "unknown" : null,
       reconciliation_required: error?.reconciliation_required === true,
       transaction_id: boundedText(error?.handle, 160),
+      ...(details ? { details } : {}),
     });
   }
 }
@@ -2397,6 +2399,37 @@ function recipeUndoFailure(status, label, projectRef, error) {
     rollback_attempted: false,
     rollback_proven: false,
     error,
+  });
+}
+
+function compactRecipeUndoErrorDetails(details) {
+  if (!isPlainObject(details)) return undefined;
+  const active = isPlainObject(details.active_transaction) ? details.active_transaction : null;
+  return freeze({
+    ...(typeof details.blocker === "string" ? { blocker: boundedText(details.blocker, 96) } : {}),
+    ...(typeof details.outcome === "string" ? { outcome: boundedText(details.outcome, 32) } : {}),
+    ...(typeof details.zero_write === "boolean" ? { zero_write: details.zero_write } : {}),
+    ...(typeof details.active_transaction_id === "string"
+      ? { active_transaction_id: boundedText(details.active_transaction_id, 160) }
+      : {}),
+    ...(active ? {
+      active_transaction: {
+        ...(typeof active.transaction_id === "string" ? { transaction_id: boundedText(active.transaction_id, 160) } : {}),
+        ...(typeof active.project_ref === "string" ? { project_ref: boundedText(active.project_ref, 240) } : {}),
+        ...(typeof active.label === "string" ? { label: boundedText(active.label, 240) } : {}),
+        ...(typeof active.owner === "string" ? { owner: boundedText(active.owner, 160) } : {}),
+        ...(Number.isInteger(active.generation) ? { generation: active.generation } : {}),
+        ...(typeof active.mutation_may_have_happened === "boolean"
+          ? { mutation_may_have_happened: active.mutation_may_have_happened }
+          : {}),
+        ...(typeof active.close_outcome_unknown === "boolean"
+          ? { close_outcome_unknown: active.close_outcome_unknown }
+          : {}),
+        ...(typeof active.active_project_matches === "boolean"
+          ? { active_project_matches: active.active_project_matches }
+          : {}),
+      },
+    } : {}),
   });
 }
 
@@ -2713,11 +2746,24 @@ function compactRecipeCheckpoint(checkpoint) {
 
 function recipeRecoveryTruth(resumeSafe, mutationTruth, undo) {
   if (undo?.status === "open_unknown") {
+    const details = undo?.error?.details;
+    const active = details?.active_transaction;
+    const provenNotRun = details?.outcome === "not_run"
+      && active?.mutation_may_have_happened === false
+      && active?.close_outcome_unknown !== true
+      && active?.active_project_matches === true;
     return freeze({
       strategy: "reconcile_recipe_undo",
       rollback_claimed: false,
       outcome: "unknown",
-      required_action: "reconcile_exact_not_run_transaction_before_retry",
+      required_action: provenNotRun
+        ? "reconcile_exact_not_run_transaction_before_retry"
+        : "inspect_active_project_and_transaction_before_any_retry",
+      safe_next_step: provenNotRun
+        ? "The exact transaction is proven not to have run. Reconcile only that transaction, then verify the active project before retrying."
+        : "Do not retry or force-close the transaction. Inspect the active project and Bridge transaction state; proceed only after mutation and close state are known.",
+      ...(typeof details?.blocker === "string" ? { blocker: details.blocker } : {}),
+      ...(active ? { active_transaction: active } : {}),
     });
   }
   if (undo?.rollback_proven === true) {

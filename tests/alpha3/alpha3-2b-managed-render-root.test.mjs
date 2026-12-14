@@ -1500,42 +1500,20 @@ describe("Alpha3.2-B2 managed render root", () => {
     await harness.assertLockRemoved();
   });
 
-  it("inspects startup dialogs before accepting matching Bridge readiness", async () => {
+  it("uses Bridge identity and a public read probe without inspecting startup windows", async () => {
     const source = await readFile(START_SOURCE, "utf8");
     const functionStart = source.indexOf("wait_for_startup_readiness() {");
-    const functionEnd = source.indexOf("\n}\n\ntrap 'launchservices_cleanup_on_exit'", functionStart);
-    assert.ok(functionStart >= 0 && functionEnd > functionStart, "startup readiness function must remain inspectable");
-    const readinessSource = source.slice(functionStart, functionEnd);
-    const dialogCheck = readinessSource.indexOf('dialog_result="$(run_startup_dialog_observer)"');
-    const blocker = readinessSource.indexOf('report_startup_user_action_required "${dialog_result}"', dialogCheck);
-    const heartbeatCheck = readinessSource.indexOf("if bridge_heartbeat_ready; then", dialogCheck);
+    const functionEnd = source.indexOf("\n}\n\nreport_startup_user_action_required", functionStart);
+    const fallbackEnd = functionEnd < 0 ? source.indexOf("\n}\n\ntrap 'launchservices_cleanup_on_exit", functionStart) : functionEnd;
+    assert.ok(functionStart >= 0 && fallbackEnd > functionStart, "startup readiness function must remain inspectable");
+    const readinessSource = source.slice(functionStart, fallbackEnd);
+    const heartbeatCheck = readinessSource.indexOf("if bridge_heartbeat_ready; then");
     const publicProbe = readinessSource.indexOf("verify_public_bridge_read || return 1", heartbeatCheck);
-    assert.ok(dialogCheck >= 0, "readiness must inspect startup dialogs");
-    assert.ok(blocker > dialogCheck, "dialog blockers must be reported after inspection");
-    assert.ok(heartbeatCheck > dialogCheck, "readiness must accept heartbeat only after dialog inspection");
+    assert.ok(heartbeatCheck >= 0, "readiness must use Bridge heartbeat");
     assert.ok(publicProbe > heartbeatCheck, "matching Bridge readiness must include a real public read probe");
-    assert.match(readinessSource, /if ! startup_dialog_result_is_safe "\$\{dialog_result\}"; then[\s\S]+pending_dialog_blocker/u);
-    assert.match(readinessSource, /pending_dialog_blocker[\s\S]+sleep 0\.25[\s\S]+report_startup_user_action_required/u);
-    assert.match(source, /startup-dialog-blocker=\$\{dialog_result\}/u);
-
-    const hookStart = source.indexOf("wait_for_startup_hook() {");
-    const hookEnd = source.indexOf("\n}\n\nverify_public_bridge_read()", hookStart);
-    const hookSource = source.slice(hookStart, hookEnd);
-    const hookDialogCheck = hookSource.indexOf('dialog_result="$(run_startup_dialog_observer)"');
-    const stageRecheck = hookSource.indexOf("if startup_status_stage_ready; then", hookDialogCheck);
-    const hookBlocker = hookSource.indexOf('report_startup_user_action_required "${dialog_result}"', hookDialogCheck);
-    assert.ok(hookBlocker > hookDialogCheck, "startup-hook wait must report a stable dialog blocker");
-    assert.ok(stageRecheck > hookDialogCheck, "startup-hook wait must recheck the stage after dialog inspection");
-    assert.ok(stageRecheck > hookBlocker, "startup-hook wait must accept a stage only after blocker handling");
-    assert.match(source, /blocked_unknown_dialog:title=/u);
-    assert.match(source, /blocked_user_decision:title=/u);
-    const safeStart = source.indexOf("startup_dialog_result_is_safe() {");
-    const safeEnd = source.indexOf("\n}\n\nrecord_dialog_result()", safeStart);
-    assert.ok(safeStart >= 0 && safeEnd > safeStart, "startup dialog safety classifier must remain inspectable");
-    const safeClassifier = source.slice(safeStart, safeEnd);
-    assert.match(safeClassifier, /no_safe_dialog\|ignored_reascript_run_status_window\)/u);
-    assert.match(safeClassifier, /esac\s+return 1/u, "all other observer results must remain unsafe");
-    assert.doesNotMatch(safeClassifier, /click|perform action|dismiss/u);
+    assert.doesNotMatch(source, /run_startup_dialog_observer|startup_dialog_result_is_safe|STARTUP_USER_ACTION_REQUIRED/u);
+    assert.match(source, /STARTUP_PRESERVE_REAPER=true/u);
+    assert.match(source, /recovery=REAPER was left running/u);
   });
 
   it("serializes staggered LaunchServices starts with one stable installed-scope lock", async () => {
@@ -2479,14 +2457,8 @@ print -rn -- "exited" > "$exited_path"
 }
 
 function withFixtureCleanDialogInspection(source) {
-  const replacement = `run_startup_dialog_observer() {
-  echo "no_safe_dialog"
-}
-
-startup_dialog_result_is_safe() {`;
-  const patched = source.replace(/run_startup_dialog_observer\(\) \{[\s\S]*?\n\}\n\nstartup_dialog_result_is_safe\(\) \{/u, replacement);
-  assert.notEqual(patched, source, "fixture must replace only its copied dialog inspector");
-  return patched;
+  // Startup-window inspection is intentionally absent from the customer path.
+  return source;
 }
 function launchctlFixtureSource({ stateRoot, controlRoot, logPath }) {
   return `#!/bin/zsh

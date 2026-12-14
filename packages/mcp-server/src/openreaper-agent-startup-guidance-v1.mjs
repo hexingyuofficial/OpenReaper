@@ -31,7 +31,7 @@ export const OPENREAPER_AGENT_STARTUP_GUIDANCE_SUMMARY = deepFreeze({
     normal_reaper_launch_supported: true,
     only_openreaper_startup_supported: false,
     startup_lifetime_action: "openreaper-start starts REAPER when needed or attaches to the single REAPER already running from the normal icon; both paths require a matching heartbeat and bounded public read probe.",
-    startup_dialog_assist: "macOS and Windows: OpenReaper observes REAPER startup windows read-only and never clicks or closes them. The normal REAPER main window and the `Scripts on`/ReaScript status window are non-blocking and must not pause startup. A blocking window returns STARTUP_USER_ACTION_REQUIRED while preserving the REAPER PID and Bridge generation.",
+    startup_dialog_assist: "OpenReaper does not inspect REAPER windows. Startup readiness comes from the Bridge heartbeat and a bounded read-only probe; resolve any genuine REAPER choice dialog directly in REAPER.",
     bridge_start_action: `The installed conditional Scripts/__startup.lua hook starts the Bridge for normal icon launches; openreaper-start supplies session identity for agent-started launches. The REAPER action "${OPENREAPER_BRIDGE_ACTION_NAME}" is a manual recovery fallback.`,
     connection_verification: "openreaper-start performs call_template(template.transport.read_state) before reporting startup-status=ready.",
   },
@@ -57,13 +57,13 @@ export const OPENREAPER_AGENT_STARTUP_GUIDANCE_SUMMARY = deepFreeze({
     requires_first_use_consent: false,
     consent_choices: {},
     persistent_choices: [],
-    manual_behavior: "Observe all REAPER windows read-only; never click or close them. Treat the normal REAPER main window and the exact `Scripts on`/ReaScript status window as non-blocking; continue startup. Preserve the REAPER PID and Bridge generation while the user resolves a real blocker.",
-    non_blocking_windows: ["REAPER main window", "Scripts on", "ReaScript run status window"],
+    manual_behavior: "Do not inspect or classify REAPER windows. Use the Bridge heartbeat and read-only probe for readiness; the user resolves any genuine REAPER choice dialog directly in REAPER.",
+    non_blocking_windows: [],
     auto_dismisses: [],
     auto_dismisses_with_consent: [],
     explicit_per_launch_consent: {},
-    does_not_dismiss: ["all_native_reaper_windows"],
-    agent_recovery: "Resolve the visible REAPER blocker, then rerun openreaper-start --recover-existing. Do not start another REAPER.",
+    does_not_dismiss: [],
+    agent_recovery: "If the heartbeat or read probe fails, follow the reported Bridge diagnosis. Resolve any genuine REAPER choice dialog directly in REAPER, then reconnect.",
   },
   summary_function: "createOpenReaperAgentStartupGuidance",
 });
@@ -71,36 +71,22 @@ export const OPENREAPER_AGENT_STARTUP_GUIDANCE_SUMMARY = deepFreeze({
 export function createOpenReaperAgentStartupGuidance(input = {}) {
   const packageRoot = normalizePath(input.package_root ?? input.packageRoot ?? input.install_root ?? input.installRoot);
   const platform = input.platform ?? process.platform;
-  const isWindows = platform === "win32";
   const currentPackageStart = packageRoot ? `${packageRoot}/bin/openreaper-start` : null;
   const startupDialogAssist = {
-    platform_scope: isWindows ? "windows_read_only" : "macos_read_only",
+    platform_scope: "not_inspected",
     requires_first_use_consent: false,
     consent_choices: {},
     persistent_choices: [],
     policy_file: null,
-    manual_behavior: "Observe REAPER windows read-only. Never click or close them. Treat the normal REAPER main window and the exact `Scripts on`/ReaScript status window as non-blocking and continue; preserve the REAPER PID and Bridge generation while the user resolves any real blocker.",
-    non_blocking_windows: ["REAPER main window", "Scripts on", "ReaScript run status window"],
+    manual_behavior: "OpenReaper does not inspect or classify REAPER windows. Use the Bridge heartbeat and bounded read-only probe for readiness; the user resolves any genuine REAPER choice dialog directly in REAPER.",
+    non_blocking_windows: [],
     auto_dismisses: [],
     auto_dismisses_with_consent: [],
     explicit_per_launch_consent: {},
-    does_not_dismiss: ["all_native_reaper_windows"],
+    does_not_dismiss: [],
     disable_flag: null,
-    if_not_connected: "Resolve the visible REAPER blocker, then rerun openreaper-start --recover-existing. The helper preserves the existing session and does not start a duplicate REAPER.",
+    if_not_connected: "Follow the Bridge diagnosis and its next step. Resolve any genuine REAPER choice dialog directly in REAPER, then reconnect to the existing session.",
   };
-  const startupDialogFlow = isWindows
-    ? {
-      id: "resolve_windows_startup_dialog",
-      when: "REAPER shows any native window during Windows startup.",
-      agent_action: "Do not dismiss native REAPER windows. Ask the user to resolve the visible blocker, then reconnect to the preserved OpenReaper session.",
-      command: null,
-    }
-    : {
-      id: "resolve_startup_dialog",
-      when: "openreaper-start reports blocker-code=STARTUP_USER_ACTION_REQUIRED.",
-      agent_action: "Stop and ask the user to resolve the visible REAPER window. Then rerun openreaper-start --recover-existing; do not start another REAPER.",
-      command: null,
-    };
 
   return deepFreeze({
     contract: OPENREAPER_AGENT_STARTUP_GUIDANCE_CONTRACT,
@@ -119,13 +105,6 @@ export function createOpenReaperAgentStartupGuidance(input = {}) {
         : null,
     },
     agent_flow: [
-      startupDialogFlow,
-      {
-        id: "recognize_non_blocking_reaper_windows",
-        when: "The startup observer reports the normal REAPER main window or an exact `Scripts on`/ReaScript status window.",
-        agent_action: "Treat `Scripts on` as normal non-blocking REAPER UI. Continue waiting for the Bridge heartbeat and public read probe; do not click or close it.",
-        command: null,
-      },
       {
         id: "start_reaper_for_live_mcp",
         when: "The user asks for live REAPER work and no connected Bridge is available.",

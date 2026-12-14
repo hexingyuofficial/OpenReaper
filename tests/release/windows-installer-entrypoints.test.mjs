@@ -93,31 +93,11 @@ test("Windows start omits an empty Start-Process argument list", () => {
       < startPs1.indexOf("& powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $doctorScript"),
     "Windows start must bind its bounded cold-smoke timeout before invoking packaged Doctor",
   );
-  assert.match(startPs1, /function Get-OpenReaperStartupWindowGate/u);
-  assert.match(startPs1, /OpenReaperNativeWindowProbe/u);
-  assert.ok(
-    startPs1.indexOf("$windowGate = Get-OpenReaperStartupWindowGate $process.Id")
-      < startPs1.indexOf("if (Test-HeartbeatReady) { break }"),
-    "Windows start must inspect visible REAPER windows before accepting heartbeat readiness",
-  );
-  assert.match(startPs1, /\$stockSplash = @\(\$windows \| Where-Object \{ \$_\.class_name -ceq "REAPERsplash" -and \$_\.title -ceq "REAPER" \}\)/u);
-  assert.match(startPs1, /if \(\$windows\.Count -eq 1 -and \$stockSplash\.Count -eq 1\)/u);
-  assert.match(startPs1, /state = "pending"; detail = "stock_reaper_splash"/u);
-  assert.match(startPs1, /\$unexpected = @\(\$windows \| Where-Object \{\s+\$_\.class_name -ne "REAPERwnd" -and\s+-not \(\$_\.class_name -ceq "REAPERsplash" -and \$_\.title -ceq "REAPER"\)\s+\}\)/u);
-  assert.match(startPs1, /\$mainWindows\.Count -ne 1 -or \$stockSplash\.Count -gt 1 -or \$unexpected\.Count -ne 0/u);
-  assert.match(startPs1, /reaper_main_window_with_stock_splash/u);
-  assert.ok(
-    startPs1.indexOf('detail = "stock_reaper_splash"')
-      < startPs1.indexOf('$mainWindows = @($windows | Where-Object { $_.class_name -eq "REAPERwnd" })'),
-    "Windows start must distinguish the splash-only wait from the normal main-window transition",
-  );
-  assert.match(startPs1, /preserve the dialog and ask the user to resolve it/u);
-  assert.match(startPs1, /rerun openreaper-start\.ps1 -RecoverExisting/u);
-  assert.match(startPs1, /current REAPER PID and Bridge generation were preserved/u);
-  assert.match(startPs1, /function Require-UserAction\(\[string\] \$Message\) \{\s+Write-Error "\[OpenReaper\] \$Message" -ErrorAction Continue\s+exit 75\s+\}/u);
-  assert.match(startPs1, /if \(\$windowGate\.state -eq "blocked"\) \{\s+Require-UserAction /u);
-  assert.doesNotMatch(startPs1, /if \(\$windowGate\.state -eq "blocked"\) \{\s+Fail /u);
-  assert.doesNotMatch(startPs1, /SendMessage|PostMessage|CloseMainWindow|Kill\(/u);
+  assert.doesNotMatch(startPs1, /Get-OpenReaperStartupWindowGate|OpenReaperNativeWindowProbe|class_name|stock_reaper_splash|windowGate/u);
+  assert.match(startPs1, /function Test-HeartbeatReady\b/u);
+  assert.match(startPs1, /if \(Test-HeartbeatReady\)/u);
+  assert.match(startPs1, /Bridge heartbeat did not become ready/u);
+  assert.match(startPs1, /REAPER was left running for recovery/u);
 });
 
 test("Windows MCP wrapper binds the shared Recipe store and session roots", () => {
@@ -156,11 +136,8 @@ test("macOS start keeps user configuration as the default and isolates only expl
   assert.match(startSh, /echo "\[OpenReaper\] reaper-config-mode=user_default"/u);
   assert.match(startSh, /does not select or write a theme/u);
   assert.match(startSh, /cannot be combined with a REAPER -cfgfile argument/u);
-  assert.ok(
-    startSh.indexOf('dialog_result="$(run_startup_dialog_observer)"')
-      < startSh.indexOf("if bridge_heartbeat_ready; then"),
-    "macOS start must inspect startup dialogs before accepting heartbeat readiness",
-  );
+  assert.doesNotMatch(startSh, /run_startup_dialog_observer|startup_dialog_result_is_safe|STARTUP_USER_ACTION_REQUIRED|System Events|front window|AXDialog/u);
+  assert.match(startSh, /if bridge_heartbeat_ready; then[\s\S]+verify_public_bridge_read \|\| return 1/u);
 });
 
 test("Windows Doctor matches escaped package paths in TOML and JSON configs", () => {

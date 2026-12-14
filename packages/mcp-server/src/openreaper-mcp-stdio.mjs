@@ -30,11 +30,7 @@ import {
   LIVE_BRIDGE_LIVENESS_STATUS,
 } from "./live-bridge-executor-v1.mjs";
 import {
-  createOpenReaperAgentStartupGuidance,
-} from "./openreaper-agent-startup-guidance-v1.mjs";
-import {
   attachAlpha3_3B1AgentContextProductMetadata,
-  createAlpha3_3B1AgentContextMacroGuide,
 } from "./alpha3-3-b1-agent-context-macro-guide-v1.mjs";
 import {
   createAlpha34BDiscoveryManualProjection,
@@ -42,8 +38,6 @@ import {
 } from "./alpha3-4-b-discovery-manual-v1.mjs";
 import {
   createOpenReaperMcpInitializationInstructions,
-  OPENREAPER_AGENT_FIRST_ROUND_FLOW,
-  OPENREAPER_AGENT_START_HERE_DOCUMENT,
   OPENREAPER_PUBLIC_TOOL_IDS,
 } from "./openreaper-agent-start-here-v1.mjs";
 import {
@@ -79,7 +73,6 @@ const PACKAGE_METADATA = JSON.parse(readFileSync(PACKAGE_METADATA_PATH, "utf8"))
 const KERNEL = "openreaper-mcp kernel";
 const VERSION = PACKAGE_METADATA.version;
 const TOOL_SURFACE = OPENREAPER_PUBLIC_TOOL_IDS;
-const AGENT_START_HERE_HINT = `Follow ${OPENREAPER_AGENT_START_HERE_DOCUMENT} (MCP initialization instructions): ${OPENREAPER_AGENT_FIRST_ROUND_FLOW}. Macro-first; full manuals only on exact ids.`;
 export const CALL_RECIPE_STAGE_BUDGET = Object.freeze({
   max_response_bytes: 65_536,
   max_inline_value_bytes: 8_192,
@@ -152,7 +145,7 @@ async function main() {
 
   server.tool(
     "ping",
-    `Check whether the OpenReaper MCP server is loaded and whether a live bridge is configured. ${AGENT_START_HERE_HINT}`,
+    "Diagnose MCP and Bridge connectivity. Returns Bridge identity, readiness, and the safest next step.",
     {},
     async () => {
       let authoritativeIdentity;
@@ -192,31 +185,13 @@ async function main() {
         return jsonToolResult({
         ok: true,
         product: "OpenReaper",
-        kernel: KERNEL,
         version: VERSION,
         tools: [...TOOL_SURFACE],
-        live_bridge_configured: liveBridge.configured,
+        runtime_readiness: compactRuntimeReadiness(runtimeReadiness),
         live_bridge: runtimeReadiness.bridge,
         authoritative_bridge_identity: authoritativeIdentity,
-        runtime_readiness: runtimeReadiness,
-        project_index: projectIndexRuntime?.status?.() ?? {
-          ok: false,
-          lifecycle: "not_configured",
-          rows_available: false,
-          sqlite_is_truth: false,
-          blockers: [{ code: "PROJECT_INDEX_NOT_CONFIGURED", message: "Use the managed package wrapper to configure the Project Index state root." }],
-        },
-        user_reminder: "OpenReaper can attach to one REAPER already opened from the normal icon when its installed startup hook has started the Bridge, or start one itself. See docs/AGENT_START_HERE.md and MCP initialization instructions.",
-        agent_startup_guidance: createOpenReaperAgentStartupGuidance({
-          package_root: process.env.OPENREAPER_MCP_PACKAGE_ROOT,
-        }),
-        product_surface: {
-          agent_context_macro_guide: createAlpha3_3B1AgentContextMacroGuide(),
-          agent_start_here: {
-            document: OPENREAPER_AGENT_START_HERE_DOCUMENT,
-            first_round: OPENREAPER_AGENT_FIRST_ROUND_FLOW,
-          },
-        },
+        project_index: compactProjectIndexStatus(projectIndexRuntime?.status?.()),
+        next_action: pingNextAction(runtimeReadiness.bridge),
         });
       });
     },
@@ -224,7 +199,7 @@ async function main() {
 
   server.tool(
     "list_templates",
-    `Call with no arguments first to list all 15 executable Macros. Expand one full Macro manual with ids:["exact.macro.id"], never query by Macro id. Use surface=catalog only for direct Template fallback. Check capability truth before call_template. ${AGENT_START_HERE_HINT}`,
+    "Discover executable Macros or exact Template manuals. Expand one exact id before execution; check its capability and safety constraints.",
     {
       surface: z.enum(["executable", "catalog"]).optional(),
       ids: z.array(z.string()).optional(),
@@ -249,7 +224,7 @@ async function main() {
 
   server.tool(
     "list_recipes",
-    `Call once with no arguments to list official and user-saved Recipes. Expand one saved revision by exact ids; do not issue one query per official Recipe. Saved validated revisions execute automatically through one call_recipe run. ${AGENT_START_HERE_HINT}`,
+    "Discover or inspect saved Recipes by exact id. Runs use the complete stored revision identity.",
     {
       ids: z.array(z.string()).optional(),
       fields: z.array(z.string()).optional(),
@@ -299,7 +274,7 @@ async function main() {
 
   server.tool(
     "call_template",
-    `Run one accepted runtime-bound Template or registered executable Macro program. Legacy Macro ids return typed replacement guidance; contract-only guide ids are rejected and no hidden recipe executor is exposed. ${AGENT_START_HERE_HINT}`,
+    "Execute one accepted Template or executable Macro. Check capability first; never replay a write when its previous outcome is unknown.",
     {
       id: z.string().optional(),
       name: z.string().optional(),
@@ -361,7 +336,7 @@ async function main() {
 
   server.tool(
     "call_recipe",
-    `Validate, save, list, get, delete, run, or resume a saved executable recipe revision. Use get with evidence_ref for bounded evidence pages. Run accepts only complete stored identity; no inline graphs. ${AGENT_START_HERE_HINT}`,
+    "Validate, manage, run, or resume a saved Recipe revision. Runs require complete stored identity; evidence pages are bounded.",
     {
       operation: z.enum([
         "validate",
@@ -799,6 +774,64 @@ function jsonToolResult(value, isError = false) {
       },
     ],
     isError,
+  };
+}
+
+function pingNextAction(bridge) {
+  const steps = {
+    bridge_ready: "Bridge is ready; continue with normal discovery and execution.",
+    bridge_config_absent: "Install or repair the managed OpenReaper Bridge configuration, then reconnect the MCP server.",
+    bridge_transport_absent: "Start REAPER normally and confirm the installed OpenReaper startup hook is present; then run ping again.",
+    bridge_action_not_running: "In the existing REAPER instance, run 'OpenReaper: Start MCP bridge', then run ping again. Do not start a duplicate REAPER.",
+    bridge_loop_unresponsive: "Read the current project state before retrying any write; if REAPER is responsive, restart only the Bridge in that same instance.",
+    owner_generation_mismatch: "Reconnect to the active Bridge generation and read current project state before retrying a write.",
+    bridge_probe_input_invalid: "Repair the managed session identity configuration, then reconnect.",
+    bridge_heartbeat_invalid: "Check the Bridge heartbeat and its owning REAPER instance; do not replay a write whose result may be unknown.",
+    transport_permission_error: "Repair permissions on the managed OpenReaper transport directory, then reconnect.",
+  };
+  return {
+    code: bridge?.diagnosis ?? "bridge_heartbeat_invalid",
+    instruction: steps[bridge?.diagnosis] ?? steps.bridge_heartbeat_invalid,
+  };
+}
+
+function compactProjectIndexStatus(status) {
+  if (!status) return { lifecycle: "not_configured", rows_available: false };
+  return {
+    lifecycle: status.lifecycle ?? "unknown",
+    rows_available: status.rows_available === true,
+    ...(typeof status.project_ref === "string" ? { project_ref: status.project_ref } : {}),
+    ...(typeof status.bridge_owner === "string" ? { bridge_owner: status.bridge_owner } : {}),
+    ...(Number.isSafeInteger(status.bridge_generation) ? { bridge_generation: status.bridge_generation } : {}),
+  };
+}
+
+function compactRuntimeReadiness(readiness) {
+  return {
+    contract: readiness.contract,
+    mcp_reachability: { status: readiness.mcp_reachability.status },
+    bridge: {
+      status: readiness.bridge.status,
+      ready: readiness.bridge.ready === true,
+      diagnosis: readiness.bridge.diagnosis,
+    },
+    render_root: {
+      status: readiness.render_root.status,
+      ready: readiness.render_root.ready === true,
+      configured: readiness.render_root.configured === true,
+    },
+    request_response: {
+      status: readiness.request_response.status,
+      ready: readiness.request_response.ready === true,
+      template_id: readiness.request_response.template_id,
+    },
+    safety: {
+      read_only: readiness.safety.read_only === true,
+      dispatch_performed: readiness.safety.dispatch_performed === true,
+      direct_bridge_request_created: readiness.safety.direct_bridge_request_created === true,
+      reaper_started: readiness.safety.reaper_started === true,
+      render_root_created: readiness.safety.render_root_created === true,
+    },
   };
 }
 

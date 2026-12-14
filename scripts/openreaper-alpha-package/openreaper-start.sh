@@ -54,6 +54,9 @@ if [[ "${OPENREAPER_STARTUP_SUPERVISOR_ID:-}" != "${PPID}:$$" ]]; then
       my $waited = waitpid($child, WNOHANG);
       if ($waited == $child) {
         my $exit_code = exit_from_wait_status($?);
+        # 75 means Bridge readiness failed after launch. The inner helper has
+        # restored temporary launch environment changes and left REAPER running
+        # for manual recovery, so do not terminate its process group.
         terminate_process_group($child, $cleanup_ms) if $exit_code != 0 && $exit_code != 75;
         exit $exit_code;
       }
@@ -131,7 +134,6 @@ STARTUP_CLEANUP_RESERVE_MS=6000
 STARTUP_DOCTOR_SMOKE_MAX_MS=22000
 STARTUP_DOCTOR_READ_MAX_MS=15000
 STARTUP_DOCTOR_OVERHEAD_MS=1000
-STARTUP_DIALOG_TIMEOUT_SECONDS="${OPENREAPER_STARTUP_DIALOG_TIMEOUT_SECONDS:-15}"
 RECOVER_EXISTING=false
 STARTUP_PRESERVE_REAPER=false
 LAUNCHCTL_BIN="/bin/launchctl"
@@ -351,11 +353,10 @@ combined with a new project path or arbitrary REAPER arguments. If the running
 instance has no OpenReaper Bridge, the helper reports a recovery instruction
 for that same instance instead of changing user configuration.
 
-OpenReaper never clicks or closes REAPER windows. It observes startup windows
-read-only. When a visible window blocks startup, the helper reports
-STARTUP_USER_ACTION_REQUIRED and preserves the exact REAPER PID and generation
-so the user can resolve it and the agent can reconnect without starting a
-duplicate instance.
+OpenReaper does not inspect REAPER windows. Startup readiness is determined by
+the startup hook, Bridge heartbeat, and a public read-only probe. If a real
+REAPER dialog requires a decision, resolve it in REAPER; a failed readiness
+check preserves the running REAPER so it can be inspected and recovered.
 HELP
       exit 0
       ;;
@@ -383,10 +384,6 @@ for reaper_arg in "${ARGS[@]}"; do
   esac
 done
 
-if [[ ! "${STARTUP_DIALOG_TIMEOUT_SECONDS}" =~ '^[1-9][0-9]*$' ]] || (( STARTUP_DIALOG_TIMEOUT_SECONDS > 120 )); then
-  echo "[OpenReaper] OPENREAPER_STARTUP_DIALOG_TIMEOUT_SECONDS must be an integer from 1 to 120" >&2
-  exit 2
-fi
 if [[ ! "${START_WAIT_SECONDS}" =~ '^[1-9][0-9]*$' ]] || (( START_WAIT_SECONDS > 120 )); then
   echo "[OpenReaper] OPENREAPER_START_WAIT_SECONDS must be an integer from 1 to 120" >&2
   exit 2
@@ -898,8 +895,6 @@ else
 fi
 echo "[OpenReaper] bridge-action-fallback=OpenReaper: Start MCP bridge"
 echo "[OpenReaper] bridge-status=starting_automatically"
-echo "[OpenReaper] startup-dialog-policy=user_mediated_read_only"
-echo "[OpenReaper] startup-dialog-timeout-seconds=${STARTUP_DIALOG_TIMEOUT_SECONDS}"
 echo "[OpenReaper] startup-budget-ms=${STARTUP_BUDGET_MS}"
 
 startup_remaining_budget_ms() {
@@ -1717,9 +1712,6 @@ cleanup_failed_startup_reaper() {
 launchservices_cleanup_on_exit() {
   local original_status=$?
   trap - EXIT
-  if (( original_status == 75 )); then
-    STARTUP_PRESERVE_REAPER=true
-  fi
   if (( original_status != 0 )); then
     cleanup_failed_startup_reaper || true
   fi
@@ -1739,6 +1731,12 @@ launchservices_cleanup_on_exit() {
       echo "[OpenReaper] LaunchServices pre-mutation lock cleanup failed: ${LAUNCHSERVICES_LOCK_PATH}" >&2
       exit 1
     fi
+  fi
+  if [[ "${STARTUP_PRESERVE_REAPER}" == "true" ]]; then
+    # Keep the outer supervisor from killing REAPER when readiness fails after
+    # launch. Preserve the detailed failure in the log and expose a stable
+    # status that means "inspect/recover this same REAPER instance".
+    original_status=75
   fi
   exit "${original_status}"
 }
@@ -1837,61 +1835,21 @@ prepare_startup_status_for_new_launch() {
 wait_for_startup_hook() {
   local reaper_pid="$1"
   local max_ticks=$(( START_WAIT_SECONDS * 4 ))
-  local tick dialog_result pending_dialog_blocker="" last_dialog_result=""
+  local tick
   for (( tick = 1; tick <= max_ticks; tick++ )); do
     if ! startup_budget_require_window "startup_hook" $(( STARTUP_CLEANUP_RESERVE_MS + 250 )); then
-      if [[ -n "${pending_dialog_blocker}" ]]; then
-        report_startup_user_action_required "${pending_dialog_blocker}"
-        return 75
-      fi
       return 1
     fi
     if ! kill -0 "${reaper_pid}" 2>/dev/null; then
       echo "[OpenReaper] REAPER exited before its startup hook published a stage. pid=${reaper_pid}" >&2
       return 1
     fi
-    if ! startup_budget_require_window "startup_hook_dialog_inspection" $(( STARTUP_CLEANUP_RESERVE_MS + 1000 )); then
-      if [[ -n "${pending_dialog_blocker}" ]]; then
-        report_startup_user_action_required "${pending_dialog_blocker}"
-        return 75
-      fi
-      return 1
-    fi
-    # A project-load dialog can prevent REAPER from reaching the package launcher.
-    # Reuse the exact safe classifier while LaunchServices still carries the
-    # session environment; unknown and decision-bearing dialogs stay blocked.
-    dialog_result="$(run_startup_dialog_observer)"
-    if [[ "${dialog_result}" != "${last_dialog_result}" ]]; then
-      record_dialog_result "${dialog_result}"
-      last_dialog_result="${dialog_result}"
-    fi
-    # A published hook stage does not override a visible decision window. The
-    # read-only observer runs first so startup cannot report ready while a user
-    # choice is still blocking REAPER.
-    if ! startup_dialog_result_is_safe "${dialog_result}"; then
-      # Require one stable repeat so a transient window replacement or a user
-      # dismissal cannot race the hook by a few milliseconds. Once stable,
-      # return the typed user-action result promptly, before the outer deadline
-      # can terminate the preserved REAPER process group.
-      if [[ "${pending_dialog_blocker}" != "${dialog_result}" ]]; then
-        pending_dialog_blocker="${dialog_result}"
-        sleep 0.25
-        continue
-      fi
-      report_startup_user_action_required "${dialog_result}"
-      return 75
-    fi
-    pending_dialog_blocker=""
     if startup_status_stage_ready; then
       return 0
     fi
     sleep 0.25
   done
   startup_status_summary
-  if [[ -n "${pending_dialog_blocker}" ]]; then
-    report_startup_user_action_required "${pending_dialog_blocker}"
-    return 75
-  fi
   return 1
 }
 
@@ -2130,276 +2088,18 @@ NODE
   export OPENREAPER_LIVE_BRIDGE_GENERATION="${BRIDGE_GENERATION}"
 }
 
-run_startup_dialog_observer() {
-  if [[ "$(uname -s)" != "Darwin" || ! -x "/usr/bin/osascript" ]]; then
-    echo "unavailable"
-    return 0
-  fi
-  local reaper_pid assist_result="" assist_status=0
-  local -i remaining_ms dialog_timeout_seconds
-  reaper_pid="$(cat "${PID_FILE}")"
-  remaining_ms="$(startup_remaining_budget_ms)"
-  dialog_timeout_seconds=$(( (remaining_ms - STARTUP_CLEANUP_RESERVE_MS) / 1000 ))
-  if (( dialog_timeout_seconds > STARTUP_DIALOG_TIMEOUT_SECONDS )); then
-    dialog_timeout_seconds=${STARTUP_DIALOG_TIMEOUT_SECONDS}
-  fi
-  if (( dialog_timeout_seconds < 1 )); then
-    printf '%s\n' "blocked_startup_budget_exhausted:stage=dialog_inspection"
-    return 0
-  fi
-  if assist_result="$(/usr/bin/perl -e 'my $seconds = shift @ARGV; alarm $seconds; exec @ARGV or die "exec failed: $!"' \
-      "${dialog_timeout_seconds}" \
-      /usr/bin/osascript - "${reaper_pid}" <<'APPLESCRIPT' 2>> "${START_LOG}"
-on exactUiElementCount(theWindow, targetName, targetRole)
-  tell application "System Events"
-    set matchCount to 0
-    try
-      -- The allowlisted media-warning buttons are direct children of the
-      -- modal window. A recursive AX expansion can block for the full
-      -- inspection budget while REAPER is already progressing startup.
-      set uiElements to every button of theWindow whose name is targetName
-      repeat with uiElement in uiElements
-        try
-          set uiName to name of uiElement
-          set uiRole to role of uiElement
-          if uiName is not missing value and uiRole is not missing value and (uiName as text) is targetName and (uiRole as text) is targetRole then set matchCount to matchCount + 1
-        end try
-      end repeat
-    end try
-  end tell
-  return matchCount
-end exactUiElementCount
-
-on isExactProjectNotesWindow(theWindow)
-  tell application "System Events"
-    set notesCheckboxCount to 0
-    set okButtonCount to 0
-    try
-      -- Query the two exact direct children instead of expanding any AX
-      -- subtree. REAPER's Project Settings window can make both `entire
-      -- contents` and `UI elements` block even after the bridge hook has
-      -- completed. Unknown/decision-bearing dialogs still go through the
-      -- fail-closed classifier below.
-      set matchingNotesCheckboxes to every checkbox of theWindow whose name is "Show notes on project load"
-      set matchingOkButtons to every button of theWindow whose name is "OK"
-      set notesCheckboxCount to count of matchingNotesCheckboxes
-      set okButtonCount to count of matchingOkButtons
-      return notesCheckboxCount is 1 and okButtonCount is 1
-    end try
-  end tell
-  return false
-end isExactProjectNotesWindow
-
-on uiTextAreaContains(theWindow, firstNeedle, secondNeedle)
-  tell application "System Events"
-    try
-      set warningText to value of text area 1 of scroll area 1 of theWindow as text
-      return warningText contains firstNeedle and warningText contains secondNeedle
-    end try
-  end tell
-  return false
-end uiTextAreaContains
-
-on isExactReaScriptRunStatusWindow(theWindow, hasRunningReaScriptMainWindow)
-  if not hasRunningReaScriptMainWindow then return false
-  tell application "System Events"
-    try
-      set windowTitle to name of theWindow as text
-      set windowRole to role of theWindow as text
-      set windowSubrole to subrole of theWindow as text
-      set windowSize to size of theWindow
-      set windowWidth to item 1 of windowSize as integer
-      set windowHeight to item 2 of windowSize as integer
-      set windowButtonCount to count of buttons of theWindow
-      return windowTitle is "Window" and windowRole is "AXWindow" and windowSubrole is "AXDialog" and windowWidth > 0 and windowWidth is less than or equal to 96 and windowHeight > 0 and windowHeight is less than or equal to 48 and windowButtonCount is 1
-    end try
-  end tell
-  return false
-end isExactReaScriptRunStatusWindow
-
-on isNamedReaScriptStatusWindow(theWindow, windowTitle)
-  -- Some REAPER builds expose the running-script status surface as a named
-  -- `Scripts on` window instead of the tiny title `Window`. Keep this exact
-  -- title allowlisted, but require a normal REAPER accessibility role so a
-  -- user-created modal with a similar title remains fail-closed.
-  if windowTitle is not "Scripts on" and windowTitle is not "Scripts On" then return false
-  tell application "System Events"
-    try
-      set windowRole to role of theWindow as text
-      set windowSubrole to subrole of theWindow as text
-      return (windowRole is "AXWindow" or windowRole is "AXDialog") and (windowSubrole is "AXWindow" or windowSubrole is "AXStandardWindow" or windowSubrole is "AXDialog" or windowSubrole is "AXSheet")
-    end try
-  end tell
-  return false
-end isNamedReaScriptStatusWindow
-
-on run argv
-set launchedPid to item 1 of argv as integer
-tell application "System Events"
-  set matchingProcesses to every process whose unix id is launchedPid
-  if (count of matchingProcesses) is not 1 then return "blocked_reaper_identity:pid=" & launchedPid
-  set launchedProcess to item 1 of matchingProcesses
-  if name of launchedProcess is not "REAPER" then return "blocked_reaper_identity:pid=" & launchedPid
-  tell launchedProcess
-    set hasRunningReaScriptMainWindow to false
-    set sawReaScriptRunStatusWindow to false
-    repeat with candidateWindow in windows
-      try
-        if (subrole of candidateWindow as text) is "AXStandardWindow" and (name of candidateWindow as text) contains "[ReaScript: Run]" then
-          set hasRunningReaScriptMainWindow to true
-          exit repeat
-        end if
-      end try
-    end repeat
-    repeat with reaperWindow in windows
-      set windowTitle to ""
-      try
-        set windowTitle to name of reaperWindow as text
-      end try
-      if windowTitle is "Project Settings" or windowTitle is "Project Settings / Notes" then
-        -- REAPER's macOS AX tree does not consistently expose the selected
-        -- Notes tab name. Inspect the exact safe markers in one tree pass.
-        set isProjectNotesWindow to my isExactProjectNotesWindow(reaperWindow)
-        if isProjectNotesWindow then
-          return "blocked_manual_dialog:title=Project Settings"
-        end if
-        return "project_settings_seen_but_not_notes"
-      end if
-      set windowSubrole to ""
-      try
-        set windowSubrole to subrole of reaperWindow as text
-      on error errorMessage
-        return "blocked_dialog_classification:title=" & windowTitle & ":error=" & errorMessage
-      end try
-      set isPotentialDialog to windowSubrole is "AXDialog" or windowSubrole is "AXSheet" or windowTitle is "Project Load Warning"
-      set isReaScriptRunStatusWindow to isPotentialDialog and my isExactReaScriptRunStatusWindow(reaperWindow, hasRunningReaScriptMainWindow)
-      if not isReaScriptRunStatusWindow then set isReaScriptRunStatusWindow to my isNamedReaScriptStatusWindow(reaperWindow, windowTitle)
-      if isReaScriptRunStatusWindow then
-        -- REAPER exposes its running ReaScript as a tiny AXDialog. It is a
-        -- status surface, not a user decision, and remains open and untouched.
-        set sawReaScriptRunStatusWindow to true
-        set isPotentialDialog to false
-      end if
-      if not isPotentialDialog and not isReaScriptRunStatusWindow then
-        if windowSubrole is not "AXWindow" and windowSubrole is not "AXStandardWindow" and windowSubrole is not "" then
-          return "blocked_unknown_dialog:title=" & windowTitle
-        end if
-      end if
-      if isPotentialDialog then
-        -- Normal REAPER windows are not startup dialogs. Avoid traversing the
-        -- full accessibility tree on every readiness tick.
-        set hasIgnoreMissingFiles to false
-        try
-          if my exactUiElementCount(reaperWindow, "Ignore all missing files", "AXButton") is 1 then set hasIgnoreMissingFiles to true
-        end try
-        if hasIgnoreMissingFiles then
-          return "blocked_missing_media:choice=Ignore all missing files"
-        end if
-        if windowTitle is "Project Load Warning" then
-          set isOfflineMediaWarning to my uiTextAreaContains(reaperWindow, "in an off-line state", "filenames should be preserved")
-          if isOfflineMediaWarning and my exactUiElementCount(reaperWindow, "OK", "AXButton") is 1 then return "blocked_missing_media_offline_warning:choice=OK"
-          return "blocked_user_decision:title=Project Load Warning"
-        end if
-        if windowSubrole is "AXDialog" or windowSubrole is "AXSheet" then
-          if windowTitle contains "Evaluation" or windowTitle contains "License" or windowTitle contains "Recovery" or windowTitle contains "missing effect" or windowTitle contains "New version" then
-            return "blocked_user_decision:title=" & windowTitle
-          end if
-          return "blocked_unknown_dialog:title=" & windowTitle
-        end if
-      end if
-    end repeat
-    if sawReaScriptRunStatusWindow then return "ignored_reascript_run_status_window"
-  end tell
-end tell
-return "no_safe_dialog"
-end run
-APPLESCRIPT
-  )"; then
-    if [[ -z "${assist_result}" ]]; then
-      assist_status=1
-      assist_result="blocked_dialog_inspection_failed:status=empty"
-    fi
-  else
-    assist_status=$?
-    if (( assist_status == 142 )); then
-      assist_result="blocked_dialog_inspection_timeout:seconds=${dialog_timeout_seconds}"
-    elif (( assist_status != 0 )); then
-      assist_result="blocked_dialog_inspection_failed:status=${assist_status}"
-    else
-      assist_result="blocked_dialog_inspection_failed:status=unknown"
-    fi
-  fi
-  if (( assist_status == 142 )); then
-    echo "blocked_dialog_inspection_timeout:seconds=${dialog_timeout_seconds}" >&2
-  elif (( assist_status != 0 )); then
-    echo "blocked_dialog_inspection_failed:status=${assist_status}" >&2
-  fi
-  printf '%s\n' "${assist_result}"
-}
-
-startup_dialog_result_is_safe() {
-  case "$1" in
-    no_safe_dialog|ignored_reascript_run_status_window)
-      return 0
-      ;;
-  esac
-  return 1
-}
-
-record_dialog_result() {
-  local result="$1"
-  echo "[OpenReaper] dialog-event timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ") project=${PROJECT_PATH:-none} result=${result}" >> "${START_LOG}"
-}
-
-report_startup_user_action_required() {
-  local dialog_result="$1"
-  STARTUP_PRESERVE_REAPER=true
-  echo "[OpenReaper] startup-status=user_action_required" >&2
-  echo "[OpenReaper] blocker-code=STARTUP_USER_ACTION_REQUIRED" >&2
-  echo "[OpenReaper] startup-dialog-blocker=${dialog_result}" >&2
-  echo "[OpenReaper] recovery=Resolve the visible REAPER window, then rerun openreaper-start --recover-existing. The current REAPER PID and Bridge generation were preserved." >&2
-}
-
 wait_for_startup_readiness() {
   local max_ticks=$(( START_WAIT_SECONDS * 4 ))
-  local tick dialog_result pending_dialog_blocker="" last_dialog_result=""
+  local tick
   if (( max_ticks < 1 )); then
     echo "[OpenReaper] OPENREAPER_START_WAIT_SECONDS must be at least 1 for verified startup." >&2
     return 1
   fi
   for (( tick = 1; tick <= max_ticks; tick++ )); do
     if ! startup_budget_require_window "bridge_readiness" $(( STARTUP_CLEANUP_RESERVE_MS + 250 )); then
-      if [[ -n "${pending_dialog_blocker}" ]]; then
-        report_startup_user_action_required "${pending_dialog_blocker}"
-        return 75
-      fi
       return 1
     fi
     assert_reaper_process_alive || return 1
-    if ! startup_budget_require_window "bridge_readiness_dialog_inspection" $(( STARTUP_CLEANUP_RESERVE_MS + 1000 )); then
-      if [[ -n "${pending_dialog_blocker}" ]]; then
-        report_startup_user_action_required "${pending_dialog_blocker}"
-        return 75
-      fi
-      return 1
-    fi
-    dialog_result="$(run_startup_dialog_observer)"
-    if [[ "${dialog_result}" != "${last_dialog_result}" ]]; then
-      record_dialog_result "${dialog_result}"
-      last_dialog_result="${dialog_result}"
-    fi
-    # A live Bridge cannot override a decision dialog.  Inspect first on every
-    # tick, then accept the heartbeat only after this process has no blocker.
-    if ! startup_dialog_result_is_safe "${dialog_result}"; then
-      if [[ "${pending_dialog_blocker}" != "${dialog_result}" ]]; then
-        pending_dialog_blocker="${dialog_result}"
-        sleep 0.25
-        continue
-      fi
-      report_startup_user_action_required "${dialog_result}"
-      return 75
-    fi
-    pending_dialog_blocker=""
     if bridge_heartbeat_ready; then
       verify_public_bridge_read || return 1
       echo "[OpenReaper] bridge-heartbeat=ready owner=${BRIDGE_OWNER} generation=${BRIDGE_GENERATION}"
@@ -2408,10 +2108,6 @@ wait_for_startup_readiness() {
     sleep 0.25
   done
   startup_status_summary
-  if [[ -n "${pending_dialog_blocker}" ]]; then
-    report_startup_user_action_required "${pending_dialog_blocker}"
-    return 75
-  fi
   if [[ "${RECOVER_EXISTING}" == "true" ]]; then
     echo "[OpenReaper] startup-status=blocked_same_instance_bridge_not_ready" >&2
     echo "[OpenReaper] blocker-code=SAME_INSTANCE_BRIDGE_ACTION_REQUIRED" >&2
@@ -2419,7 +2115,7 @@ wait_for_startup_readiness() {
     return 4
   fi
   echo "[OpenReaper] Bridge did not become ready within ${START_WAIT_SECONDS}s." >&2
-  echo "[OpenReaper] recovery=Resolve the reported REAPER dialog, or run fallback Action 'OpenReaper: Start MCP bridge'; then rerun openreaper-doctor --wait-bridge." >&2
+  echo "[OpenReaper] recovery=REAPER was left running. Resolve any dialog in REAPER if one is visible, then run 'OpenReaper: Start MCP bridge' in that instance and rerun openreaper-doctor --wait-bridge." >&2
   return 1
 }
 
@@ -2487,6 +2183,7 @@ fi
 startup_readiness_status=0
 wait_for_startup_readiness || startup_readiness_status=$?
 if (( startup_readiness_status != 0 )); then
+  STARTUP_PRESERVE_REAPER=true
   exit "${startup_readiness_status}"
 fi
 STARTUP_LAUNCH_ACCEPTED=true
