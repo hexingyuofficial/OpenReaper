@@ -31,7 +31,7 @@ export function createLiveTargetBindingPublicSurfaceInventory({
   const macroIds = macroRows.map((row) => row.id);
   const templateIds = templateRows.map((row) => row.id);
   if (macroRows.length !== 15 || new Set(macroIds).size !== macroRows.length
-    || templateRows.length !== 242 || new Set(templateIds).size !== templateRows.length) {
+    || templateRows.length !== 243 || new Set(templateIds).size !== templateRows.length) {
     throw new Error("Live target-binding public surface catalog count or uniqueness drift.");
   }
   return Object.freeze({
@@ -57,7 +57,7 @@ export function validateLiveTargetBindingPublicSurfaceInventory(inventory = crea
     validateRow(row, errors);
   }
   if (inventory.counts?.macros !== macroSet.size) errors.push("Macro inventory count does not match the public portfolio.");
-  if (inventory.counts?.templates !== 242) errors.push("Template inventory count does not match the live product catalog.");
+  if (inventory.counts?.templates !== 243) errors.push("Template inventory count does not match the live product catalog.");
   return Object.freeze({ valid: errors.length === 0, errors: Object.freeze(errors) });
 }
 

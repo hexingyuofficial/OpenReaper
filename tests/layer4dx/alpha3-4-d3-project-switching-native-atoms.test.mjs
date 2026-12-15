@@ -322,12 +322,12 @@ function runLua(body) {
 }
 
 describe("Alpha3.4-D3 native project-switching atoms", () => {
-  it("registers exactly three new project templates on the D30 module and keeps 242/91", () => {
+  it("registers exactly three new project templates on the D30 module and keeps 243/91", () => {
     const catalog = createAcceptedOfficialTemplateCatalogTemplates();
-    assert.equal(catalog.length, 242);
-    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 242);
-    assert.equal(REGISTRY.entries.length, 242);
-    assert.equal(new Set(REGISTRY.entries.map((entry) => entry.handler_file)).size, 91);
+    assert.equal(catalog.length, 243);
+    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 243);
+    assert.equal(REGISTRY.entries.length, 243);
+    assert.equal(new Set(REGISTRY.entries.map((entry) => entry.handler_file)).size, 92);
     assert.match(HANDLER_SOURCE, /D30_WRITE_SUCCESS_ENVELOPE_MIN_BYTES\s*=\s*65536/);
     assert.match(HANDLER_SOURCE, /d30_project_write_budget_gate/);
     assert.doesNotMatch(HANDLER_SOURCE, /artifacts_allowed\s*=/);

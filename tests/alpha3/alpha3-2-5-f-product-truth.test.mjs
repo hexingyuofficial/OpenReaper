@@ -103,12 +103,12 @@ describe("Alpha3.2.5-F product truth", () => {
       executable_recipe_catalog_contract: "recipe.executable.dependency_catalog.v1",
       executable_recipe_catalog_hash: facts.executable_recipe_catalog_hash,
       accepted_macro_count: 15,
-      accepted_template_count: 242,
-      bridge_handler_count: 91,
+      accepted_template_count: 243,
+      bridge_handler_count: 92,
     });
     assert.match(facts.executable_recipe_catalog_hash, /^[a-f0-9]{64}$/u);
-    assert.equal(handlerRegistry.entries.length, 242);
-    assert.equal(new Set(handlerRegistry.entries.map((entry) => entry.handler_file)).size, 91);
+    assert.equal(handlerRegistry.entries.length, 243);
+    assert.equal(new Set(handlerRegistry.entries.map((entry) => entry.handler_file)).size, 92);
   });
 
   it("scrubs inherited session identity and keeps only explicit start overrides", async () => {

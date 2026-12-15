@@ -182,7 +182,7 @@ describe("Alpha3.4-E2 call_recipe runtime", () => {
       "validate", "save", "list", "get", "delete", "run", "resume",
     ]);
     assert.equal(ALPHA3_3_B1_VISIBLE_EXECUTABLE_IDS.length, 15);
-    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 242);
+    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 243);
 
     const stdio = readFileSync(new URL("../../packages/mcp-server/src/openreaper-mcp-stdio.mjs", import.meta.url), "utf8");
     assert.equal((stdio.match(/server\.tool\(/g) ?? []).length, 6);
@@ -190,7 +190,7 @@ describe("Alpha3.4-E2 call_recipe runtime", () => {
     assert.match(stdio, /createCallRecipeRuntime/);
 
     const packageSource = readFileSync(new URL("../../scripts/package-openreaper-alpha.mjs", import.meta.url), "utf8");
-    assert.match(packageSource, /bridge_handler_count:\s*91/);
+    assert.match(packageSource, /bridge_handler_count:\s*92/);
 
     const store = readFileSync(new URL("../../packages/core/src/executable-recipe-revision-store-v1.mjs", import.meta.url), "utf8");
     assert.doesNotMatch(store, /packages\/mcp-server/);

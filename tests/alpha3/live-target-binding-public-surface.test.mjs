@@ -10,7 +10,7 @@ describe("Live Target Binding public surface inventory", () => {
     const inventory = createLiveTargetBindingPublicSurfaceInventory();
     const validation = validateLiveTargetBindingPublicSurfaceInventory(inventory);
     assert.equal(validation.valid, true, validation.errors.join("\n"));
-    assert.deepEqual(inventory.counts, { macros: 15, templates: 242 });
+    assert.deepEqual(inventory.counts, { macros: 15, templates: 243 });
     assert.equal(inventory.macros.some((row) => row.id === "macro.project.query" && row.status === "live_or_explicit"), true);
     assert.equal(inventory.macros.some((row) => row.id === "macro.automation.apply" && row.status === "explicit_only"), true);
     assert.equal(inventory.templates.some((row) => row.id === "template.media.read_take_source" && row.domains.includes("takes")), true);
