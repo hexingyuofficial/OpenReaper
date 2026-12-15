@@ -1426,6 +1426,20 @@
       ]
     },
     {
+      "template_id": "template.analysis.listen_recent_audio",
+      "operation": {
+        "family": "query_state",
+        "name": "analysis.listen_recent_audio"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/listen_recent_audio.lua",
+      "handler_export": "listen_recent_audio",
+      "artifact_policy": "none",
+      "tests": ["tests/layer4dr/bridge-handler-registry.test.mjs"]
+    },
+    {
       "template_id": "template.analysis.analyze_items_batch",
       "operation": {
         "family": "run_job",

@@ -1579,6 +1579,10 @@ local ALLOWED_OPERATIONS = {
     pack = "analysis",
     handler = analyze_items_batch,
   },
+  ["query_state:analysis.listen_recent_audio"] = {
+    pack = "analysis",
+    handler = listen_recent_audio,
+  },
   ["run_job:analysis.measure_item_rms"] = {
     pack = "analysis",
     handler = measure_item_rms,

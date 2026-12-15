@@ -3,12 +3,12 @@
   "generated_from": "reaper/bridge/registry/BRIDGE_HANDLER_REGISTRY_V1.json",
   "registry_summary": {
     "contract": "openreaper.bridge_handler_registry.v1",
-    "entryCount": 242,
+    "entryCount": 243,
     "legacyMonolithCount": 0,
-    "extractedHandlerCount": 242,
-    "handlerModuleCount": 91,
+    "extractedHandlerCount": 243,
+    "handlerModuleCount": 92,
     "routeCount": 34,
-    "operationCount": 104
+    "operationCount": 105
   },
   "routes": [
     {
@@ -433,9 +433,9 @@
     },
     {
       "route": "d27-analysis-audio-handlers",
-      "template_count": 5,
-      "handler_module_count": 1,
-      "operation_count": 5,
+      "template_count": 6,
+      "handler_module_count": 2,
+      "operation_count": 6,
       "packs": [
         "analysis"
       ],
@@ -450,6 +450,7 @@
         "tests/layer4dr/bridge-handler-registry.test.mjs"
       ],
       "template_ids": [
+        "template.analysis.listen_recent_audio",
         "template.analysis.analyze_items_batch",
         "template.analysis.measure_item_rms",
         "template.analysis.measure_item_peaks",

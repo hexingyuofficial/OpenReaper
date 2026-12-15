@@ -799,12 +799,12 @@ describe("Layer 4D call_template runtime binding", () => {
       },
     });
     const graduatedMenu = graduatedRuntime.list_templates({ limit: 100 });
-    assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_HISTORICAL_EVIDENCE_TEMPLATE_IDS.length, 215);
+    assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_HISTORICAL_EVIDENCE_TEMPLATE_IDS.length, 216);
     assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_HISTORICAL_EVIDENCE_TEMPLATE_IDS.includes("template.items.set_item_pan"), true);
-    assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_LIVE_GRADUATED_TEMPLATE_IDS.length, 214);
+    assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_LIVE_GRADUATED_TEMPLATE_IDS.length, 215);
     assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_LIVE_GRADUATED_TEMPLATE_IDS.includes("template.items.set_item_pan"), false);
     assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA2_LIVE_GRADUATED_TEMPLATE_IDS.includes("template.items.set_item_take_controls_batch"), false);
-    assert.equal(graduatedRuntime.live_gate.allowed_template_ids.length, 214);
+    assert.equal(graduatedRuntime.live_gate.allowed_template_ids.length, 215);
     assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA3_2C3A_PROJECT_FILE_READ_TEMPLATE_IDS.length, 2);
     assert.equal(CALL_TEMPLATE_RUNTIME_ALPHA3_2C3BC_PROJECT_FILE_SAVE_TEMPLATE_IDS.length, 2);
     assert.equal(
@@ -812,7 +812,7 @@ describe("Layer 4D call_template runtime binding", () => {
         CALL_TEMPLATE_RUNTIME_ALPHA2_LIVE_GRADUATED_TEMPLATE_IDS.includes(id)),
       false,
     );
-    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 242);
+    assert.equal(CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS.length, 243);
     const currentProductRuntime = createCallTemplateRuntime({
       live: {
         opted_in: true,
@@ -820,7 +820,7 @@ describe("Layer 4D call_template runtime binding", () => {
         allowed_template_ids: CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS,
       },
     });
-    assert.equal(currentProductRuntime.live_gate.allowed_template_ids.length, 242);
+    assert.equal(currentProductRuntime.live_gate.allowed_template_ids.length, 243);
     assert.equal(
       currentProductRuntime.list_templates({
         ids: CALL_TEMPLATE_RUNTIME_ALPHA3_2C3A_PROJECT_FILE_READ_TEMPLATE_IDS,
@@ -1648,7 +1648,7 @@ describe("Layer 4D call_template runtime binding", () => {
     }).trim();
     const preview = JSON.parse(previewOutput);
     assert.equal(preview.contract, CALL_TEMPLATE_RUNTIME_PRODUCT_SURFACE_CONTRACT);
-    assert.equal(preview.allowed_template_count, 214);
+    assert.equal(preview.allowed_template_count, 215);
     assert.deepEqual(preview.workflow_rhythm.steps, ["discover", "observe", "target", "confirm", "execute_one", "readback"]);
     assert.equal(preview.startup_preflight[0].id, "manual_session_visible");
     assert.equal(preview.startup_health.contract, ALPHA3_D1_STARTUP_HEALTH_CONTRACT);

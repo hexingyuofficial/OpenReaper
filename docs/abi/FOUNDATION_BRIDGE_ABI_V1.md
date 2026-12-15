@@ -60,6 +60,17 @@ payloads.
 Adding a pack must not add a new operation family. Adding a new operation
 family requires a future ABI amendment.
 
+### Bounded Audio Readback Extension
+
+The additive optional `result.audio_content` member may carry one explicitly
+requested short audio capture from a registered read-only operation. Its shape
+is `{ "format": "wav", "data": "<base64>" }`; callers must bound capture
+duration, channel count, sample rate, and `max_response_bytes` before dispatch.
+It is excluded from ordinary text `summary`/`readback` projections and must be
+converted to MCP `AudioContent` by the server adapter. Audio is never collected
+continuously or sent to an external model unless the caller explicitly requests
+analysis and the service is configured.
+
 ## Request Envelope
 
 Bridge requests use this fixed envelope:

@@ -296,6 +296,16 @@ async function main() {
           liveBridge,
           projectIndexBinding,
         });
+        const audio = request?.id === "template.analysis.listen_recent_audio"
+          ? called?.result?.audio_content
+          : null;
+        if (audio?.format === "wav" && typeof audio.data === "string") {
+          let analysis = null;
+          if (request?.input?.analysis === "ai") {
+            analysis = await analyzeRecentAudioWithConfiguredService(audio.data);
+          }
+          return recentAudioToolResult(called, analysis);
+        }
         return jsonToolResult(called, !called?.ok && isHardToolError(called));
       } catch (error) {
         if (!(error instanceof Alpha3_2C1CallContextError)) throw error;
@@ -412,6 +422,66 @@ async function main() {
   });
   await server.connect(transport);
   process.stderr.write("[openreaper-mcp] stdio server ready\n");
+}
+
+export function recentAudioToolResult(called, audioAnalysis = null) {
+  const audio = called?.result?.audio_content;
+  if (audio?.format !== "wav" || typeof audio.data !== "string") return null;
+  const publicResult = structuredClone(called);
+  delete publicResult.result.audio_content;
+  if (audioAnalysis !== null) publicResult.audio_analysis = audioAnalysis;
+  return {
+    content: [
+      { type: "text", text: `${JSON.stringify(publicResult)}\n` },
+      { type: "audio", data: audio.data, mimeType: "audio/wav" },
+    ],
+  };
+}
+
+async function analyzeRecentAudioWithConfiguredService(wavBase64) {
+  const apiKey = process.env.OPENREAPER_AUDIO_ANALYSIS_API_KEY;
+  if (!apiKey) {
+    return {
+      ok: false,
+      code: "AUDIO_ANALYSIS_NOT_CONFIGURED",
+      message: "Set OPENREAPER_AUDIO_ANALYSIS_API_KEY to enable optional remote audio understanding; the clip was not sent.",
+    };
+  }
+  const endpoint = process.env.OPENREAPER_AUDIO_ANALYSIS_ENDPOINT ?? "https://api.openai.com/v1/chat/completions";
+  const model = process.env.OPENREAPER_AUDIO_ANALYSIS_MODEL ?? "gpt-4o-audio-preview";
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "text", text: "Listen to this short stereo excerpt from a REAPER Master mix. Give concise musical/audio feedback: balance, tone, dynamics, stereo image, artifacts, and one useful next step. State uncertainty; do not infer genre or intent without evidence." },
+            { type: "input_audio", input_audio: { data: wavBase64, format: "wav" } },
+          ],
+        }],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    return { ok: false, code: "AUDIO_ANALYSIS_REQUEST_FAILED", message: String(error?.message ?? error).slice(0, 240) };
+  }
+  if (!response.ok) {
+    return { ok: false, code: "AUDIO_ANALYSIS_SERVICE_ERROR", status: response.status, message: (await response.text()).slice(0, 400) };
+  }
+  let payload;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    return { ok: false, code: "AUDIO_ANALYSIS_RESPONSE_INVALID", message: String(error?.message ?? error).slice(0, 240) };
+  }
+  const text = typeof payload.choices?.[0]?.message?.content === "string"
+    ? payload.choices[0].message.content
+    : "";
+  return { ok: text.length > 0, model, feedback: text || null };
 }
 
 export function attachExecutableRecipeDependencyFacts(response, catalog, requestedIds = []) {
@@ -707,7 +777,17 @@ export async function callTemplateWithAuthoritativeIdentity({ request, signal, c
     await projectIndexBinding?.activate(identity);
     const called = await callContext.runWithIdentity(identity, async () => {
       const context = callContext.allocate(request?.context);
-      const normalized = normalizeCallTemplateToolRequest(request ?? {}, context);
+      const incoming = request?.id === "template.analysis.listen_recent_audio"
+        ? {
+            ...request,
+            budget: {
+              ...(request?.budget ?? {}),
+              max_response_bytes: Math.max(420_000, request?.budget?.max_response_bytes ?? 0),
+              max_inline_value_bytes: Math.max(400_000, request?.budget?.max_inline_value_bytes ?? 0),
+            },
+          }
+        : request ?? {};
+      const normalized = normalizeCallTemplateToolRequest(incoming, context);
       return runtime.call_template(normalized, { signal });
     });
     if (attempt === 0 && isZeroWriteGenerationMismatch(called)) {

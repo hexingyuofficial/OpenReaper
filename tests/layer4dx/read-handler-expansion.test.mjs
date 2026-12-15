@@ -91,6 +91,7 @@ const EXPECTED_LUA_OPERATIONS = Object.freeze([
   "actions.read_cycle_action_metadata",
   "actions.resolve_named_command",
   "actions.search_action_commands",
+  "analysis.listen_recent_audio",
   "automation.evaluate_envelope_at_time",
   "automation.project_envelopes.list",
   "automation.read_automation_items",
@@ -236,13 +237,13 @@ describe("4D.x Wave 1A read-handler expansion", () => {
         operation,
       );
     }
-    assert.match(BRIDGE_SOURCE, /template_count = 242/);
+    assert.match(BRIDGE_SOURCE, /template_count = 243/);
     assert.doesNotMatch(BRIDGE_SOURCE, /template_count = 119/);
     assert.doesNotMatch(BRIDGE_SOURCE, /experimental = 119/);
     assert.match(BRIDGE_SOURCE, /accepted_runtime_template_count = template_count/);
     assert.match(BRIDGE_SOURCE, /live_supported_template_count = live_supported_template_count/);
     assert.match(BRIDGE_SOURCE, /catalog_count_semantics = "template_count is the accepted runtime catalog count; live_supported_template_count is the current bridge handler row count\."/);
-    assert.match(BRIDGE_SOURCE, /READ_TEMPLATE_CATALOG_SUMMARY_LIVE_HANDLER_COUNTS = \{[\s\S]*?template_count = 242/);
+    assert.match(BRIDGE_SOURCE, /READ_TEMPLATE_CATALOG_SUMMARY_LIVE_HANDLER_COUNTS = \{[\s\S]*?template_count = 243/);
     assert.match(BRIDGE_SOURCE, /live_supported_by_pack = pack and read_template_catalog_summary_count_for_key/);
 
     for (const code of [

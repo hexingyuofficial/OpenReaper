@@ -1,6 +1,7 @@
 import { TEMPLATE_DESCRIPTOR_CONTRACT } from "../template-descriptor-v1.mjs";
 
 export const WAVE1A_ANALYSIS_TEMPLATE_IDS = Object.freeze([
+  "template.analysis.listen_recent_audio",
   "template.analysis.analyze_items_batch",
   "template.analysis.measure_item_rms",
   "template.analysis.measure_item_peaks",
@@ -9,6 +10,50 @@ export const WAVE1A_ANALYSIS_TEMPLATE_IDS = Object.freeze([
 ]);
 
 export const WAVE1A_ANALYSIS_TEMPLATES = deepFreeze([
+  {
+    contract: TEMPLATE_DESCRIPTOR_CONTRACT,
+    id: "template.analysis.listen_recent_audio",
+    title: "Listen to recent Master audio",
+    summary: "Read a short, pass-through capture of the recent REAPER Master output for direct agent listening; requires the OpenReaper Listen FX on Master.",
+    pack: "analysis",
+    lifecycle: "experimental",
+    risk: "read",
+    entity_kind: "master_audio_capture",
+    tags: ["analysis", "audio", "listen", "master", "recent"],
+    bridge: {
+      operation_family: "query_state",
+      operation_name: "analysis.listen_recent_audio",
+      capability: "analysis.listen_recent_audio",
+      idempotency: "none",
+      timeout_ms: 10_000,
+    },
+    inputSchema: objectSchema({
+      seconds: { type: "number", minimum: 0.25, maximum: 3 },
+      analysis: { type: "string", enum: ["none", "ai"] },
+    }, []),
+    outputSchema: objectSchema({
+      sample_rate: { const: 16000 },
+      channels: { const: 2 },
+      duration_seconds: { type: "number" },
+      audio_content: { type: "object" },
+      playback_position_seconds: { type: "number" },
+      mutation_occurred: { const: false },
+    }, ["sample_rate", "channels", "duration_seconds", "audio_content", "mutation_occurred"]),
+    refs: { input: [], output: [] },
+    artifacts: { mode: "none", input: [], output: [] },
+    expectedDelta: {
+      kind: "read",
+      summary: "Reads a bounded recent Master-output ring buffer; does not pause playback or change project state.",
+      entities: [{ entity_kind: "master_audio_capture", action: "read", summary: "A short recent stereo PCM audio sample is returned for listening." }],
+      idempotent: true,
+    },
+    verification: { mode: "required", checks: [
+      { name: "listener_ready", kind: "state_delta", summary: "The installed Master listener publishes a valid capture generation." },
+      { name: "capture_complete", kind: "state_delta", summary: "The bounded stereo WAV contains the requested recent frames." },
+      { name: "master_chain_unchanged", kind: "state_delta", summary: "The read-only capture did not modify the Master FX chain." },
+    ] },
+    examples: [{ name: "listen_recent_audio", summary: "Hear the last 2 seconds from REAPER Master while playback continues.", input: { seconds: 2 } }],
+  },
   {
     contract: TEMPLATE_DESCRIPTOR_CONTRACT,
     id: "template.analysis.analyze_items_batch",

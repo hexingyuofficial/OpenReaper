@@ -724,6 +724,7 @@ export const CALL_TEMPLATE_RUNTIME_D23_FX_DISCOVERY_READ_TEMPLATE_IDS = deepFree
 ]);
 
 export const CALL_TEMPLATE_RUNTIME_D27_ANALYSIS_AUDIO_TEMPLATE_IDS = deepFreeze([
+  "template.analysis.listen_recent_audio",
   "template.analysis.analyze_items_batch",
   "template.analysis.measure_item_rms",
   "template.analysis.measure_item_peaks",

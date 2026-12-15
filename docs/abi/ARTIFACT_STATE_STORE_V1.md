@@ -22,6 +22,11 @@ Artifacts are referenced by opaque refs. Agent-facing responses must carry
 compact refs, metadata, and summaries; full payload reads are explicit bounded
 state-store reads.
 
+Short-lived REAPER listen captures use the bounded Bridge `result.audio_content`
+extension and MCP `AudioContent` response, not the persistent Artifact Store.
+This avoids leaving transient listening clips on disk by default. Persist an
+audio capture only through a future explicitly requested artifact workflow.
+
 ## Contract Identifier
 
 Artifact JSON envelopes use:

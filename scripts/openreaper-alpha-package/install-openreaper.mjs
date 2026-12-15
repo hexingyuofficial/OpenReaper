@@ -51,6 +51,7 @@ const BRIDGE_ACTION_TITLE = "OpenReaper: Start MCP bridge";
 const BRIDGE_ACTION_RELATIVE_SCRIPT = "OpenReaper/openreaper-start-mcp-bridge.lua";
 const BRIDGE_ACTION_COMMAND_ID = `RS${createHash("sha1").update("openreaper.alpha.start_mcp_bridge.v1").digest("hex")}`;
 const BRIDGE_LAUNCHER_NAME = "openreaper-start-mcp-bridge.lua";
+const LISTEN_JSFX_RELATIVE_PATH = "OpenReaper/Listen Buffer.jsfx";
 const S3_ACTIONS = Object.freeze([
   // These packaged Actions use stock GetUserInputs/ShowMessageBox and
   // GetExtState/SetExtState, and expose the shared plan_hash to the user.
@@ -119,6 +120,7 @@ const renderRootSelection = selectInstallerRenderRoot({
 const renderRoot = renderRootSelection.path;
 const bridgeScript = path.join(installRoot, "vendor", "openreaper-kernel", "reaper", "bridge", "openreaper-live-bridge.lua");
 const bridgeActionScript = path.join(reaperResourceRoot, "Scripts", ...BRIDGE_ACTION_RELATIVE_SCRIPT.split("/"));
+const listenJsfxPath = path.join(reaperResourceRoot, "Effects", ...LISTEN_JSFX_RELATIVE_PATH.split("/"));
 const conditionalStartupHookPath = path.join(reaperResourceRoot, "Scripts", "__startup.lua");
 const bridgeActionCommand = `_${BRIDGE_ACTION_COMMAND_ID}`;
 
@@ -296,6 +298,8 @@ async function runInstall() {
       report.skipped.push("dry run: did not copy package, create queue directories, or persist the managed render root");
     }
 
+    await installListenJsfx();
+
     if (!skipStartupHook) {
       await installS3Actions();
       await cleanupLegacyS3Actions();
@@ -323,6 +327,32 @@ async function runInstall() {
       await rm(installRoot, { recursive: true, force: true }).catch(() => {});
     }
     throw error;
+  }
+}
+
+async function installListenJsfx() {
+  const sourcePath = path.join(packageRoot, "vendor", "openreaper-kernel", "reaper", "bridge", "resources", "OpenReaper_Listen_Buffer.jsfx");
+  await requireRegularNonSymlinkFile(sourcePath, "trusted OpenReaper Listen Buffer JSFX source");
+  const existingStatus = await safeLstat(listenJsfxPath);
+  if (existingStatus && (existingStatus.isSymbolicLink() || !existingStatus.isFile())) {
+    throw new Error(`OpenReaper Listen Buffer path must be a regular non-symlink file: ${listenJsfxPath}`);
+  }
+  if (dryRun) {
+    report.skipped.push(`dry run: would install pass-through OpenReaper Listen Buffer JSFX at ${listenJsfxPath}`);
+    return;
+  }
+  await mkdir(path.dirname(listenJsfxPath), { recursive: true });
+  const source = await readFile(sourcePath);
+  if (existingStatus) {
+    const existing = await readFile(listenJsfxPath);
+    if (!existing.equals(source)) {
+      report.warnings.push(`preserved a different existing file at ${listenJsfxPath}; OpenReaper did not overwrite it`);
+      return;
+    }
+  } else {
+    await copyFile(sourcePath, listenJsfxPath);
+    await chmod(listenJsfxPath, 0o444);
+    report.changed.push(`installed pass-through OpenReaper Listen Buffer JSFX at ${listenJsfxPath}`);
   }
 }
 

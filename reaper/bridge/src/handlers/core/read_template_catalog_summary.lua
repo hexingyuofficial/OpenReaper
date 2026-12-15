@@ -1,10 +1,10 @@
 -- Extracted Wave 1A handler: template.core.read_template_catalog_summary.
 
 local READ_TEMPLATE_CATALOG_SUMMARY_COUNTS = {
-  template_count = 242,
+  template_count = 243,
   by_pack = {
     actions = 8,
-    analysis = 8,
+    analysis = 9,
     automation = 23,
     core = 3,
     fx = 19,
@@ -20,12 +20,12 @@ local READ_TEMPLATE_CATALOG_SUMMARY_COUNTS = {
   },
   by_risk = {
     destructive = 16,
-    read = 83,
+    read = 84,
     safe = 13,
     write = 130,
   },
   by_lifecycle = {
-    experimental = 242,
+    experimental = 243,
   },
   by_entity_kind = {
     action = 4,
@@ -61,6 +61,7 @@ local READ_TEMPLATE_CATALOG_SUMMARY_COUNTS = {
     marker_action = 1,
     media_file = 6,
     media_source = 2,
+    master_audio_capture = 1,
     midi_cc = 3,
     midi_event = 4,
     midi_item = 2,
@@ -113,10 +114,10 @@ local READ_TEMPLATE_CATALOG_SUMMARY_COUNTS = {
 }
 
 local READ_TEMPLATE_CATALOG_SUMMARY_LIVE_HANDLER_COUNTS = {
-  template_count = 242,
+  template_count = 243,
   by_pack = {
     actions = 8,
-    analysis = 8,
+    analysis = 9,
     automation = 23,
     core = 3,
     fx = 19,

@@ -3691,6 +3691,7 @@ async function smokePackagedInstallerManagedRenderRoot(installerPath) {
     await mkdir(path.dirname(fixtureInstaller), { recursive: true });
     await mkdir(path.join(fixturePackage, "bin"), { recursive: true });
     await mkdir(path.join(fixturePackage, "vendor", "openreaper-kernel", "reaper", "bridge"), { recursive: true });
+    await mkdir(path.join(fixturePackage, "vendor", "openreaper-kernel", "reaper", "bridge", "resources"), { recursive: true });
     await cp(installerPath, fixtureInstaller);
     await cp(path.join(repoRoot, "scripts", "openreaper-alpha-package", "uninstall-openreaper.mjs"), fixtureUninstaller);
     await cp(path.join(repoRoot, "scripts", "openreaper-alpha-package", "openreaper-start.sh"), path.join(fixturePackage, "bin", "openreaper-start"));
@@ -3710,6 +3711,10 @@ async function smokePackagedInstallerManagedRenderRoot(installerPath) {
       path.join(fixturePackage, "vendor", "openreaper-kernel", "reaper", "bridge", "openreaper-live-bridge.lua"),
       "-- fixture only\n",
       "utf8",
+    );
+    await cp(
+      path.join(repoRoot, "reaper", "bridge", "resources", "OpenReaper_Listen_Buffer.jsfx"),
+      path.join(fixturePackage, "vendor", "openreaper-kernel", "reaper", "bridge", "resources", "OpenReaper_Listen_Buffer.jsfx"),
     );
     await Promise.all((await readdir(path.join(fixturePackage, "bin"))).map((name) => chmod(path.join(fixturePackage, "bin", name), 0o755)));
     await chmod(fakeReaper, 0o755);

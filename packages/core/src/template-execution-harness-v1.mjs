@@ -807,6 +807,7 @@ function mapBridgeResult(prepared, bridgeResult) {
 
   const result = {
     summary,
+    ...(bridgeResult.result.audio_content !== undefined ? { audio_content: cloneJson(bridgeResult.result.audio_content) } : {}),
     refs,
     artifacts: cloneJson(bridgeResult.result.artifacts ?? []),
     jobs: cloneJson(bridgeResult.result.jobs ?? []),

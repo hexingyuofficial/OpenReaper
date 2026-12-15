@@ -72,9 +72,9 @@ describe("Alpha3.3 exact lifecycle atom handler truth", () => {
       ["automation/ensure_take_pitch_envelope.lua", "alpha33_ensure_take_pitch_envelope"],
       ["analysis/d27_item_audio_analysis.lua", "alpha33_split_item_by_silence"],
     ]);
-    assert.equal(summary.entryCount, 242);
-    assert.equal(summary.extractedHandlerCount, 242);
-    assert.equal(summary.handlerModuleCount, 91);
+    assert.equal(summary.entryCount, 243);
+    assert.equal(summary.extractedHandlerCount, 243);
+    assert.equal(summary.handlerModuleCount, 92);
     assert.equal(summary.routeCount, 34);
 
     const built = buildLiveBridgeBundle({ cwd: ROOT.pathname });
@@ -1191,7 +1191,7 @@ assert(summary == nil and failure.code == "REF_INVALID" and calls.action == befo
     }
   });
 
-  it("keeps public catalog and live-handler counts equal to the actual 242-row catalog and registry", () => {
+  it("keeps public catalog and live-handler counts equal to the actual 243-row catalog and registry", () => {
     const templates = createAcceptedOfficialTemplateCatalogTemplates();
     const registry = loadBridgeHandlerRegistry({ cwd: ROOT.pathname });
     const byPack = countBy(templates, "pack");
@@ -1252,6 +1252,6 @@ function countBy(rows, key) {
 
 function luaCountAssertions(tableName, counts) {
   return Object.entries(counts).map(([key, count]) =>
-    `assert(${tableName}[${JSON.stringify(key)}] == ${count})`
+    `assert(${tableName}[${JSON.stringify(key)}] == ${count}, ${JSON.stringify(`${tableName}.${key} expected ${count}, got `)} .. tostring(${tableName}[${JSON.stringify(key)}]))`
   );
 }

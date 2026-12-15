@@ -23,6 +23,7 @@ const INSTALLER_SOURCE = path.join(REPO_ROOT, "scripts/openreaper-alpha-package/
 const UNINSTALLER_SOURCE = path.join(REPO_ROOT, "scripts/openreaper-alpha-package/uninstall-openreaper.mjs");
 const START_SOURCE = path.join(REPO_ROOT, "scripts/openreaper-alpha-package/openreaper-start.sh");
 const BRIDGE_LAUNCHER_SOURCE = path.join(REPO_ROOT, "scripts/openreaper-alpha-package/openreaper-start-mcp-bridge.lua");
+const LISTEN_JSFX_SOURCE = path.join(REPO_ROOT, "reaper/bridge/resources/OpenReaper_Listen_Buffer.jsfx");
 const MCP_SOURCE = path.join(REPO_ROOT, "scripts/openreaper-alpha-package/openreaper-mcp.sh");
 const PACKAGE_BUILDER_SOURCE = path.join(REPO_ROOT, "scripts/package-openreaper-alpha.mjs");
 const FIXTURE_ROOTS = [];
@@ -1946,6 +1947,8 @@ async function makeInstallerFixture({ installerSource = null, uninstallerSource 
     await chmod(filePath, 0o755);
   }
   await cp(BRIDGE_LAUNCHER_SOURCE, path.join(packageRoot, "bin", "openreaper-start-mcp-bridge.lua"));
+  await mkdir(path.join(packageRoot, "vendor/openreaper-kernel/reaper/bridge/resources"), { recursive: true });
+  await cp(LISTEN_JSFX_SOURCE, path.join(packageRoot, "vendor/openreaper-kernel/reaper/bridge/resources/OpenReaper_Listen_Buffer.jsfx"));
   await writeFile(path.join(packageRoot, "install.command"), "#!/bin/zsh\n", "utf8");
   await writeFile(path.join(packageRoot, "uninstall.command"), "#!/bin/zsh\n", "utf8");
   await writeFile(path.join(packageRoot, PROVENANCE_NAME), '{"contract":"openreaper.package.provenance.v1"}\n', "utf8");

@@ -139,7 +139,7 @@ describe("Layer 4D.2 REAPER-side live bridge script", () => {
     assert.doesNotMatch(sourceModules["40-route-pack-handlers.lua"], /local TRANSPORT_DIR = non_empty\(os\.getenv\(TRANSPORT_ENV\)\)/);
     assert.match(
       readFileSync(new URL("../../reaper/bridge/src/handlers/core/read_template_catalog_summary.lua", import.meta.url), "utf8"),
-      /template_count = 242/,
+      /template_count = 243/,
     );
     assert.match(sourceModules["90-file-transport-loop.lua"], /reaper\.EnumerateFiles\(REQUESTS_DIR, index\)/);
     assert.match(sourceModules["90-file-transport-loop.lua"], /local completed_request_files = \{\}/);
@@ -508,6 +508,7 @@ assert(string.find(writes["/results/bad-cont.json"], '"outcome":"unknown"', 1, t
       "actions.read_cycle_action_metadata",
       "actions.resolve_named_command",
       "actions.search_action_commands",
+      "analysis.listen_recent_audio",
       "automation.evaluate_envelope_at_time",
       "automation.project_envelopes.list",
       "automation.read_automation_items",

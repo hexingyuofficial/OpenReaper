@@ -13,6 +13,7 @@ const packageBuilder = path.join(repoRoot, "scripts", "package-openreaper-alpha.
 const installerSource = path.join(repoRoot, "scripts", "openreaper-alpha-package", "install-openreaper.mjs");
 const uninstallerSource = path.join(repoRoot, "scripts", "openreaper-alpha-package", "uninstall-openreaper.mjs");
 const bridgeLauncherSource = path.join(repoRoot, "scripts", "openreaper-alpha-package", "openreaper-start-mcp-bridge.lua");
+const listenJsfxSource = path.join(repoRoot, "reaper", "bridge", "resources", "OpenReaper_Listen_Buffer.jsfx");
 
 test("package CLI defaults to core and requires explicit --with-vital", async () => {
   const help = await execFileAsync(process.execPath, [packageBuilder, "--help"]);
@@ -106,12 +107,14 @@ async function createInstallerFixture({ withVital }) {
   await mkdir(path.dirname(installer), { recursive: true });
   await mkdir(path.join(packageRoot, "bin"), { recursive: true });
   await mkdir(path.join(packageRoot, "vendor", "openreaper-kernel", "reaper", "bridge"), { recursive: true });
+  await mkdir(path.join(packageRoot, "vendor", "openreaper-kernel", "reaper", "bridge", "resources"), { recursive: true });
   await mkdir(path.join(home, ".codex"), { recursive: true });
   await mkdir(path.join(home, ".cursor"), { recursive: true });
   await mkdir(path.join(home, "Library", "Application Support", "Claude"), { recursive: true });
   await cp(installerSource, installer);
   await cp(uninstallerSource, path.join(packageRoot, "installer", "uninstall-openreaper.mjs"));
   await cp(bridgeLauncherSource, path.join(packageRoot, "bin", "openreaper-start-mcp-bridge.lua"));
+  await cp(listenJsfxSource, path.join(packageRoot, "vendor", "openreaper-kernel", "reaper", "bridge", "resources", "OpenReaper_Listen_Buffer.jsfx"));
 
   for (const name of ["openreaper-mcp", "openreaper-start", "openreaper-doctor"]) {
     const body = name === "openreaper-mcp"

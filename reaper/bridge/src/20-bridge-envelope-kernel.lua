@@ -256,6 +256,8 @@ local function bridge_ok_envelope(request, started_at, summary, artifacts, jobs,
   local completed_at = now_iso()
   local budget = safe_budget(request)
   local summary_table = is_object(summary) and summary or {}
+  local audio_content = summary_table.__openreaper_audio_content
+  summary_table.__openreaper_audio_content = nil
   local envelope = {
     contract = CONTRACT,
     id = request.id,
@@ -272,6 +274,7 @@ local function bridge_ok_envelope(request, started_at, summary, artifacts, jobs,
     },
     result = {
       summary = summary_table,
+      audio_content = audio_content,
       refs = refs or json_array({}),
       artifacts = artifacts or json_array({}),
       jobs = jobs or json_array({}),
