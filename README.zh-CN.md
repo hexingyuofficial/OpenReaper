@@ -2,7 +2,7 @@
 
 OpenReaper 是一个以证据为边界的 REAPER MCP 桥接与任务运行时。支持 MCP
 的代理可以检查工程，执行经过审查的 Macro、Template 和 Recipe，通过 REAPER
-实时读回验证结果，并保留有界证据。`0.1.0` 是支持 macOS 和 Windows x64 的发布版本。
+实时读回验证结果，并保留有界证据。`0.2.0` 是支持 macOS 和 Windows x64 的发布版本。
 
 OpenReaper 恰好提供六个面向代理的 MCP 工具：
 
@@ -45,7 +45,7 @@ Windows 11 x64 build 26200 与对应稳定版 REAPER；其他组合仍需证据�
 Template fallback。每次写入都必须在 live REAPER 中解析目标，并在 REAPER
 读回后才能报告为已应用。
 
-`0.1.0` 发布版本覆盖经过审查的媒体放置、波形/读回事实、source/item/take
+`0.2.0` 发布版本覆盖经过审查的媒体放置、波形/读回事实、source/item/take
 normalization 和 Remove Silence 流程。Remove Silence 提供 Macro 路径和软件包内的
 `Remove Silence...` Action，支持 `all`、`leading`、`trailing`、`edges`、`internal`
 五种 scope。Normalization 使用 REAPER 原生 normalization 计算，支持

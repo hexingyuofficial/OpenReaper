@@ -1,6 +1,6 @@
 # OpenReaper User Guide
 
-Status: OpenReaper 0.1.0 release documentation. Support remains evidence-bound.
+Status: OpenReaper 0.2.0 release documentation. Support remains evidence-bound.
 
 OpenReaper lets you work with a live REAPER project by talking to an agent. You
 do not need to understand Macros, Templates, SQLite, object refs, artifacts, or
@@ -336,7 +336,7 @@ valid for a 64-target Macro; 65 must fail before mutation with zero-write truth.
 Within a phase, `for_each` means one compiled batch over a target group and
 `once` means one shared operation. Later phases wait only for verified results
 they actually depend on. The user sees the completed batch after one final
-refresh, rather than partial objects appearing one by one. The current 0.1.0
+refresh, rather than partial objects appearing one by one. The current 0.2.0
 public temporary path is the saved `validate -> save -> run` ABI; an agent must
 not invent `run_transient` until the exact Recipe manual exposes it.
 
@@ -403,7 +403,7 @@ supported.
 
 ## Current Evidence Boundary
 
-The `0.1.0` surface contains 15 visible executable Macros and six MCP tools.
+The `0.2.0` surface contains 15 visible executable Macros and six MCP tools.
 Support remains narrower than the names of some Macro families:
 
 - MIDI supports bounded `create_clips`, indexed existing-note edits,

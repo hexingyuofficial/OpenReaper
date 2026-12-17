@@ -29,6 +29,7 @@ import {
 import { createDiscoveryCatalog } from "../../packages/mcp-server/src/discovery-menu-v1.mjs";
 
 const ALLOWLIST = Object.freeze([
+  "template.analysis.listen_recent_audio",
   "template.analysis.analyze_items_batch",
   "template.analysis.measure_item_rms",
   "template.analysis.measure_item_peaks",
@@ -65,6 +66,14 @@ describe("Wave 1A analysis template descriptors", () => {
       assert.equal(result.ok, true, descriptor.id);
       assert.equal(descriptor.pack, "analysis");
       assert.equal(descriptor.risk, "read");
+      if (descriptor.id === "template.analysis.listen_recent_audio") {
+        assert.equal(descriptor.bridge.operation_family, "query_state");
+        assert.equal(descriptor.refs.input.length, 0);
+        assert.equal(descriptor.artifacts.mode, "none");
+        assert.equal(descriptor.expectedDelta.kind, "read");
+        assert.equal(descriptor.verification.mode, "required");
+        continue;
+      }
       assert.equal(descriptor.bridge.operation_family, "run_job");
       assert.equal(descriptor.bridge.idempotency, "none");
       if (descriptor.id === "template.analysis.analyze_items_batch") {
@@ -149,7 +158,7 @@ describe("Wave 1A analysis template descriptors", () => {
       () => createTemplateCatalog({ templates: [templates[0], templates[0]] }),
       (error) =>
         error instanceof TemplateCatalogValidationError &&
-        /Duplicate template id: template\.analysis\.analyze_items_batch/.test(error.errors.join("\n")),
+        new RegExp(`Duplicate template id: ${escapeRegExp(ALLOWLIST[0])}`).test(error.errors.join("\n")),
     );
 
     const discovery = createTemplateCatalogDiscovery(catalog, createDiscoveryCatalog);
@@ -196,24 +205,25 @@ describe("Wave 1A analysis template descriptors", () => {
     const item = createObjectRef("item", { scheme: "guid", value: "{ITEM-ANALYSIS}" });
 
     for (const [index, descriptor] of createWave1AAnalysisTemplates().entries()) {
+      const listen = descriptor.id === "template.analysis.listen_recent_audio";
       const aggregate = descriptor.id === "template.analysis.analyze_items_batch";
       const request = buildTemplateBridgeRequest({
         descriptor,
-        input: aggregate
+        input: listen ? { seconds: 0.5 } : aggregate
           ? { profile: "quick", target: "selected", limit: 8 }
           : index === 1 ? { start_seconds: 0, end_seconds: 1.25 } : {},
-        refs: aggregate ? {} : { item_ref: item },
+        refs: aggregate || listen ? {} : { item_ref: item },
         context: context({ request_sequence: index + 1 }),
       });
 
-      assert.equal(request.operation.family, "run_job", descriptor.id);
+      assert.equal(request.operation.family, listen ? "query_state" : "run_job", descriptor.id);
       assert.equal(request.pack.id, "analysis", descriptor.id);
       assert.equal(request.pack.risk, "read", descriptor.id);
-      assert.equal(request.artifacts.allow, !aggregate, descriptor.id);
+      assert.equal(request.artifacts.allow, !aggregate && !listen, descriptor.id);
       assert.equal(request.undo.mode, "none", descriptor.id);
-      assert.equal(request.verification.mode, "none", descriptor.id);
+      assert.equal(request.verification.mode, listen ? "required" : "none", descriptor.id);
       assert.equal("idempotency_key" in request, false, descriptor.id);
-      assert.deepEqual(request.refs, aggregate ? [] : [item], descriptor.id);
+      assert.deepEqual(request.refs, aggregate || listen ? [] : [item], descriptor.id);
     }
   });
 
@@ -221,6 +231,31 @@ describe("Wave 1A analysis template descriptors", () => {
     const item = createObjectRef("item", { scheme: "guid", value: "{ITEM-SMOKE}" });
 
     for (const [index, descriptor] of createWave1AAnalysisTemplates().entries()) {
+      if (descriptor.id === "template.analysis.listen_recent_audio") {
+        const bridge = new FakeFoundationBridge();
+        const result = await executeTemplate({
+          descriptor,
+          input: { seconds: 0.5 },
+          refs: {},
+          context: context({ request_sequence: index + 1 }),
+          executor: (request) => {
+            const response = structuredClone(bridge.okEnvelope(request, "2026-07-02T00:00:00.000Z", {
+              summary: { sample_rate: 16_000, channels: 2, duration_seconds: 0.5, mutation_occurred: false },
+              refs: [],
+              artifacts: [],
+              jobs: [],
+              last_result: { updated: false, refs: [], truncated: false },
+            }));
+            response.result.audio_content = { format: "wav", data: "UklGRg==" };
+            return response;
+          },
+        });
+        assert.equal(result.ok, true, `${descriptor.id}: ${JSON.stringify(result.error ?? result)}`);
+        assert.deepEqual(result.result.artifacts, [], descriptor.id);
+        assert.deepEqual(result.result.refs, [], descriptor.id);
+        assert.equal(result.result.audio_content.format, "wav", descriptor.id);
+        continue;
+      }
       if (descriptor.id === "template.analysis.analyze_items_batch") {
         const bridge = new FakeFoundationBridge();
         const result = await executeTemplate({

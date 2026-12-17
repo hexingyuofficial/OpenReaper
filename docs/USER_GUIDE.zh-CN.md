@@ -1,6 +1,6 @@
 # OpenReaper 用户指南
 
-状态：OpenReaper 0.1.0 发布用户指南。所有支持声明仍以证据为准。
+状态：OpenReaper 0.2.0 发布用户指南。所有支持声明仍以证据为准。
 
 OpenReaper 让你通过和代理对话来操作 live REAPER 工程。你不需要理解
 Macro、Template、SQLite、对象 ref、artifact 或桥接内部。只需描述想要的结果；
@@ -290,7 +290,7 @@ dependency manual 复制依赖事实，替换所有占位值，然后只执行�
 
 阶段内的 `for_each` 表示把目标组编译成一次批处理，`once` 表示一次共享操作。只有
 后阶段确实依赖前阶段的验证结果时才等待；最终通过一次 refresh 让完整结果一起可见，
-而不是让用户看到一个个半成品。当前 0.1.0 对外真正可执行的临时路径仍是保存式的
+而不是让用户看到一个个半成品。当前 0.2.0 对外真正可执行的临时路径仍是保存式的
 `validate -> save -> run`；精确 Recipe manual 尚未暴露 `run_transient` 前，Agent
 不得自行调用这个名字。
 
@@ -353,7 +353,7 @@ global alias execution 或所有插件都受支持。
 
 ## 当前证据边界
 
-当前 `0.1.0` 产品面包含 15 个可见可执行 Macro 和六个 MCP 工具。部分 Macro 家族的
+当前 `0.2.0` 产品面包含 15 个可见可执行 Macro 和六个 MCP 工具。部分 Macro 家族的
 真实支持范围仍比名称窄：
 
 - MIDI 支持有界 `create_clips`、按 index 编辑现有音符、量化和 PPQ CC 插入；不支持

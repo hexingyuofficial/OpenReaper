@@ -1,6 +1,6 @@
 # OpenReaper Agent Start Here
 
-状态：OpenReaper 0.1.0 发布文档的中文 Agent 启动指南。英文
+状态：OpenReaper 0.2.0 发布文档的中文 Agent 启动指南。英文
 `docs/AGENT_START_HERE.md` 是唯一 runtime source；本文是对应的人类可读
 翻译，不参与 MCP projection。
 
@@ -60,7 +60,7 @@ generation，resume 仍锁定失败运行原来的 generation。inline 或未保
 用了哪些已接受的 Macro，stage 说明要重复什么。阶段蓝图中，`for_each` 表示把
 目标组编译成一次批处理，`once` 表示共享操作；Agent 不能把目标拆成一条条公开
 调用。只有后阶段依赖前阶段的读回结果时才使用有序阶段，并以一次聚合读回和一次
-Undo 结束。当前 0.1.0 真正可执行的临时路径仍是上面的冻结
+Undo 结束。当前 0.2.0 真正可执行的临时路径仍是上面的冻结
 `validate -> save -> run`；在精确 Recipe manual 没有暴露 `run_transient` 之前，
 不要自行发明或调用这个 operation。
 

@@ -21,7 +21,7 @@ test("release runtime dependency graph is checked in and npm-ci locked", async (
     readFile(packageBuilderPath, "utf8"),
     readFile(runtimeLockPath),
   ]);
-  const packageMetadata = createOpenReaperRuntimePackageMetadata("0.1.0");
+  const packageMetadata = createOpenReaperRuntimePackageMetadata();
   const lock = JSON.parse(lockBytes.toString("utf8"));
 
   assert.equal(validateOpenReaperRuntimeDependencyLock(lock, packageMetadata), lock);
@@ -41,7 +41,7 @@ test("release runtime dependency graph is checked in and npm-ci locked", async (
 });
 
 test("release runtime lock fails closed when root dependencies drift", async () => {
-  const packageMetadata = createOpenReaperRuntimePackageMetadata("0.1.0");
+  const packageMetadata = createOpenReaperRuntimePackageMetadata();
   const lock = JSON.parse(await readFile(runtimeLockPath, "utf8"));
   lock.packages[""].dependencies.zod = "^4.0.0";
   assert.throws(

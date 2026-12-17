@@ -78,7 +78,7 @@ for reusable multi-stage work, and direct Templates as a typed long-tail
 fallback. Every write resolves its target in live REAPER and requires readback
 before it is reported as applied.
 
-The `0.1.0` release covers reviewed workflows for media placement,
+The `0.2.0` release covers reviewed workflows for media placement,
 waveform/readback truth, source/item/take normalization, and Remove Silence.
 Remove Silence is available through the Macro route and the packaged
 `Remove Silence...` Action. Normalization uses REAPER's native calculation for
@@ -182,7 +182,7 @@ OpenReaper 提供十五个平级 Macro，用于常见任务；提供两个官方
 可复用的多阶段流程；Direct Template 只作为有类型的长尾 fallback。每次写入
 都必须在 live REAPER 中解析目标，并在读回后才能报告为已应用。
 
-`0.1.0` 发布版本覆盖经过审查的媒体放置、波形/读回事实、source/item/take
+`0.2.0` 发布版本覆盖经过审查的媒体放置、波形/读回事实、source/item/take
 normalization 和 Remove Silence。Remove Silence 提供 Macro 路径和软件包内的
 `Remove Silence...` Action。Normalization 使用 REAPER 原生计算，支持 LUFS-I、
 RMS-I、peak、true peak、LUFS-M max 和 LUFS-S max；支持范围是
@@ -230,5 +230,5 @@ Live REAPER 验收需要显式运行，并使用 fresh evidence root。
 </details>
 
 <div align="center">
-<sub>OpenReaper 0.1.0 · verified capabilities, bounded execution, live readback</sub>
+<sub>OpenReaper 0.2.0 · verified capabilities, bounded execution, live readback</sub>
 </div>

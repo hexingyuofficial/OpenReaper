@@ -1,4 +1,4 @@
-# OpenReaper 0.1.0 Support Matrix
+# OpenReaper 0.2.0 Support Matrix
 
 OpenReaper support is evidence-bound. A row is supported only for the listed
 operating system, architecture, REAPER family, product route, and limits.
@@ -10,7 +10,7 @@ Untested combinations are not implied by a nearby supported row.
 |---|---|---|
 | MCP tools | supported | Exactly `ping`, `get_state`, `list_templates`, `list_recipes`, `call_template`, and `call_recipe`. |
 | Discovery | supported | Compact discovery, exact-id expansion, 15 visible executable Macros, and typed direct-Template fallback. |
-| Templates | supported for accepted catalog | 242 accepted official Templates with 91 registered Bridge handler modules; exact modes and schemas remain authoritative. |
+| Templates | supported for accepted catalog | 243 accepted official Templates with 92 registered Bridge handler modules; exact modes and schemas remain authoritative. |
 | Recipes | supported | Two official Recipes plus validated user and forked Recipes through the same generic serial runner. Catalog-stale user revisions are preserved but isolated from discovery recommendations and execution. |
 | Recipe execution | supported | One `call_recipe`, complete preflight and plan, aggregate readback/evidence, resume/reconnect, and one Whole-Recipe Undo. |
 | REAPER Actions | supported | `Remove Silence...` and `OpenReaper: Start MCP bridge` recovery Action. Older installs' Repeat Remove Silence Action is removed when its file matches the packaged legacy copy. |
@@ -25,7 +25,7 @@ Untested combinations are not implied by a nearby supported row.
 | Windows paths | supported | Drive-letter, spaces, Unicode user/path, explicit custom path, and bounded UNC transport/media paths. |
 | Node.js | required | Node.js 20 or newer. Windows normal operation does not depend on Git Bash, Git, WSL, or SSH. |
 | Other REAPER/OS combinations | untested | Require matching installed evidence before a support claim. |
-| Linux, Windows ARM, Intel macOS | unsupported | No 0.1.0 installed-product support claim. |
+| Linux, Windows ARM, Intel macOS | unsupported | No 0.2.0 installed-product support claim. |
 
 Both supported platforms prove install, Doctor, normal start, Bridge heartbeat,
 public read probe, reconnect after manual REAPER close, update, uninstall, and
