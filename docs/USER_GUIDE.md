@@ -234,12 +234,10 @@ PowerShell window opened for a manual command is the operator's terminal, not
 OpenReaper product UI. Acceptance and automation launchers must hide that host
 instead of hiding REAPER.
 
-OpenReaper never clicks or closes REAPER startup windows on macOS or Windows.
-It observes them read-only. A blocking window returns
-`STARTUP_USER_ACTION_REQUIRED` while preserving the exact REAPER PID and Bridge
-generation. Resolve the visible window, then rerun
-`openreaper-start --recover-existing`; do not start a duplicate REAPER. The
-fixed package-local launcher starts the Bridge automatically; the
+OpenReaper does not inspect REAPER windows during startup. Readiness uses the
+Bridge heartbeat and a bounded public read probe. If either check fails, resolve
+the issue in REAPER, then rerun `openreaper-start --recover-existing`; do not
+start a duplicate REAPER. The fixed package-local launcher starts the Bridge automatically; the
 `OpenReaper: Start MCP bridge` Action is recovery-only. SWS is not required.
 The normal REAPER main window and the `Scripts on`/ReaScript status window are
 non-blocking and should not be treated as a modal obstruction. The installed

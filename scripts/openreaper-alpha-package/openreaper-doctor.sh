@@ -193,16 +193,16 @@ const report = {
     command_line_reascript_bridge: true,
   },
   startup_dialog_assist: {
-    mode: "user_mediated_read_only",
+    mode: "not_inspected",
     requires_first_use_consent: false,
     consent_choices: {},
     persistent_policy_file: null,
-    manual_behavior: "read_only_observation_preserve_pid_and_generation_wait_for_user",
+    manual_behavior: "startup_readiness_uses_bridge_heartbeat_and_public_read_probe",
     auto_dismisses: [],
     auto_dismisses_with_consent: [],
     explicit_per_launch_consent: {},
     does_not_dismiss: ["all native REAPER windows"],
-    if_not_connected: "Resolve the visible REAPER blocker, then rerun openreaper-start --recover-existing. Do not start another REAPER.",
+    if_not_connected: "Inspect REAPER manually, then rerun openreaper-start --recover-existing. Do not start another REAPER.",
   },
   checks: {},
   client_configs: [],
@@ -325,10 +325,10 @@ console.log(`provenance_package_version=${report.provenance?.package_version ?? 
 console.log(`provenance_commit=${report.provenance?.openreaper_git_commit ?? "unavailable"}`);
 console.log("important=OpenReaper can attach to a single normal-icon REAPER launch when its startup hook starts the Bridge; openreaper-start can also start or attach and verifies the live MCP session.");
 console.log("startup_lifetime=openreaper-start launches REAPER detached, records pid/log paths, and returns only after matching heartbeat plus a bounded public read probe.");
-console.log("startup_dialog_assist=user-mediated read-only observation; OpenReaper never clicks or closes REAPER windows and preserves the current PID/generation when user action is required.");
+console.log("startup_window_inspection=disabled; OpenReaper does not inspect REAPER windows; readiness requires a matching Bridge heartbeat and bounded public read probe.");
 console.log("connection_probe=after bridge_ready, doctor uses MCP call_template(template.transport.read_state) before claiming request/response readiness.");
 if (report.smoke?.ok) {
-  console.log(`kernel=${report.smoke.openreaper.kernel}`);
+  console.log(`product=${report.smoke.openreaper.product} version=${report.smoke.openreaper.version}`);
   console.log(`tools=${report.smoke.openreaper.tool_surface.join(",")}`);
   console.log(`macros=${report.smoke.openreaper.required_macros.join(",")}`);
   console.log(`fx_templates=${report.smoke.openreaper.required_fx_templates.join(",")}`);
@@ -626,12 +626,13 @@ async function smokeOpenReaperMcpCommandInner() {
     const toolNames = (await client.listTools()).tools.map((tool) => tool.name).sort();
     assertExactArray(toolNames, exactTools, "packaged MCP command tool surface");
     const ping = parseJsonToolResult(await client.callTool({ name: "ping", arguments: {} }));
-    if (ping.kernel !== "openreaper-mcp kernel") {
-      throw new Error(`expected packaged MCP command kernel, got ${ping.kernel}`);
+    if (ping.product !== "OpenReaper" || typeof ping.version !== "string") {
+      throw new Error(`expected compact packaged MCP identity, got ${ping.product}/${ping.version}`);
     }
     return {
       ok: true,
-      kernel: ping.kernel,
+      product: ping.product,
+      version: ping.version,
       tool_surface: toolNames,
       validation_scope: "isolated_package_runtime",
       render_root_status: ping.runtime_readiness?.render_root?.status ?? "not_observed",
@@ -706,8 +707,8 @@ async function smokeOpenReaperMcpInner() {
     assertExactArray(toolNames, exactTools, "MCP tool surface");
     let ping = parseJsonToolResult(await client.callTool({ name: "ping", arguments: {} }));
     let waitPolls = 1;
-    if (ping.kernel !== "openreaper-mcp kernel") {
-      throw new Error(`expected openreaper-mcp kernel, got ${ping.kernel}`);
+    if (ping.product !== "OpenReaper" || typeof ping.version !== "string") {
+      throw new Error(`expected compact OpenReaper MCP identity, got ${ping.product}/${ping.version}`);
     }
     assertDiscoveredIds(
       parseJsonToolResult(await client.callTool({ name: "list_templates", arguments: { ids: requiredMacros } })),
@@ -770,12 +771,14 @@ async function smokeOpenReaperMcpInner() {
     }
 
     return {
-      kernel: ping.kernel,
+      product: ping.product,
+      version: ping.version,
       tool_surface: toolNames,
       ...(process.platform === "win32" ? {
         package_command: {
           ok: true,
-          kernel: ping.kernel,
+          product: ping.product,
+          version: ping.version,
           tool_surface: toolNames,
           validation_scope: "live_installed_package_runtime",
           command: mcpCommand,

@@ -176,11 +176,11 @@ const report = {
     legacy_backup_path: null,
   },
   startup_dialog_assist: {
-    mode: "user_mediated_read_only",
+    mode: "not_inspected",
     requires_first_use_consent: false,
     consent_choices: [],
     persistent_policy_file: null,
-    manual_behavior: "read_only_observation_preserve_pid_and_generation_wait_for_user",
+    manual_behavior: "startup_readiness_uses_bridge_heartbeat_and_public_read_probe",
     auto_dismisses: [],
     auto_dismisses_with_consent: [],
     explicit_per_launch_consent: {},
@@ -1002,11 +1002,10 @@ Startup lifetime: openreaper-start launches REAPER detached from the agent
 shell, waits for the REAPER process to stay alive, and returns the pid/log
 path for recovery.
 
-Startup windows are observed read-only. OpenReaper never clicks or closes them.
-Any blocking window returns STARTUP_USER_ACTION_REQUIRED while preserving the
-same REAPER PID and Bridge generation. Ask the user to resolve the visible
-window, then rerun openreaper-start --recover-existing; do not start a duplicate
-REAPER instance.
+OpenReaper does not inspect REAPER windows during startup. Readiness requires a
+matching Bridge heartbeat and a bounded public read probe. If startup remains
+blocked, inspect REAPER manually, then rerun openreaper-start --recover-existing;
+do not start a duplicate REAPER instance.
 
 openreaper-start passes the project and extra arguments to REAPER, and the
 installed conditional Scripts/__startup.lua hook starts the Bridge only when

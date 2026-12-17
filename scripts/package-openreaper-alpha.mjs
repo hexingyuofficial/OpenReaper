@@ -112,9 +112,6 @@ const REQUIRED_FX_TEMPLATE_IDS = Object.freeze([
   "template.fx.read_fx_parameter",
 ]);
 const REQUIRED_EXECUTABLE_TEMPLATE_ID = "template.tracks.create_track";
-const REQUIRED_INSTALLED_START_COMMAND = "~/.openreaper/current/bin/openreaper-start";
-const REQUIRED_INSTALLED_PROJECT_START_COMMAND =
-  "~/.openreaper/current/bin/openreaper-start --project-path /path/to/project.RPP";
 const REQUIRED_PROJECT_INDEX_USER_FLOW_CONTRACT = "alpha3.1.l3.project_index_user_flow.v1";
 const REQUIRED_MACRO_EXECUTION_CONVENIENCE_CONTRACT = "alpha3.1.l4.macro_execution_convenience.v1";
 const VITAL_AGENT_REQUIRED_TOOLS = Object.freeze([
@@ -631,8 +628,9 @@ Uninstall:
 
 The shipped Windows path uses native PowerShell and Node.js 20 or newer. It
 does not require Git Bash, Git, WSL, SSH, SWS, ReaPack, or third-party plugins.
-License, plugin scan, recovery, version, and unknown REAPER decision windows
-remain user-mediated and fail closed.
+Startup does not inspect REAPER windows; readiness requires a matching Bridge
+heartbeat and a bounded public read probe. Resolve any REAPER choice manually,
+then rerun openreaper-start --recover-existing.
 `;
     await writeFile(path.join(packageRoot, "README.txt"), readme, "utf8");
     return;
@@ -717,14 +715,10 @@ On macOS, LaunchServices is the default activation path. In a headless or
 locked development session, --direct-binary explicitly skips LaunchServices;
 the startup hook, heartbeat, and public read probe gates remain mandatory.
 
-Startup dialogs: OpenReaper never clicks or closes REAPER windows in the
-customer product. It observes startup windows read-only. A blocking window
-returns STARTUP_USER_ACTION_REQUIRED while preserving the exact REAPER PID and
-Bridge generation. Resolve the visible window, then rerun openreaper-start
---recover-existing; do not start a duplicate REAPER.
-Each System Events inspection is bounded by
-OPENREAPER_STARTUP_DIALOG_TIMEOUT_SECONDS (default 15 seconds); timeout or
-inspection failure is a typed blocker and never a ready result.
+Startup readiness does not inspect REAPER windows. It requires a matching
+Bridge heartbeat and a bounded public read probe. If startup remains blocked,
+inspect REAPER manually, then rerun openreaper-start --recover-existing; do not
+start a duplicate REAPER.
 
 Uninstall:
   ./uninstall.command
@@ -895,13 +889,18 @@ async function smokePackagedOpenReaperMcp() {
       name: "ping",
       arguments: {},
     }));
-    if (ping.kernel !== "openreaper-mcp kernel") {
-      throw new Error(`Packaged MCP ping kernel mismatch: ${ping.kernel}`);
+    if (ping.ok !== true || ping.product !== "OpenReaper" || ping.version !== version) {
+      throw new Error(`Packaged MCP ping identity mismatch: ${JSON.stringify({ product: ping.product, version: ping.version })}`);
     }
-    assertAgentStartupGuidance(ping.agent_startup_guidance, {
-      label: "Packaged MCP ping startup guidance",
-      expectedPackageRoot: await realpath(packageRoot),
-    });
+    assertExactArray([...ping.tools].sort(), EXACT_MCP_TOOLS, "Packaged MCP ping tool surface");
+    assertExactArray(
+      Object.keys(ping).sort(),
+      ["authoritative_bridge_identity", "live_bridge", "next_action", "ok", "product", "project_index", "runtime_readiness", "tools", "version"].sort(),
+      "Packaged MCP compact ping fields",
+    );
+    if (typeof ping.next_action?.instruction !== "string" || !ping.runtime_readiness?.bridge?.diagnosis) {
+      throw new Error("Packaged MCP compact ping omitted its Bridge diagnosis or recovery guidance.");
+    }
     const initializationInstructions = client.getInstructions?.();
     assertPackagedInitializationInstructions(initializationInstructions);
     const macroResponse = await client.callTool({
@@ -1168,7 +1167,8 @@ async function smokePackagedOpenReaperMcp() {
     return {
       ok: true,
       tool_surface: toolNames,
-      kernel: ping.kernel,
+      product: ping.product,
+      version: ping.version,
       required_macros: [...REQUIRED_MACRO_IDS],
       former_public_macros: [...FORMER_PUBLIC_MACRO_IDS],
       required_fx_templates: [...REQUIRED_FX_TEMPLATE_IDS],
@@ -1207,29 +1207,6 @@ async function smokePackagedOpenReaperMcp() {
         accepted_input_forms: repairableRefCall.error.details.accepted_input_forms,
         expected_ref: repairableRefCall.error.details.expected_refs[0],
         next_action: repairableRefCall.error.details.next_action,
-      },
-      agent_startup_guidance: {
-        installed_start_reaper_for_mcp: ping.agent_startup_guidance.commands.installed_start_reaper_for_mcp,
-        installed_start_project_for_mcp: ping.agent_startup_guidance.commands.installed_start_project_for_mcp,
-        current_package_start_reaper_for_mcp: ping.agent_startup_guidance.commands.current_package_start_reaper_for_mcp,
-        normal_reaper_launch_supported: ping.agent_startup_guidance.requirements.normal_reaper_launch_supported,
-        only_openreaper_startup_supported: ping.agent_startup_guidance.requirements.only_openreaper_startup_supported,
-        bridge_action_required_after_start: ping.agent_startup_guidance.requirements.bridge_action_required_after_start,
-        live_probe_required_before_success_claim: ping.agent_startup_guidance.requirements.live_probe_required_before_success_claim,
-        bridge_action: {
-          installed_action_name: ping.agent_startup_guidance.bridge_action.installed_action_name,
-          agent_should_try_to_run_action: ping.agent_startup_guidance.bridge_action.agent_should_try_to_run_action,
-          sws_required: ping.agent_startup_guidance.bridge_action.sws_required,
-          command_line_reascript_bridge: ping.agent_startup_guidance.bridge_action.command_line_reascript_bridge,
-          verification_probe: ping.agent_startup_guidance.bridge_action.verification_probe,
-        },
-        startup_dialog_assist: {
-          requires_first_use_consent: ping.agent_startup_guidance.startup_dialog_assist.requires_first_use_consent,
-          consent_choices: ping.agent_startup_guidance.startup_dialog_assist.consent_choices,
-          auto_dismisses: ping.agent_startup_guidance.startup_dialog_assist.auto_dismisses,
-          auto_dismisses_with_consent: ping.agent_startup_guidance.startup_dialog_assist.auto_dismisses_with_consent,
-          does_not_dismiss: ping.agent_startup_guidance.startup_dialog_assist.does_not_dismiss,
-        },
       },
       public_discovery: {
         projection: macros.product_surface.projection,
@@ -1831,7 +1808,7 @@ async function smokePackagedRuntimeDoctorReadiness() {
       throw new Error(`Packaged doctor no-heartbeat default failed: ${noHeartbeatResult.stderr || noHeartbeatResult.stdout}`);
     }
     if (noHeartbeatResult.report.package_status !== "ready") {
-      throw new Error(`Packaged doctor no-heartbeat changed package status: ${noHeartbeatResult.report.package_status}`);
+      throw new Error(`Packaged doctor no-heartbeat changed package status: ${noHeartbeatResult.report.package_status}; smoke=${JSON.stringify(noHeartbeatResult.report.smoke ?? null)}`);
     }
     if (noHeartbeatResult.report.runtime_readiness?.bridge?.status !== "bridge_action_not_running") {
       throw new Error("Packaged doctor no-heartbeat did not preserve bridge_action_not_running");
@@ -1961,7 +1938,7 @@ async function smokePackagedRuntimeDoctorReadiness() {
           defaultResult.report.status !== "ready" ||
           defaultResult.report.package_status !== "ready" ||
           commandSmoke?.ok !== true ||
-          commandSmoke?.kernel !== "openreaper-mcp kernel"
+          commandSmoke?.product !== "OpenReaper" || typeof commandSmoke?.version !== "string"
         ) {
           throw new Error(`Packaged default doctor coupled ${fixture.name} render readiness to package health: ${defaultResult.stderr || defaultResult.stdout}`);
         }
@@ -2786,15 +2763,6 @@ async function smokePackagedOpenReaperStartHelper() {
     "reaper-log=",
     "bridge-action-fallback=OpenReaper: Start MCP bridge",
     "bridge-status=starting_automatically",
-    "startup-dialog-policy=user_mediated_read_only",
-    "Project Settings / Notes",
-    "Show notes on project load",
-    "STARTUP_USER_ACTION_REQUIRED",
-    "STARTUP_PRESERVE_REAPER",
-    "run_startup_dialog_observer",
-    "isNamedReaScriptStatusWindow",
-    "Scripts on",
-    "blocked_unknown_dialog",
     "wait_for_startup_readiness()",
     "bridge-read-probe=passed",
     "OPENREAPER_START_WAIT_SECONDS",
@@ -2802,6 +2770,9 @@ async function smokePackagedOpenReaperStartHelper() {
     if (!source.includes(required)) {
       throw new Error(`openreaper-start missing detached startup requirement: ${required}`);
     }
+  }
+  if (/run_startup_dialog_observer|startup_dialog_result_is_safe|osascript -|System Events|front window|AXDialog/u.test(source)) {
+    throw new Error("openreaper-start must not inspect or classify REAPER windows during startup.");
   }
   const sessionDerivedOrderingMarkers = [
     '["effective transport", effectiveTransportRoot]',
@@ -2863,14 +2834,11 @@ async function smokePackagedOpenReaperStartHelper() {
     if (!text.includes("call_template(template.transport.read_state)") && !text.includes("public read probe")) {
       throw new Error(`${label} must explain the public read probe used to verify startup readiness.`);
     }
-    const hasNarrativeWindowContract = text.includes("never clicks")
-      && text.includes("STARTUP_USER_ACTION_REQUIRED")
+    const hasNoInspectionContract = text.includes("does not inspect REAPER windows")
+      && text.includes("Bridge heartbeat")
       && text.includes("--recover-existing");
-    const hasStructuredWindowContract = text.includes('mode: "user_mediated_read_only"')
-      && text.includes("auto_dismisses: []")
-      && text.includes("--recover-existing");
-    if (!hasNarrativeWindowContract && !hasStructuredWindowContract) {
-      throw new Error(`${label} must explain read-only startup-window handling and preserved-session recovery.`);
+    if (!hasNoInspectionContract) {
+      throw new Error(`${label} must explain Bridge-based readiness without REAPER window inspection.`);
     }
     if (!text.includes("manual recovery fallback") && !text.includes("manual_recovery_fallback")) {
       throw new Error(`${label} must keep the REAPER Action as a manual recovery fallback.`);
@@ -2884,16 +2852,10 @@ async function smokePackagedOpenReaperStartHelper() {
     if (!text.includes("Do not manually delete") && !text.includes("Do not delete")) {
       throw new Error(`${label} must tell agents not to manually delete an older install before upgrade.`);
     }
-    if (text.includes("dismiss any REAPER startup/version/recovery/plugin dialog")) {
-      throw new Error(`${label} must not regress to manual-only startup dialog wording.`);
-    }
-    if (text.includes("version notifications and project notes may be cleared")) {
-      throw new Error(`${label} must not promise automatic version-notification dismissal.`);
-    }
   }
-  for (const required of ["never clicks", "STARTUP_USER_ACTION_REQUIRED", "--recover-existing"]) {
+  for (const required of ["does not inspect REAPER windows", "Bridge heartbeat", "--recover-existing"]) {
     if (!userGuideSource.includes(required)) {
-      throw new Error(`packaged user guide missing read-only startup-window truth: ${required}`);
+      throw new Error(`packaged user guide missing no-inspection startup truth: ${required}`);
     }
   }
   for (const required of [
@@ -2923,7 +2885,7 @@ async function smokePackagedOpenReaperStartHelper() {
     bridge_action_required: false,
     bridge_action_name: "OpenReaper: Start MCP bridge",
     agent_should_try_to_run_action: false,
-    startup_dialog_assist: "user_mediated_read_only_preserve_session",
+    startup_dialog_assist: "not_inspected_bridge_heartbeat_and_probe",
     connection_probe: "call_template(template.transport.read_state)",
     user_fallback: "Actions search Run",
     command_line_reascript_bridge: true,
@@ -3096,7 +3058,7 @@ async function runFakeStart({ startPath, fixtureRoot, capturePath, args, env }) 
   const fixtureStart = `${fakeBinary}.start`;
   const installRoot = path.dirname(path.dirname(startPath));
   const startSource = await readFile(startPath, "utf8");
-  const fixtureStartSource = withPackageFixtureCleanDialogInspection(startSource)
+  const fixtureStartSource = startSource
     .replace('INSTALL_ROOT="${SCRIPT_DIR:h}"', `INSTALL_ROOT=${shellQuote(installRoot)}`)
     .replace('local doctor="${INSTALL_ROOT}/bin/openreaper-doctor"', `local doctor=${shellQuote(fakeDoctor)}`);
   if (fixtureStartSource === startSource || !fixtureStartSource.includes(`local doctor=${shellQuote(fakeDoctor)}`)) {
@@ -3159,22 +3121,6 @@ print -rn -- "exited" > ${shellQuote(fakeExitedPath)}
     await rm(fakeDoctor, { force: true });
     await rm(fixtureStart, { force: true });
   }
-}
-
-function withPackageFixtureCleanDialogInspection(source) {
-  const replacement = `run_startup_dialog_observer() {
-  echo "no_safe_dialog"
-}
-
-startup_dialog_result_is_safe() {`;
-  const patched = source.replace(
-    /run_startup_dialog_observer\(\) \{[\s\S]*?\n\}\n\nstartup_dialog_result_is_safe\(\) \{/u,
-    replacement,
-  );
-  if (patched === source) {
-    throw new Error("package fixture could not replace its copied startup dialog inspector");
-  }
-  return patched;
 }
 
 async function runFakeStartExpectFailure({ startPath, fixtureRoot, capturePath, args = [] }) {
@@ -3262,7 +3208,7 @@ async function smokeFakeLaunchServicesRenderPropagation({ source, fixtureRoot, s
   await mkdir(stateRoot, { recursive: true });
   await writeFile(
     transformedStart,
-    withPackageFixtureCleanDialogInspection(source)
+    source
       .replace('LAUNCHCTL_BIN="/bin/launchctl"', `LAUNCHCTL_BIN=${shellQuote(launchctlPath)}`)
       .replace('LAUNCHSERVICES_BIN="/usr/bin/osascript"', `LAUNCHSERVICES_BIN=${shellQuote(openPath)}`),
     "utf8",
@@ -4242,66 +4188,6 @@ function assertDiscoveredIds(response, expectedIds, label) {
     if (!actualIds.has(id)) {
       throw new Error(`${label} missing ${id}`);
     }
-  }
-}
-
-function assertAgentStartupGuidance(guidance, { label, expectedPackageRoot }) {
-  if (!guidance || guidance.contract !== "openreaper.alpha3_1.agent_startup_guidance.v1") {
-    throw new Error(`${label} missing OpenReaper agent startup guidance`);
-  }
-  if (guidance.commands?.installed_start_reaper_for_mcp !== REQUIRED_INSTALLED_START_COMMAND) {
-    throw new Error(`${label} installed start command mismatch`);
-  }
-  if (guidance.commands?.installed_start_project_for_mcp !== REQUIRED_INSTALLED_PROJECT_START_COMMAND) {
-    throw new Error(`${label} installed project start command mismatch`);
-  }
-  if (expectedPackageRoot !== null) {
-    const expectedCurrentCommand = path.join(expectedPackageRoot, "bin", "openreaper-start");
-    if (guidance.commands?.current_package_start_reaper_for_mcp !== expectedCurrentCommand) {
-      throw new Error(`${label} current package start command mismatch`);
-    }
-  }
-  if (guidance.requirements?.mcp_client_server_name !== "openreaper") {
-    throw new Error(`${label} must name MCP server openreaper`);
-  }
-  if (guidance.requirements?.normal_reaper_launch_supported !== true) {
-    throw new Error(`${label} must support attaching to a normal REAPER launch`);
-  }
-  if (guidance.requirements?.only_openreaper_startup_supported !== false) {
-    throw new Error(`${label} must allow normal REAPER launch attach`);
-  }
-  if (guidance.requirements?.bridge_action_required_after_start !== false) {
-    throw new Error(`${label} must not require the fallback bridge action after openreaper-start`);
-  }
-  if (guidance.requirements?.live_probe_required_before_success_claim !== true) {
-    throw new Error(`${label} must require a live read probe before claiming the bridge is connected`);
-  }
-  if (guidance.bridge_action?.installed_action_name !== "OpenReaper: Start MCP bridge") {
-    throw new Error(`${label} must name the installed bridge action`);
-  }
-  if (guidance.bridge_action?.agent_should_try_to_run_action !== false || guidance.bridge_action?.role !== "manual_recovery_fallback") {
-    throw new Error(`${label} must keep the bridge action as manual recovery only`);
-  }
-  if (guidance.bridge_action?.sws_required !== false) {
-    throw new Error(`${label} must not require SWS for bridge startup`);
-  }
-  if (guidance.bridge_action?.command_line_reascript_bridge !== true) {
-    throw new Error(`${label} must declare the fixed trusted command-line ReaScript Bridge launcher`);
-  }
-  if (guidance.bridge_action?.verification_probe !== "call_template(template.transport.read_state)") {
-    throw new Error(`${label} must name the bridge connection verification probe`);
-  }
-  if (guidance.startup_dialog_assist?.requires_first_use_consent !== false) {
-    throw new Error(`${label} must not require startup dialog consent`);
-  }
-  if (Object.keys(guidance.startup_dialog_assist?.consent_choices ?? {}).length !== 0 || guidance.startup_dialog_assist?.auto_dismisses?.length !== 0) {
-    throw new Error(`${label} must expose no customer startup dialog automation`);
-  }
-  if (!guidance.startup_dialog_assist?.does_not_dismiss?.includes("all_native_reaper_windows")) {
-    throw new Error(`${label} must declare all native REAPER windows user-mediated`);
-  }
-  if (guidance.safety?.added_tools !== 0 || guidance.safety?.hidden_executor !== false) {
-    throw new Error(`${label} expanded the tool surface or hid an executor`);
   }
 }
 
