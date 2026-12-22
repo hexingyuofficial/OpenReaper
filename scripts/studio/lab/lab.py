@@ -79,6 +79,15 @@ def prepare(root, cycle):
             config.extend(["coreaudioindevnew=BlackHole 2ch", "coreaudiooutdevnew=BlackHole 2ch"])
         ini.write_text("\n".join(config) + "\n")
     if cycle:
+        # REAPER adds system VST3 paths when migrating a new profile. Keep
+        # that scan out of the synthetic test process. Never edit the manual INI.
+        text = ini.read_text()
+        if not re.search(r"^vstfullstate=", text, re.I | re.M):
+            text = text.replace("[REAPER]\n", "[REAPER]\nvstfullstate=33605\n", 1)
+        for key in ("vstpath", "vstpath64", "vstpath_arm64"):
+            text = re.sub("^" + key + "=.*$", lambda _: key + "=" + str(profile / "EmptyPlugins"),
+                          text, flags=re.M | re.I)
+        ini.write_text(text)
         for key in ("coreaudioindevnew", "coreaudiooutdevnew"):
             require(re.findall("^" + key + "=(.*)$", ini.read_text(), re.M | re.I) == ["BlackHole 2ch"],
                     "自动测试区声卡设置不符")
@@ -125,7 +134,8 @@ def rpc(url):
 def wait_for(file, processes, timeout=30):
     deadline = time.monotonic() + timeout
     while not file.exists():
-        require(all(p.poll() is None for p in processes), "子进程已退出")
+        for child in processes:
+            require(child.poll() is None, f"等待 {file.name} 时子进程 {child.pid} 已退出，返回 {child.returncode}")
         blocked = file.parent / "blocked"
         if blocked.exists():
             raise RuntimeError(blocked.read_text())
@@ -157,9 +167,10 @@ def session(root, node, pi, mode):
         if mode != "check":
             (run / "Studio-LAB.RPP").write_text(fixture)
             (run / "Studio-B.RPP").write_text(fixture.replace("LAB - Vocal", "B - Strings").replace("LAB - Piano", "B - Bass"))
-            engine = sp.Popen([app, "-newinst", "-nosplash", "-cfgfile", profile / "REAPER.ini",
-                               run / "Studio-LAB.RPP", source / "boot.lua"], cwd=run, env=env,
-                              stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+            with (run / "reaper.log").open("xb") as output:
+                engine = sp.Popen([app, "-newinst", "-nosplash", "-cfgfile", profile / "REAPER.ini",
+                                   run / "Studio-LAB.RPP", source / "boot.lua"], cwd=run, env=env,
+                                  stdout=output, stderr=sp.STDOUT)
             (run / "lab.pid").write_text(str(engine.pid))
             # First launch may spend several minutes scanning the machine's VST3s.
             wait_for(run / "ready", [engine], 2400)
