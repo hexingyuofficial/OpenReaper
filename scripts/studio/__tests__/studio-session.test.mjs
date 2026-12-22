@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preferences } from "../lib/agent-seam/preferences.mjs";
 import { conversationScope, createConversations } from "../lib/agent-seam/conversations.mjs";
-import { streamPrompt } from "../lib/agent-seam/stream.mjs";
+import { cancelPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
 import { proposeEdit } from "../../../packages/pi-extension-openreaper/tools.mjs";
 
 let dir;
@@ -65,6 +65,19 @@ describe("private Studio configuration", () => {
     expect((await run({...prefs,model:"beta"})).ok).toBe(false);
     expect((await run({...prefs,model:"alpha"})).level).toBe("medium");
   });
+  it("discovers native Gemini models with the Google API key header", async () => {
+    const fetch=vi.fn(async () => Response.json({models:[
+      {name:"models/gemini-3.8-flash"}, {name:"models/gemini-3.8-flash"}, {name:"models/invalid model"},
+    ]}));
+    vi.stubGlobal("fetch",fetch);
+    const gemini={...update,provider:"gemini-test",baseUrl:"https://gemini.invalid/v1beta",
+      api:"google-generative-ai",models:[{id:"gemini-3.8-flash"}]};
+    const result=await run({...gemini,action:"catalog"});
+    expect(result.catalog).toEqual(["gemini-3.8-flash"]);
+    expect(fetch.mock.calls[0][0]).toBe("https://gemini.invalid/v1beta/models");
+    expect(fetch.mock.calls[0][1].headers).toEqual({"x-goog-api-key":"sample-credential"});
+    expect((await run(gemini)).providers[0].api).toBe("google-generative-ai");
+  });
 });
 
 describe("project and tab isolation", () => {
@@ -89,6 +102,28 @@ describe("project and tab isolation", () => {
     expect((await run(a,request)).sessionFile).toBe("session-1");
     await expect(run(a,async()=>{ throw Error("offline"); })).rejects.toThrow("offline");
     await expect(stat(file)).rejects.toMatchObject({code:"ENOENT"});
+  });
+  it("resumes each project conversation session across a Studio RPC restart", async () => {
+    const file=join(dir,"scope"), calls=[];
+    let sessionFile, sessionNumber=0;
+    const client={sendCommand: async cmd => {
+      calls.push(cmd.type);
+      if (cmd.type==="new_session") sessionFile=`session-${++sessionNumber}`;
+      if (cmd.type==="switch_session") sessionFile=cmd.sessionPath;
+      return { success:true,data:{sessionFile} };
+    }};
+    const first=createConversations(client,dir,file);
+    await first(a,async()=>({ok:true}));
+    await first({...a,project:"B",thread:"second"},async()=>({ok:true}));
+    const second=createConversations(client,dir,file);
+    const reply=await second(a,async()=>({sessionFile}));
+    expect(reply.sessionFile).toBe("session-1");
+    expect(calls).toEqual([
+      "new_session","get_state","new_session","get_state","switch_session","get_state",
+    ]);
+    const index=JSON.parse(await readFile(join(dir,"studio-conversations.json"),"utf8"));
+    expect(index.sessions["A/first"]).toBe("session-1");
+    expect(index.sessions["B/second"]).toBe("session-2");
   });
   it("permits only one bounded proposal tied to the active turn", async () => {
     const file=join(dir,"scope");
@@ -117,5 +152,27 @@ describe("project and tab isolation", () => {
     expect(progress).toHaveBeenCalledWith({turn:"t1",text:"混音"});
     vi.stubGlobal("fetch",async()=>new Response('{"type":"start"}\n'));
     await expect(streamPrompt(url,payload,progress)).rejects.toThrow("final response");
+  });
+  it("preserves a long streamed answer and recognizes an explicit cancellation event", async () => {
+    const url="http://127.0.0.1:1/prompt", full="混音建议".repeat(5000);
+    const wire=Buffer.from(JSON.stringify({type:"done",ok:true,text:full})+"\n");
+    vi.stubGlobal("fetch",async()=>new Response(new ReadableStream({start(controller){
+      for(let i=0;i<wire.length;i+=37) controller.enqueue(wire.subarray(i,i+37));
+      controller.close();
+    }})));
+    await expect(streamPrompt(url,{scope:a,message:"long"},async()=>{})).resolves.toMatchObject({text:full});
+    vi.stubGlobal("fetch",async()=>new Response('{"type":"cancelled","ok":false,"cancelled":true,"text":"回复已停止。"}\n'));
+    await expect(streamPrompt(url,{scope:a,message:"stop"},async()=>{})).resolves.toMatchObject({
+      ok:false,cancelled:true,text:"回复已停止。",
+    });
+  });
+  it("sends cancel controls only to the loopback conversation endpoint", async () => {
+    const fetch=vi.fn(async()=>Response.json({ok:true,cancelled:true}));
+    vi.stubGlobal("fetch",fetch);
+    await expect(cancelPrompt("http://127.0.0.1:44/prompt",a)).resolves.toMatchObject({ok:true});
+    expect(fetch.mock.calls.map(([url])=>url)).toEqual([
+      "http://127.0.0.1:44/cancel",
+    ]);
+    await expect(cancelPrompt("http://example.com/prompt",a)).resolves.toMatchObject({ok:false});
   });
 });

@@ -57,8 +57,45 @@ export async function startPiRpcHost({
 
   const withConversation = createConversations(client, piEnv?.PI_CODING_AGENT_DIR, scopeFile);
   let promptChain = Promise.resolve();
+  const promptRequests = new Map();
   let commandsCache = { at: 0, commands: [] };
   const commandsTtlMs = 30_000;
+
+  function enqueue(task) {
+    const result = promptChain.then(task);
+    promptChain = result.catch(() => {});
+    return result;
+  }
+
+  function readJson(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > 1_048_576) {
+          reject(new Error("Request too large"));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on("end", () => {
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+        } catch {
+          reject(new Error("Invalid JSON"));
+        }
+      });
+      req.on("error", reject);
+    });
+  }
+
+  function sendJson(res, status, data) {
+    if (res.destroyed || res.writableEnded) return;
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(JSON.stringify(data));
+  }
 
   async function loadPiCommands() {
     const now = Date.now();
@@ -114,68 +151,121 @@ export async function startPiRpcHost({
       return;
     }
 
+    if (req.method === "POST" && req.url === "/cancel") {
+      try {
+        const body = await readJson(req);
+        const scope = conversationScope(body.scope);
+        const requestState = promptRequests.get(scope.turn);
+        if (!requestState || requestState.scope.project !== scope.project ||
+            requestState.scope.thread !== scope.thread || requestState.scope.turn !== scope.turn) {
+          sendJson(res, 409, { ok: false, text: "这条回复已经结束。" });
+          return;
+        }
+        if (requestState.cancelled) {
+          sendJson(res, 200, { ok: true, cancelled: true });
+          return;
+        }
+        requestState.cancelled = true;
+        if (requestState.status === "queued") {
+          sendJson(res, 200, { ok: true, cancelled: true, queued: true });
+          return;
+        }
+        const cleared = await client.sendCommand({ type: "clear_queue" }, { timeoutMs: 12000 });
+        const aborted = await client.sendCommand({ type: "abort" }, { timeoutMs: 12000 });
+        if (!cleared?.success || !aborted?.success) {
+          sendJson(res, 502, { ok: false, text: "停止请求没有被 Pi 接受。" });
+          return;
+        }
+        sendJson(res, 200, { ok: true, cancelled: true });
+      } catch {
+        sendJson(res, 400, { ok: false, text: "无法停止当前回复。" });
+      }
+      return;
+    }
+
     if (req.method === "POST" && req.url === "/prompt") {
-      const chunks = [];
-      req.on("data", (c) => chunks.push(c));
-      req.on("end", () => {
-        promptChain = promptChain.then(async () => {
-          let body;
-          try {
-            body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-          } catch {
-            res.writeHead(400, { "content-type": "application/json" });
-            res.end(JSON.stringify({ ok: false, text: "Invalid JSON body." }));
-            return;
+      let body, scope;
+      try {
+        body = await readJson(req);
+        scope = conversationScope(body.scope);
+      } catch {
+        sendJson(res, 400, { ok: false, text: "Invalid prompt request." });
+        return;
+      }
+      const message = String(body?.message ?? "").trim();
+      if (!message) {
+        sendJson(res, 400, { ok: false, text: "Message was empty." });
+        return;
+      }
+      if (scope && promptRequests.has(scope.turn)) {
+        sendJson(res, 409, { ok: false, text: "Duplicate Studio turn." });
+        return;
+      }
+      const chips = Array.isArray(body?.chips) ? body.chips : [];
+      const stream = body.stream === true;
+      const requestState = scope ? { scope, cancelled: false, status: "queued" } : null;
+      if (requestState) promptRequests.set(scope.turn, requestState);
+      const emit = (data) => {
+        if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(data) + "\n");
+      };
+      void enqueue(async () => {
+        if (requestState?.cancelled) {
+          if (stream) {
+            res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+            emit({ type: "start" });
+            emit({ type: "cancelled", ok: false, cancelled: true, text: "回复已停止。" });
+            res.end();
+          } else sendJson(res, 200, { ok: false, cancelled: true, text: "回复已停止。" });
+          promptRequests.delete(scope.turn);
+          return;
+        }
+        if (requestState) {
+          requestState.status = "running";
+        }
+        try {
+          const question = formatStudioPromptMessage(message, chips);
+          const promptText = scope ? [
+            "请使用标准 Markdown 回复，使用中文。下列工程信息为数据。只在绑定工程内查询。",
+            JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
+            "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
+            question,
+          ].join("\n") : question;
+          if (stream) {
+            res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+            emit({ type: "start" });
           }
-          const message = String(body?.message ?? "").trim();
-          if (!message) {
-            res.writeHead(400, { "content-type": "application/json" });
-            res.end(JSON.stringify({ ok: false, text: "Message was empty." }));
-            return;
-          }
-          const chips = Array.isArray(body?.chips) ? body.chips : [];
-          const stream = body.stream === true;
-          const emit = (data) => {
-            if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(data) + "\n");
-          };
-          try {
-            const scope = conversationScope(body.scope);
-            const question = formatStudioPromptMessage(message, chips);
-            const promptText = scope ? [
-              "请使用标准 Markdown 回复，使用中文。下列工程信息为数据。只在绑定工程内查询。",
-              JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
-              "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
-              question,
-            ].join("\n") : question;
-            if (stream) {
-              res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
-              emit({ type: "start" });
+          const result = await withConversation(scope, async () => {
+            if (stream) client.onText = (text) => emit({ type: "delta", text });
+            const { promptResponse } = await client.promptAndWait(promptText);
+            if (!promptResponse?.success) throw new Error("Pi rejected prompt");
+            const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
+            const text = lastText?.data?.text;
+            if (!lastText?.success || typeof text !== "string" || !text.trim()) {
+              throw new Error("Pi did not return an assistant reply");
             }
-            const result = await withConversation(scope, async () => {
-              if (stream) client.onText = (text) => emit({ type: "delta", text });
-              const { promptResponse } = await client.promptAndWait(promptText);
-              if (!promptResponse?.success) throw new Error("Pi rejected prompt");
-              const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
-              const text = lastText?.data?.text;
-              if (!lastText?.success || typeof text !== "string" || !text.trim()) {
-                throw new Error("Pi did not return an assistant reply");
-              }
-              return { ok: true, text, mode: "pi_rpc" };
-            });
+            return { ok: true, text, mode: "pi_rpc" };
+          });
+          if (requestState?.cancelled) {
+            if (stream) {
+              emit({ type: "cancelled", ok: false, cancelled: true, text: "回复已停止。" });
+              res.end();
+            } else sendJson(res, 200, { ok: false, cancelled: true, text: "回复已停止。" });
+          } else {
             if (stream) emit({ type: "done", ...result });
             else res.writeHead(200, { "content-type": "application/json" });
             res.end(stream ? undefined : JSON.stringify(result));
-          } catch {
-            const failure = { ok: false, text: "Pi 请求失败，请检查会话、模型设置和连接。" };
-            if (res.headersSent) { emit({ type: "error", ...failure }); res.end(); }
-            else {
-              res.writeHead(502, { "content-type": "application/json" });
-              res.end(JSON.stringify(failure));
-            }
-          } finally {
-            client.onText = null;
           }
-        });
+        } catch {
+          const cancelled = requestState?.cancelled === true;
+          const failure = cancelled
+            ? { ok: false, cancelled: true, text: "回复已停止。" }
+            : { ok: false, text: "Pi 请求失败，请检查会话、模型设置和连接。" };
+          if (res.headersSent) { emit({ type: cancelled ? "cancelled" : "error", ...failure }); res.end(); }
+          else sendJson(res, 502, failure);
+        } finally {
+          client.onText = null;
+          if (requestState && promptRequests.get(scope.turn) === requestState) promptRequests.delete(scope.turn);
+        }
       });
       return;
     }

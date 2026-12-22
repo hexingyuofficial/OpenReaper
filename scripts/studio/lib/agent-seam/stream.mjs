@@ -20,6 +20,7 @@ export async function streamPrompt(url, raw, onProgress) {
       const event = JSON.parse(buffer.slice(0, split));
       buffer = buffer.slice(split + 1);
       if (event.type === "error") return { ok: false, text: event.text };
+      if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text };
       if (event.type === "done") return { ...event, mode: "http_rpc" };
       if (event.type !== "delta" || typeof event.text !== "string") continue;
       text += event.text;
@@ -30,4 +31,29 @@ export async function streamPrompt(url, raw, onProgress) {
     }
   }
   throw new Error("Studio stream ended without a final response");
+}
+
+async function postConversationControl(url, route, rawScope) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/prompt$/.test(url)) {
+    return { ok: false, text: "Studio is offline" };
+  }
+  let scope;
+  try { scope = conversationScope(rawScope); }
+  catch { return { ok: false, text: "Invalid conversation" }; }
+  try {
+    const res = await fetch(url.replace(/\/prompt$/, route), {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope }),
+    });
+    const result = await res.json();
+    if (!res.ok) return { ok: false, text: result.text || "Studio control request failed" };
+    return result;
+  } catch {
+    return { ok: false, text: "Studio connection failed" };
+  }
+}
+
+export function cancelPrompt(url, scope) {
+  return postConversationControl(url, "/cancel", scope);
 }

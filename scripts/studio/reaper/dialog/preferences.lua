@@ -1,6 +1,13 @@
 local M = {}
+local entry = debug.getinfo(1, "S").source:match("^@(.+)$")
+local dir = entry and entry:match("^(.*)/")
+local conversations = dir and dofile(dir .. "/conversations.lua") or nil
 local levels = { off="关闭", minimal="最低", low="低", medium="中", high="高", xhigh="很高", max="最高" }
-local protocols = { ["openai-completions"]="OpenAI Chat Completions", ["openai-responses"]="OpenAI Responses" }
+local protocols = {
+  ["openai-completions"]="OpenAI Chat Completions",
+  ["openai-responses"]="OpenAI Responses",
+  ["google-generative-ai"]="Google Gemini (原生)",
+}
 
 local function request(state, bridge, action)
   local d = state.settings
@@ -174,6 +181,29 @@ local function providers(ctx,d,colors)
   end
 end
 
+local function archives(ctx,state,colors)
+  reaper.ImGui_Text(ctx,"当前工程的归档对话")
+  reaper.ImGui_TextWrapped(ctx,"归档内容和 Pi 会话都会保留。恢复后会重新出现在工程的对话标签中。")
+  reaper.ImGui_Separator(ctx)
+  local found=false
+  for i,tab in ipairs(state.book.tabs) do
+    if tab.archived then
+      found=true
+      local question=tab.title or (tab.messages[1] and tab.messages[1].question) or "新对话"
+      reaper.ImGui_TextWrapped(ctx,question)
+      reaper.ImGui_SameLine(ctx,math.max(0,reaper.ImGui_GetWindowSize(ctx)-82))
+      if reaper.ImGui_Button(ctx,"恢复##archive"..i,70) and conversations and conversations.restore(state.book,tab.thread) then
+        state.settings=nil
+        reaper.ImGui_CloseCurrentPopup(ctx)
+        return true
+      end
+      reaper.ImGui_Separator(ctx)
+    end
+  end
+  if not found then reaper.ImGui_TextColored(ctx,colors.text_muted,"这里还没有归档的对话。") end
+  return false
+end
+
 function M.draw(ctx,state,bridge)
   if reaper.ImGui_Button(ctx,"设置") then
     state.settings={page="模型"}
@@ -183,6 +213,14 @@ function M.draw(ctx,state,bridge)
   if not state.settings then return end
   local d=poll(state,bridge)
   local colors=state.palette
+  -- Settings is a modal workspace. Keep its first appearance centered in the
+  -- REAPER viewport instead of inheriting the sidebar's right-dock position.
+  local viewport = reaper.ImGui_GetMainViewport and reaper.ImGui_GetMainViewport(ctx)
+  if not viewport then viewport = reaper.ImGui_GetWindowViewport(ctx) end
+  if viewport then
+    local cx,cy=reaper.ImGui_Viewport_GetCenter(viewport)
+    reaper.ImGui_SetNextWindowPos(ctx,cx,cy,reaper.ImGui_Cond_Appearing(),0.5,0.5)
+  end
   reaper.ImGui_SetNextWindowSizeConstraints(ctx,560,370,1200,1000)
   reaper.ImGui_SetNextWindowSize(ctx,650,500,reaper.ImGui_Cond_Appearing())
   if not reaper.ImGui_BeginPopupModal(ctx,"Studio 设置",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
@@ -191,7 +229,7 @@ function M.draw(ctx,state,bridge)
   end
   if reaper.ImGui_BeginChild(ctx,"##sections",122,-70) then
     if d.editor or d.job then reaper.ImGui_BeginDisabled(ctx) end
-    for _,page in ipairs({"通用设置","模型"}) do
+    for _,page in ipairs({"通用设置","模型","对话归档"}) do
       if reaper.ImGui_Selectable(ctx,page,d.page==page,0,0,30) and not d.job and not d.editor then
         d.page,d.error,d.notice=page,nil,nil
       end
@@ -204,6 +242,7 @@ function M.draw(ctx,state,bridge)
   if reaper.ImGui_BeginChild(ctx,"##options"..section,0,-70) then
     if d.job then reaper.ImGui_Text(ctx,"处理中…")
     elseif d.editor then editor(ctx,d,state,bridge,colors)
+    elseif d.page=="对话归档" then archives(ctx,state,colors)
     elseif d.providers and d.page=="模型" then providers(ctx,d,colors)
     elseif d.providers then general(ctx,d,colors) end
     reaper.ImGui_EndChild(ctx)
@@ -223,6 +262,7 @@ function M.draw(ctx,state,bridge)
     end
   end
   reaper.ImGui_EndPopup(ctx)
+  if state.settings==nil then return end
 end
 
 return M

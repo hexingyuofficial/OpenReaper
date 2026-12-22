@@ -52,14 +52,21 @@ function M.right_dock()
 end
 
 local function prepare_window(state, ctx, layout)
+  -- Constraints are applied every frame so a dock splitter can be dragged
+  -- freely while still preventing a width that cannot render the composer.
+  reaper.ImGui_SetNextWindowSizeConstraints(
+    ctx, layout.min_width, layout.min_height, layout.max_width, layout.max_height
+  )
   if state.layout_initialized then return end
   state.layout_initialized = true
-  reaper.ImGui_SetNextWindowSize(ctx, layout.width, layout.height, reaper.ImGui_Cond_FirstUseEver())
   -- Migrate the original fixed floating bar once, then respect saved user placement.
   if not reaper.HasExtState("OpenReaper.Studio", "sidebar_v1") then
     state.initial_dock = M.right_dock()
     if state.initial_dock then reaper.ImGui_SetNextWindowDockID(ctx, state.initial_dock) end
   end
+  -- Set the first size after the dock target.  ReaImGui otherwise lets a
+  -- stale narrow dock slot (for example 59 px) win over this initial size.
+  reaper.ImGui_SetNextWindowSize(ctx, layout.width, layout.height, reaper.ImGui_Cond_FirstUseEver())
 end
 
 local waveform = { 2, 4, 8, 4, 6, 13, 18, 10, 4, 7, 14, 8, 5, 3, 2 }
@@ -111,7 +118,7 @@ local function composer(ctx, state, chip_mod, agent_bridge, colors)
   reaper.ImGui_PopStyleColor(ctx, 2)
   reaper.ImGui_SameLine(ctx)
   local ready = not state.pending and state.input:find("%S")
-  local send = reaper.ImGui_InvisibleButton(ctx, "##send", side, side)
+  local send = reaper.ImGui_InvisibleButton(ctx, state.pending and "##stop" or "##send", side, side)
   local x, y = reaper.ImGui_GetItemRectMin(ctx)
   local cx, cy = x + side/2, y + side/2
   local dl = reaper.ImGui_GetWindowDrawList(ctx)
@@ -119,14 +126,20 @@ local function composer(ctx, state, chip_mod, agent_bridge, colors)
   local hover = reaper.ImGui_IsItemHovered(ctx)
   reaper.ImGui_DrawList_AddCircleFilled(dl, cx, cy, side/2, ready and colors.accent or colors.muted_fill)
   if state.pending then
-    for i=-1,1 do reaper.ImGui_DrawList_AddCircleFilled(dl, cx+i*4, cy, 1.25, ink) end
+    reaper.ImGui_DrawList_AddRectFilled(dl,cx-4,cy-4,cx+4,cy+4,ink,1)
   else
     reaper.ImGui_DrawList_AddLine(dl, cx, cy-5, cx, cy+6, ink, 1.8)
     reaper.ImGui_DrawList_AddLine(dl, cx-5, cy, cx, cy-5, ink, 1.8)
     reaper.ImGui_DrawList_AddLine(dl, cx+5, cy, cx, cy-5, ink, 1.8)
   end
-  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "正在等待回复" or "发送") end
-  if (send or enter) and ready and chip_mod.follow(state, true) then M.submit_prompt(state, agent_bridge) end
+  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "停止回复" or "发送") end
+  if state.pending and send and not state.pending.cancel_job then
+    local job,err=agent_bridge.cancel_prompt(state.config,state.pending.scope)
+    if job then state.pending.cancel_job=job;state.status="正在停止回复…"
+    else state.status=err or "无法停止回复。" end
+  elseif not state.pending and (send or enter) and ready and chip_mod.follow(state, true) then
+    M.submit_prompt(state, agent_bridge)
+  end
 end
 
 local function short(text,n)
@@ -140,7 +153,7 @@ local function header(ctx,state,bridge,colors)
   local w = reaper.ImGui_GetContentRegionAvail(ctx)
   local visible,active={},1
   for i,tab in ipairs(book.tabs) do
-    if not tab.closed then
+    if not tab.closed and not tab.archived then
       visible[#visible+1]=i
       if i==book.selected then active=#visible end
     end
@@ -153,17 +166,19 @@ local function header(ctx,state,bridge,colors)
     local tab=book.tabs[i]
     local current=i==book.selected
     local width=unit-(current and 29 or 0)
-    local title=tab.messages[1] and short(tab.messages[1].question,math.max(1,math.floor((width-24)/15))) or "新对话"
+    local question=tab.title or (tab.messages[1] and tab.messages[1].question)
+    local title=question and short(question,math.max(1,math.floor((width-24)/15))) or "新对话"
     reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Button(),current and colors.chip or colors.window_bg)
-    if reaper.ImGui_Button(ctx,title.."###tab"..i,width) then book.selected=i end
+    if reaper.ImGui_Button(ctx,title.."###tab"..i,width) then book.selected=i; chats.persist(book) end
     reaper.ImGui_PopStyleColor(ctx)
-    if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,tab.messages[1] and tab.messages[1].question or title) end
+    if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,question or title) end
     reaper.ImGui_SameLine(ctx)
     if current then
       if reaper.ImGui_Button(ctx,"×##close",23) then
         tab.closed=true
         book.selected=visible[j-1] or visible[j+1]
         if not book.selected then chats.new(book) end
+        chats.persist(book)
       end
       if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,"收起标签，可在历史中恢复") end
       reaper.ImGui_SameLine(ctx)
@@ -174,16 +189,53 @@ local function header(ctx,state,bridge,colors)
   reaper.ImGui_SameLine(ctx)
   if reaper.ImGui_Button(ctx,"…##history",30) then reaper.ImGui_OpenPopup(ctx,"对话历史") end
   if reaper.ImGui_BeginPopup(ctx,"对话历史") then
+    local listed=false
     for i,tab in ipairs(book.tabs) do
-      local label=tab.messages[1] and short(tab.messages[1].question,22) or "新对话"
-      if reaper.ImGui_Selectable(ctx,i.." · "..label.."##history"..i,i==book.selected) then book.selected,tab.closed=i,false end
+      if not tab.archived then
+        listed=true
+        local question=tab.title or (tab.messages[1] and tab.messages[1].question)
+        local label=(question and short(question,22) or "新对话")..(tab.closed and "（已收起）" or "")
+        if reaper.ImGui_Selectable(ctx,i.." · "..label.."##history"..i,i==book.selected) then book.selected,tab.closed=i,false; chats.persist(book) end
+        reaper.ImGui_SameLine(ctx)
+        if reaper.ImGui_SmallButton(ctx,"归档##history"..i) then
+          state.archive_thread,state.archive_label=tab.thread,label
+          reaper.ImGui_CloseCurrentPopup(ctx)
+          reaper.ImGui_OpenPopup(ctx,"归档 Studio 对话")
+        end
+      end
     end
+    if not listed then reaper.ImGui_TextWrapped(ctx,"没有可归档的对话。已归档内容可在设置中恢复。") end
     if not state.pending and #state.messages>0 and reaper.ImGui_Selectable(ctx,"导出 Markdown") then markdown.export(state) end
+    reaper.ImGui_EndPopup(ctx)
+  end
+  if state.archive_thread and reaper.ImGui_BeginPopupModal(ctx,"归档 Studio 对话",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
+    reaper.ImGui_TextWrapped(ctx,"这条对话会从顶部列表收起，工程内的摘要和 Pi 完整会话都会保留，可在设置里的归档列表恢复。")
+    reaper.ImGui_TextWrapped(ctx,state.archive_label or "")
+    local target
+    for _,tab in ipairs(book.tabs) do if tab.thread==state.archive_thread then target=tab;break end end
+    if target and target.pending then
+      reaper.ImGui_TextWrapped(ctx,"这条对话仍在生成。请先停止回复，再归档。")
+    elseif reaper.ImGui_Button(ctx,"归档对话") then
+      if target and chats.archive(book,target.thread) then
+        book.notice="对话已归档，可在设置里的对话归档列表恢复。"
+      end
+      state.archive_thread,state.archive_label=nil,nil
+      reaper.ImGui_CloseCurrentPopup(ctx)
+    end
+    reaper.ImGui_SameLine(ctx)
+    if reaper.ImGui_Button(ctx,"取消") then
+      state.archive_thread,state.archive_label=nil,nil
+      reaper.ImGui_CloseCurrentPopup(ctx)
+    end
     reaper.ImGui_EndPopup(ctx)
   end
   reaper.ImGui_AlignTextToFramePadding(ctx)
   reaper.ImGui_TextColored(ctx,colors.text_muted,short(book.name,math.max(4,math.floor((w-82)/15))).." · "..book.id:sub(1,4))
   if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,book.name) end
+  if book.notice then
+    reaper.ImGui_TextColored(ctx,colors.text_muted,book.notice)
+    book.notice=nil
+  end
   reaper.ImGui_SameLine(ctx,math.max(0,state.width-68))
   settings.draw(ctx,state,bridge)
 end
@@ -278,23 +330,45 @@ function M.poll_jobs(state, agent_bridge)
   local job = state.pending
   if not job then return end
   if job.project ~= state.project then job.obsolete = true end
-  local result = agent_bridge.poll(job)
-  if job.delta and job.entry and not job.obsolete then
-    job.entry.text, state.scroll, job.delta = job.delta,true,nil
+  local cancelled=job.cancel_job and agent_bridge.poll(job.cancel_job)
+  if cancelled then
+    job.cancel_job=nil
+    if cancelled.ok and cancelled.cancelled then job.cancel_requested=true
+    else
+      job.cancel_error=cancelled.text or "无法停止回复。"
+      state.status=job.cancel_error
+    end
   end
-  if not result then return end
+  local result = job.finished_result or agent_bridge.poll(job)
+  if result then job.finished_result=result end
+  if job.delta and job.entry and not job.obsolete then
+    job.entry.text, state.scroll = job.delta,true
+  end
+  if not result or job.cancel_job then return end
   state.pending = nil
   if job.obsolete then return end
-  if result.ok and result.mode == "http_rpc" and type(result.text) == "string" then
+  if result.cancelled or job.cancel_requested then
+    if result.ok and result.mode=="http_rpc" then
+      state.last_reply=result.text
+      job.entry.text=result.text
+    elseif job.delta then
+      job.entry.text=job.delta
+    end
+    job.delta=nil
+    state.status="已停止回复。"
+    if state.input=="" then state.input=job.message end
+  elseif result.ok and result.mode == "http_rpc" and type(result.text) == "string" then
     state.last_reply = result.text
     job.entry.text, state.scroll = result.text,true
+    job.delta=nil
     state.status = ""
     if result.edit then
       local plan,err=edits.plan(job,result.edit)
       state.plan,state.status=plan,err or ""
     end
   else
-    job.entry.text = "回复未完成。"
+    job.entry.text = job.delta and (job.delta .. "\n\n回复未完成，原文已保留。") or "回复未完成。"
+    job.delta=nil
     if result.mode == "mock" then
       state.status = "Pi 未连接。"
     elseif result.mode == "pi_rpc_fallback_mock" then
@@ -304,6 +378,7 @@ function M.poll_jobs(state, agent_bridge)
     end
     if state.input == "" then state.input = job.message end
   end
+  chats.persist(state.book)
 end
 
 function M.draw_slash_palette(state, ctx, slash_query, skin)
@@ -349,10 +424,12 @@ function M.submit_prompt(state, agent_bridge)
   local scope = chats.scope(state)
   local job, err = agent_bridge.send_prompt(state.config, message, state.chips, scope)
   if not job then state.status = err return end
-  job.project, job.message, job.turn = state.project, message, scope.turn
+  job.project, job.message, job.turn, job.scope = state.project, message, scope.turn, scope
   job.snapshot, job.revision = state.chips, reaper.GetProjectStateChangeCount(state.project)
   job.entry = {question=message,text=""}
+  if not state.title then state.title=message end
   state.messages[#state.messages+1] = job.entry
+  chats.persist(state.book)
   state.plan, state.scroll, state.just_sent = nil,true,true
   state.pending = job
   state.last_message, state.last_reply = message, ""

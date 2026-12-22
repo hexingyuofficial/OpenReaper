@@ -3,7 +3,7 @@ import path from "node:path";
 import { publishResponse } from "./read-payload.mjs";
 
 const levels = ["off", "minimal", "low", "medium", "high"];
-const protocols = ["openai-completions", "openai-responses"];
+const protocols = ["openai-completions", "openai-responses", "google-generative-ai"];
 const validModel = id => typeof id === "string" && /^[\w./:@+-]{1,180}$/.test(id);
 const fail = text => ({ ok: false, text });
 
@@ -24,14 +24,22 @@ function endpoint(value) {
   return url.href.replace(/\/+$/, "");
 }
 
-async function discover(base, key) {
+async function discover(base, key, api) {
   try {
     const res = await fetch(base + "/models", {
       redirect: "error", signal: AbortSignal.timeout(9000),
-      headers: { Authorization: "Bearer " + key },
+      headers: api === "google-generative-ai"
+        ? { "x-goog-api-key": key }
+        : { Authorization: "Bearer " + key },
     });
     if (!res.ok) return fail("获取失败，请检查地址和密钥。");
-    const ids = (await res.json()).data.map(m => m.id).filter(validModel);
+    const payload = await res.json();
+    const rows = api === "google-generative-ai"
+      ? (Array.isArray(payload.models) ? payload.models : []).map(m => ({
+          id: typeof m.name === "string" ? m.name.replace(/^models\//, "") : "",
+        }))
+      : (Array.isArray(payload.data) ? payload.data : []);
+    const ids = rows.map(m => m.id).filter(validModel);
     return ids.length ? { ok: true, catalog: [...new Set(ids)].sort() } : fail("没有可用模型。");
   } catch { return fail("无法读取模型目录，也可以手动添加模型。"); }
 }
@@ -69,7 +77,7 @@ export async function preferences(dir, request, privateDir) {
       if (typeof apiKey !== "string" || apiKey.startsWith("!") || Object.hasOwn(process.env, apiKey)) {
         return fail("请单独输入用于查询的密钥。");
       }
-      return discover(base, apiKey);
+      return discover(base, apiKey, request.api);
     }
     const list = request.models;
     if (!Array.isArray(list) || !list.length || !list.every(m => validModel(m.id)) ||

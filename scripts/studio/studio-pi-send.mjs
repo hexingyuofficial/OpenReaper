@@ -5,7 +5,7 @@
  */
 
 import { unlink } from "node:fs/promises";
-import { streamPrompt } from "./lib/agent-seam/stream.mjs";
+import { cancelPrompt, streamPrompt } from "./lib/agent-seam/stream.mjs";
 import { preferences } from "./lib/agent-seam/preferences.mjs";
 import { resolveInstallRoot } from "./lib/paths.mjs";
 import { resolveStudioPiLayout } from "./lib/pi/private-layout.mjs";
@@ -46,10 +46,16 @@ async function main() {
   if (rpcUrl) {
     env.OPENREAPER_STUDIO_PI_RPC_URL = rpcUrl;
   }
-  const result = payload.scope
-    ? await streamPrompt(rpcUrl, payload, (progress) =>
-        publishResponse(requestPath.replace(/\.request\.json$/, ".partial.json"), progress))
-    : await sendStudioPrompt(payload, state, env);
+  let result;
+  if (payload.contract === "openreaper.studio.conversation_control.v1") {
+    if (payload.action === "cancel") result = await cancelPrompt(rpcUrl, payload.scope);
+    else result = { ok: false, text: "Unknown conversation operation." };
+  } else if (payload.scope) {
+    result = await streamPrompt(rpcUrl, payload, (progress) =>
+      publishResponse(requestPath.replace(/\.request\.json$/, ".partial.json"), progress));
+  } else {
+    result = await sendStudioPrompt(payload, state, env);
+  }
   const responsePath = requestPath.replace(/\.request\.json$/, ".response.json");
   const outPath =
     responsePath === requestPath ? `${requestPath}.response.json` : responsePath;

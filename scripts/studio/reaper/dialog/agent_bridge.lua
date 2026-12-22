@@ -25,7 +25,7 @@ function M.resolve_commands_cli(config)
 end
 
 -- Launch without waiting. REAPER must keep running the bridge while Pi queries it.
-local function launch(config, script, payload, private)
+local function launch(config, script, payload, private, fast)
   if not config.nodeCommand or not script then return nil, "Studio 尚未连接。" end
   local dir = private and (paths.studio_dir() .. "/private") or paths.prompt_dir()
   reaper.RecursiveCreateDirectory(dir, 0)
@@ -51,7 +51,7 @@ local function launch(config, script, payload, private)
     if request then os.remove(request) end
     return nil, "无法启动 Studio 后台进程。"
   end
-  return { path = response, partial = base .. ".partial.json", request = request, deadline = reaper.time_precise() + (payload and not private and 330 or 15) }
+  return { path = response, partial = base .. ".partial.json", request = request, deadline = reaper.time_precise() + (payload and not private and not fast and 330 or 15) }
 end
 
 function M.fetch_commands(config)
@@ -60,6 +60,14 @@ end
 
 function M.send_prompt(config, message, chips, scope)
   return launch(config, config.piBridgeScript, M.build_request_json(message, chips, scope))
+end
+
+local function build_control_json(action, scope)
+  return json.encode({ contract = "openreaper.studio.conversation_control.v1", action = action, scope = scope })
+end
+
+function M.cancel_prompt(config, scope)
+  return launch(config, config.piBridgeScript, build_control_json("cancel", scope), false, true)
 end
 
 function M.preferences(config, payload)

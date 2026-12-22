@@ -1,5 +1,13 @@
 -- Theme colors are native RGB in REAPER and packed RRGGBBAA in ReaImGui.
-local M = { layout = { title = "OpenReaper Studio", width = 340, height = 560 } }
+-- Keep the sidebar comfortable at its smallest size while leaving the right
+-- dock splitter free to resize it.  The max values only protect the layout
+-- from an accidental full-screen drag; normal dock resizing remains native.
+local M = {
+  layout = {
+    title = "OpenReaper Studio", width = 340, height = 560,
+    min_width = 280, min_height = 360, max_width = 1400, max_height = 1400,
+  },
+}
 
 local function read(key, fallback)
   local value = reaper.GetThemeColor(key, 0)
@@ -66,10 +74,14 @@ function M.refresh()
   local chrome_text = read("col_main_text2", fg)
   local selection = read("genlist_selbg", fg)
   local input = read("col_main_editbk")
-  local key = table.concat(samples, "/") .. ":" .. table.concat({fg, chrome_text, selection, input or 0}, "/")
+  -- Mixer background is the user's main reference surface in REAPER.  The
+  -- previous median across arrange and mixer surfaces made a black Mixer
+  -- produce a visibly gray Studio panel, especially with dark custom themes.
+  local mixer = read("col_mixerbg")
+  local key = table.concat(samples, "/") .. ":" .. table.concat({mixer or 0, fg, chrome_text, selection, input or 0}, "/")
   if M.key == key then return M.colors end
   M.key = key
-  local paper = workspace_color(samples)
+  local paper = mixer or workspace_color(samples)
   local level = luminance(paper)
   local function distance(color) return math.abs(luminance(color) - level) end
   local ink = readable(distance(fg) > distance(chrome_text) and fg or chrome_text, paper, 7)
@@ -77,7 +89,9 @@ function M.refresh()
   -- Ignore contrasting dialog backgrounds. A dark panel needs a dark composer too.
   local field = paper
   if input and distance(input) < 0.12 then field = mix(paper, input, 0.55) end
-  field = mix(field, 0xffffffff, level > 0.35 and 0.32 or 0.075)
+  -- Keep dark themes dark.  A small lift still separates input fields from
+  -- the panel without turning a black Mixer into a gray rectangle.
+  field = mix(field, 0xffffffff, level > 0.35 and 0.32 or 0.025)
   if level > 0.86 then field = mix(paper, ink, 0.055) end
   local chip = mix(field, accent, 0.16)
   local hover = mix(chip, accent, 0.10)
