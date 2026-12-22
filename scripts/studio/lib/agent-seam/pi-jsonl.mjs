@@ -65,11 +65,39 @@ export function nextRpcRequestId(prefix = "or-studio") {
   return `${prefix}-${Date.now()}-${requestCounter}`;
 }
 
+/** Dialog methods that block Pi until the RPC client replies. */
+export const EXTENSION_UI_DIALOG_METHODS = Object.freeze([
+  "select",
+  "confirm",
+  "input",
+  "editor",
+]);
+
+/**
+ * Pi 0.79.x emits `agent_end` (willRetry=false) and never `agent_settled`.
+ * Newer Pi emits `agent_settled` after the full run. Both mean Send can return.
+ */
+export function isAgentSettledEvent(parsed) {
+  if (!parsed || typeof parsed !== "object") {
+    return false;
+  }
+  if (parsed.type === "agent_settled") {
+    return true;
+  }
+  return parsed.type === "agent_end" && parsed.willRetry !== true;
+}
+
+export function isExtensionUiDialogRequest(parsed) {
+  return (
+    parsed?.type === "extension_ui_request" &&
+    typeof parsed.id === "string" &&
+    parsed.id.length > 0 &&
+    EXTENSION_UI_DIALOG_METHODS.includes(parsed.method)
+  );
+}
+
 /**
  * Minimal Pi RPC client over piped stdin/stdout (one in-flight command).
- *
- * Studio host MUST answer extension_ui_request dialogs or Pi blocks forever
- * (ctx.hasUI=true in RPC). We auto-cancel dialogs so chat Send cannot hang.
  */
 export class PiJsonlRpcClient {
   constructor({ stdin, pendingSettled, log, autoCancelExtensionUi = true }) {
@@ -77,11 +105,22 @@ export class PiJsonlRpcClient {
     this.pendingSettled = pendingSettled ?? (() => {});
     this.log = log ?? (() => {});
     this.autoCancelExtensionUi = autoCancelExtensionUi;
+    this.lastEventTypes = [];
     this.waiters = new Map();
     this.settledResolvers = [];
-    /** @type {number} */
-    this.settledGeneration = 0;
-    this.lastEventTypes = [];
+  }
+
+  flushSettled() {
+    for (const entry of this.settledResolvers.splice(0)) {
+      entry.resolve();
+    }
+    this.pendingSettled();
+  }
+
+  cancelSettledWaiters() {
+    for (const entry of this.settledResolvers.splice(0)) {
+      entry.resolve();
+    }
   }
 
   handleLine(line) {
@@ -91,56 +130,35 @@ export class PiJsonlRpcClient {
     } catch {
       return;
     }
-
-    const type = parsed?.type;
-    if (type) {
-      this.lastEventTypes.push(type);
-      if (this.lastEventTypes.length > 40) {
-        this.lastEventTypes.shift();
-      }
+    if (typeof parsed?.type === "string") {
+      this.lastEventTypes.push(parsed.type);
+      if (this.lastEventTypes.length > 12) this.lastEventTypes.shift();
     }
-
-    if (type === "response" && parsed.id && this.waiters.has(parsed.id)) {
+    if (isExtensionUiDialogRequest(parsed)) {
+      if (!this.autoCancelExtensionUi) {
+        this.log(`Ignoring Pi dialog: ${parsed.method} (auto-cancel disabled)`);
+        return;
+      }
+      try {
+        this.writeCommand({
+          type: "extension_ui_response",
+          id: parsed.id,
+          cancelled: true,
+        });
+        this.log(`Auto-cancelled Pi dialog: ${parsed.method}`);
+      } catch {
+        this.log(`Failed to answer Pi dialog: ${parsed.method}`);
+      }
+      return;
+    }
+    if (parsed?.type === "response" && parsed.id && this.waiters.has(parsed.id)) {
       const resolve = this.waiters.get(parsed.id);
       this.waiters.delete(parsed.id);
       resolve(parsed);
       return;
     }
-
-    // @earendil-works/pi 0.79.x emits agent_end; upstream docs also mention agent_settled.
-    // Treat either as "turn finished" so Studio /prompt does not hang forever.
-    if (type === "agent_settled" || (type === "agent_end" && parsed?.willRetry !== true)) {
-      this.settledGeneration += 1;
-      for (const resolve of this.settledResolvers.splice(0)) {
-        resolve();
-      }
-      this.pendingSettled();
-      return;
-    }
-
-    // Headless Studio: never leave Pi blocked on extension UI dialogs.
-    if (type === "extension_ui_request" && parsed?.id) {
-      const method = String(parsed.method ?? "");
-      const dialogMethods = new Set(["select", "confirm", "input", "editor"]);
-      if (!dialogMethods.has(method)) {
-        // fire-and-forget (notify/setStatus/…) — no response required
-        return;
-      }
-      if (!this.autoCancelExtensionUi) {
-        this.log?.(
-          `WARN extension_ui_request id=${parsed.id} method=${method} ignored (autoCancel disabled)`,
-        );
-        return;
-      }
-      const response = { type: "extension_ui_response", id: parsed.id, cancelled: true };
-      this.log?.(
-        `Auto-cancelled extension_ui_request method=${method} title=${JSON.stringify(parsed.title ?? "")}`,
-      );
-      try {
-        this.writeCommand(response);
-      } catch (error) {
-        this.log?.(`Failed to answer extension_ui_request: ${error?.message ?? error}`);
-      }
+    if (isAgentSettledEvent(parsed)) {
+      this.flushSettled();
     }
   }
 
@@ -155,12 +173,7 @@ export class PiJsonlRpcClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiters.delete(id);
-        const recent = this.lastEventTypes.slice(-12).join(",");
-        reject(
-          new Error(
-            `Pi RPC command timed out (${command.type}); recentEvents=[${recent}]`,
-          ),
-        );
+        reject(new Error(`Pi RPC command timed out (${command.type}); recentEvents=[${this.lastEventTypes.join(",")}]`));
       }, timeoutMs);
       this.waiters.set(id, (response) => {
         clearTimeout(timer);
@@ -176,54 +189,58 @@ export class PiJsonlRpcClient {
     });
   }
 
-  /**
-   * Wait until agent_settled. If a settle already happened at/after `sinceGeneration`,
-   * resolve immediately (avoids race when settle arrives before waiter is registered).
-   */
-  waitForAgentSettled(timeoutMs = 120_000, { sinceGeneration = null } = {}) {
-    const baseline =
-      sinceGeneration == null ? this.settledGeneration : Number(sinceGeneration);
-    if (this.settledGeneration > baseline) {
-      return Promise.resolve();
-    }
+  waitForAgentSettled(timeoutMs = 300_000) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const index = this.settledResolvers.indexOf(onSettle);
+      const entry = {
+        resolve() {
+          if (entry.done) {
+            return;
+          }
+          entry.done = true;
+          clearTimeout(entry.timer);
+          resolve();
+        },
+        reject(error) {
+          if (entry.done) {
+            return;
+          }
+          entry.done = true;
+          clearTimeout(entry.timer);
+          reject(error);
+        },
+      };
+      entry.timer = setTimeout(() => {
+        const index = this.settledResolvers.indexOf(entry);
         if (index >= 0) {
           this.settledResolvers.splice(index, 1);
         }
-        const recent = this.lastEventTypes.slice(-12).join(",");
-        reject(
-          new Error(
-            `Timed out waiting for Pi agent_settled; recentEvents=[${recent}]`,
-          ),
-        );
+        entry.reject(new Error(`Timed out waiting for Pi agent_settled/agent_end; recentEvents=[${this.lastEventTypes.join(",")}]`));
       }, timeoutMs);
-      const onSettle = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      this.settledResolvers.push(onSettle);
+      this.settledResolvers.push(entry);
     });
   }
 
   /**
-   * Accept a prompt then wait for agent_settled (settled waiter armed first).
+   * Arm the settle waiter before sending `prompt` so a fast `agent_end`
+   * (Pi 0.79) cannot arrive between the prompt response and waitForAgentSettled.
    */
-  async promptAndWait(message, { promptTimeoutMs = 30_000, settleTimeoutMs = 90_000 } = {}) {
-    const sinceGeneration = this.settledGeneration;
-    const settledPromise = this.waitForAgentSettled(settleTimeoutMs, { sinceGeneration });
-    const promptResponse = await this.sendCommand(
-      { type: "prompt", message },
-      { timeoutMs: promptTimeoutMs },
-    );
-    if (!promptResponse?.success) {
-      // still drain settle if any
-      settledPromise.catch(() => {});
-      return { promptResponse, settled: false };
+  async promptAndWait(message, { timeoutMs = 120_000, settleTimeoutMs = 300_000 } = {}) {
+    const settled = this.waitForAgentSettled(settleTimeoutMs);
+    try {
+      const promptResponse = await this.sendCommand(
+        { type: "prompt", message },
+        { timeoutMs },
+      );
+      if (!promptResponse?.success) {
+        this.cancelSettledWaiters();
+        return { promptResponse };
+      }
+      await settled;
+      return { promptResponse };
+    } catch (error) {
+      this.cancelSettledWaiters();
+      throw error;
     }
-    await settledPromise;
-    return { promptResponse, settled: true };
   }
 }
 
