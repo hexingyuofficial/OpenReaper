@@ -21,7 +21,7 @@ local PROVIDERS = {
   time = {
     menu_label = "Time selection",
     attach = function()
-      local start_pos, end_pos = reaper.GetSet_LoopTimeRange2(false, true, 0, 0, false)
+      local start_pos, end_pos = reaper.GetSet_LoopTimeRange2(0, false, false, 0, 0, false)
       if end_pos <= start_pos then
         return nil, "No time selection — drag a range on the timeline first."
       end
@@ -32,42 +32,8 @@ local PROVIDERS = {
       ), nil
     end,
   },
-  track = {
-    menu_label = "Track",
-    attach = function()
-      local track = reaper.GetSelectedTrack(0, 0)
-      if not track then
-        return nil, "No track selected."
-      end
-      local _, name = reaper.GetTrackName(track)
-      local number = math.floor(reaper.GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER"))
-      return M.new_chip(
-        "track",
-        string.format("Track %d: %s", number, name ~= "" and name or "(unnamed)"),
-        { guid = reaper.GetTrackGUID(track), number = number, name = name }
-      ), nil
-    end,
-  },
-  item = {
-    menu_label = "Item",
-    attach = function()
-      local item = reaper.GetSelectedMediaItem(0, 0)
-      if not item then
-        return nil, "No media item selected."
-      end
-      local pos = reaper.GetMediaItemInfo_Value(item, "D_POSITION")
-      local len = reaper.GetMediaItemInfo_Value(item, "D_LENGTH")
-      local take = reaper.GetActiveTake(item)
-      local take_name = take and reaper.GetTakeName(take) or "take"
-      return M.new_chip(
-        "item",
-        string.format("Item %s @ %s", take_name, format_time(pos)),
-        { position = pos, length = len, take_name = take_name }
-      ), nil
-    end,
-  },
   region = {
-    menu_label = "Region at playhead",
+    menu_label = "播放位置所在的区域",
     attach = function()
       local play_pos = reaper.GetPlayPosition()
       local count = reaper.CountProjectMarkers(0)
@@ -81,11 +47,11 @@ local PROVIDERS = {
           ), nil
         end
       end
-      return nil, "Playhead is not inside a region."
+      return nil, "播放位置不在区域内。"
     end,
   },
   marker = {
-    menu_label = "Marker near playhead",
+    menu_label = "离播放位置最近的标记",
     attach = function()
       local play_pos = reaper.GetPlayPosition()
       local count = reaper.CountProjectMarkers(0)
@@ -106,7 +72,7 @@ local PROVIDERS = {
         end
       end
       if best_idx < 0 then
-        return nil, "No project markers found."
+        return nil, "工程中没有标记。"
       end
       return M.new_chip(
         "marker",
@@ -125,7 +91,7 @@ local PROVIDERS = {
 function M.provider_menu()
   local items = {}
   for kind, provider in pairs(PROVIDERS) do
-    table.insert(items, { kind = kind, label = provider.menu_label })
+    if kind ~= "time" then table.insert(items, { kind = kind, label = provider.menu_label }) end
   end
   table.sort(items, function(a, b) return a.label < b.label end)
   return items
@@ -139,10 +105,112 @@ function M.attach(kind)
   return provider.attach()
 end
 
-function M.dismiss(chips, index)
-  if index >= 1 and index <= #chips then
-    table.remove(chips, index)
+-- Follow only explicit selections. The snapshot is descriptive, never write authority.
+local function collect()
+  local chips, tracks, items = {}, {}, {}
+  local project = reaper.EnumProjects(-1, "")
+  local revision = reaper.GetProjectStateChangeCount(project)
+  local function add(kind, label, data)
+    data.revision = revision
+    chips[#chips + 1] = M.new_chip(kind, label, data)
   end
+  for i = 0, reaper.CountSelectedTracks2(project, true) - 1 do
+    local track = reaper.GetSelectedTrack2(project, i, true)
+    local _, name = reaper.GetTrackName(track)
+    tracks[#tracks + 1] = {
+      guid = reaper.GetTrackGUID(track), name = name,
+      number = math.floor(reaper.GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER")),
+    }
+  end
+  if #tracks > 0 then
+    local t = tracks[1]
+    add("track", #tracks == 1 and (t.number .. " · " .. t.name) or (#tracks .. " 条轨道"),
+      { targets = tracks })
+  end
+  for i = 0, reaper.CountSelectedMediaItems(project) - 1 do
+    local item = reaper.GetSelectedMediaItem(project, i)
+    local take = reaper.GetActiveTake(item)
+    local _, guid = reaper.GetSetMediaItemInfo_String(item, "GUID", "", false)
+    items[#items + 1] = {
+      guid = guid, name = take and reaper.GetTakeName(take) or "空片段",
+      midi = take and reaper.TakeIsMIDI(take) or false,
+      position = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
+      length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH"),
+      track = reaper.GetTrackGUID(reaper.GetMediaItemTrack(item)),
+    }
+  end
+  if #items > 0 then
+    local item = items[1]
+    local prefix = item.midi and "MIDI · " or "Item · "
+    add("item", #items == 1 and (prefix .. item.name) or (#items .. " 个片段"), { targets = items })
+  end
+  local time = PROVIDERS.time.attach()
+  if time then add("time", time.label, time.data) end
+  local editor = reaper.MIDIEditor_GetActive()
+  local take = editor and reaper.MIDIEditor_GetTake(editor)
+  if take and reaper.ValidatePtr2(project, take, "MediaItem_Take*") and reaper.TakeIsMIDI(take) then
+    local notes, index = {}, -1
+    while true do
+      index = reaper.MIDI_EnumSelNotes(take, index)
+      if index < 0 then break end
+      local ok, selected, _, start, finish, channel, pitch, velocity = reaper.MIDI_GetNote(take, index)
+      if ok and selected then
+        notes[#notes + 1] = { index = index, start = start, finish = finish,
+          channel = channel, pitch = pitch, velocity = velocity }
+      end
+    end
+    if #notes > 0 then
+      local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, "GUID", "", false)
+      local _, hash = reaper.MIDI_GetHash(take, true, "")
+      add("midi_notes", #notes .. " 个音符", { take = guid, hash = hash, targets = notes })
+    end
+  end
+  return project, chips
+end
+
+local function signature(chip)
+  local data = chip.data
+  local parts = { chip.kind, data.take or "", data.hash or "", data.start or "", data["end"] or "" }
+  for _, value in ipairs(data.targets or {}) do
+    parts[#parts + 1] = value.guid or value.index
+  end
+  return table.concat(parts, "|")
+end
+
+function M.follow(state, force)
+  local now = reaper.time_precise()
+  if not force and now < (state.next_scan or 0) then return true end
+  state.next_scan = now + 0.15
+  local project, current = collect()
+  local changed = state.project and state.project ~= project
+  if changed then
+    state.manual, state.excluded, state.last_reply, state.last_message = {}, {}, "", nil
+    state.status = "已切换工程，请核对引用。"
+  end
+  state.project = project
+  state.manual = state.manual or {}
+  state.excluded = state.excluded or {}
+  local visible, keys = {}, {}
+  for _, chip in ipairs(current) do
+    local key = signature(chip)
+    keys[chip.kind] = key
+    if state.excluded[chip.kind] ~= key then visible[#visible + 1] = chip end
+  end
+  for kind, key in pairs(state.excluded) do
+    if keys[kind] ~= key then state.excluded[kind] = nil end
+  end
+  for _, chip in ipairs(state.manual) do visible[#visible + 1] = chip end
+  state.chips = visible
+  return not changed
+end
+
+function M.dismiss(state, index)
+  local chip = state.chips[index]
+  if not chip then return end
+  for i, entry in ipairs(state.manual) do
+    if entry == chip then table.remove(state.manual, i) return end
+  end
+  state.excluded[chip.kind] = signature(chip)
 end
 
 return M

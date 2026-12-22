@@ -202,3 +202,29 @@ describe("formatStudioPromptMessage", () => {
     expect(text).toContain("mix vocals");
   });
 });
+
+describe("Studio selection snapshots", () => {
+  it("distinguishes duplicate names and bounds the preview without mutating the selection", () => {
+    const targets = Array.from({ length: 10 }, (_, i) => ({ guid: `{${i}}`, name: '合唱\n"track"' }));
+    const text = formatStudioPromptMessage("听这几条", [{kind: "track", label: "10 条轨道", data: {targets}}]);
+    expect(text).toContain("guid:{0}");
+    expect(text).toContain("guid:{1}");
+    expect(text).not.toContain("guid:{9}");
+    expect(text).toContain('"partial":true');
+    expect(text).toContain('"count":10');
+    expect(text).not.toContain('合唱\n"track"');
+    expect(targets).toHaveLength(10);
+  });
+
+  it("distinguishes notes and time selection and keeps private metadata local", () => {
+    const text = formatStudioPromptMessage("只看这些", [
+      { kind: "midi_notes", label: "选中音符", data: { take: "private-guid",
+        targets: [{ index: 4, pitch: 60, start: 30, finish: 60, velocity: 100 }] } },
+      { kind: "time", label: "选区", data: { start: 1.25, end: 4 } },
+    ]);
+    expect(text).toContain('"startPPQ":30');
+    expect(text).toContain('"start":1.25');
+    expect(text).not.toContain("private-guid");
+    expect(formatStudioPromptMessage("hello")).toBe("hello");
+  });
+});

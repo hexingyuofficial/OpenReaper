@@ -4,11 +4,15 @@
  * Keep this thin; logic lives in lib/agent-seam/ and lib/contracts/.
  */
 
-import { writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
+import { streamPrompt } from "./lib/agent-seam/stream.mjs";
+import { preferences } from "./lib/agent-seam/preferences.mjs";
+import { resolveInstallRoot } from "./lib/paths.mjs";
+import { resolveStudioPiLayout } from "./lib/pi/private-layout.mjs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPromptPayload } from "./lib/agent-seam/read-payload.mjs";
+import { publishResponse, readPromptPayload } from "./lib/agent-seam/read-payload.mjs";
 import { sendStudioPrompt } from "./lib/agent-seam/send-prompt.mjs";
 import { readFaceConfig } from "./lib/face/runtime-config.mjs";
 import { studioStatePath } from "./lib/paths.mjs";
@@ -22,6 +26,15 @@ async function main() {
   }
   const payload = await readPromptPayload(requestPath);
   const homeDir = os.homedir();
+  if (payload.contract === "openreaper.studio.preferences.v1") {
+    const privateDir = path.join(homeDir, ".openreaper", "studio", "private");
+    if (path.dirname(requestPath) !== privateDir) throw new Error("Unexpected configuration path");
+    await unlink(requestPath);
+    const { agentDir } = resolveStudioPiLayout({ homeDir, installRoot: resolveInstallRoot(process.env, homeDir) });
+    const result = await preferences(agentDir, payload, privateDir);
+    await publishResponse(requestPath.replace(/\.request\.json$/, ".response.json"), result);
+    return;
+  }
   const state = await readStudioState(studioStatePath(homeDir));
   const faceConfig = await readFaceConfig(homeDir);
   const env = { ...process.env };
@@ -33,16 +46,27 @@ async function main() {
   if (rpcUrl) {
     env.OPENREAPER_STUDIO_PI_RPC_URL = rpcUrl;
   }
-  const result = await sendStudioPrompt(payload, state, env);
+  const result = payload.scope
+    ? await streamPrompt(rpcUrl, payload, (progress) =>
+        publishResponse(requestPath.replace(/\.request\.json$/, ".partial.json"), progress))
+    : await sendStudioPrompt(payload, state, env);
   const responsePath = requestPath.replace(/\.request\.json$/, ".response.json");
   const outPath =
     responsePath === requestPath ? `${requestPath}.response.json` : responsePath;
-  await writeFile(outPath, `${JSON.stringify(result)}\n`, "utf8");
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  await publishResponse(outPath, result);
+  if (process.argv[3] !== "--quiet") process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => {
+  main().catch(async (error) => {
+    const request = process.argv[2];
+    if (process.argv[3] === "--quiet" && request?.endsWith(".request.json")) {
+      await publishResponse(request.replace(/\.request\.json$/, ".response.json"), {
+        ok: false, text: "后台请求失败，请先核对工程状态。",
+      }).catch(() => {});
+      process.exitCode = 1;
+      return;
+    }
     process.stderr.write(`${error?.stack ?? error}\n`);
     process.exit(1);
   });

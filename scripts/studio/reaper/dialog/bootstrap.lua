@@ -11,6 +11,7 @@ local context_chip = load_sibling("context_chip")
 local agent_bridge = load_sibling("agent_bridge")
 local ui_face = load_sibling("ui_face")
 
+local conversations = load_sibling("conversations")
 local M = {}
 
 function M.start()
@@ -23,34 +24,27 @@ function M.start()
     return true
   end
 
-  local state = {
-    running = true,
-    focus = false,
-    ctx = reaper.ImGui_CreateContext("OpenReaper Studio"),
-    open = true,
-    input = "",
-    chips = {},
-    status = "",
-    last_reply = "",
-    commands = {},
-    commands_status = "",
-    config = runtime_config.read_face_config(),
+  local root = {
+    ctx = reaper.ImGui_CreateContext("OpenReaper Studio", reaper.ImGui_ConfigFlags_DockingEnable()),
+    books = {}, orphans = {}, config = runtime_config.read_face_config(),
   }
-
+  runtime_config.consume_open_on_load_flag()
+  local state = conversations.current(root)
   OpenReaperStudioDialog = state
 
-  if runtime_config.consume_open_on_load_flag() then
-    state.open = true
-  end
-
   local function loop()
-    if state.open then
-      ui_face.draw(state, state.ctx, context_chip, agent_bridge)
-      reaper.defer(loop)
-    else
+    if not state.open then
       state.running = false
       OpenReaperStudioDialog = nil
+      return
     end
+    conversations.poll(root, ui_face, agent_bridge)
+    state = conversations.current(root)
+    OpenReaperStudioDialog = state
+    state.layout_initialized = root.layout_initialized
+    ui_face.draw(state, root.ctx, context_chip, agent_bridge)
+    root.layout_initialized = state.layout_initialized
+    reaper.defer(loop)
   end
 
   reaper.defer(loop)

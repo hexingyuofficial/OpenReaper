@@ -6,6 +6,7 @@
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { publishResponse } from "./lib/agent-seam/read-payload.mjs";
 import { fetchPiCommands } from "./lib/agent-seam/fetch-pi-commands.mjs";
 import { readFaceConfig } from "./lib/face/runtime-config.mjs";
 import { studioStatePath } from "./lib/paths.mjs";
@@ -16,6 +17,10 @@ async function main() {
   const faceConfig = await readFaceConfig(homeDir);
   const state = await readStudioState(studioStatePath(homeDir));
   const result = await fetchPiCommands({ env: process.env, faceConfig, studioState: state });
+  if (process.argv[2] === "--response-file" && process.argv[3]) {
+    await publishResponse(process.argv[3], result);
+    return;
+  }
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 

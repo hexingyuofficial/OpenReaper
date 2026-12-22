@@ -1,63 +1,17 @@
 -- Agent seam from REAPER face → Node CLI (studio-pi-send / studio-pi-commands).
 
-local function module_paths()
-  local entry = debug.getinfo(1, "S").source:match("^@(.+)$")
-  local dir = entry:match("^(.*)/")
-  return dofile(dir .. "/paths.lua")
-end
-
-local paths = module_paths()
-
+local dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
+local paths = dofile(dir .. "/paths.lua")
+local json = dofile(dir .. "/json.lua")
 local M = {}
 
-local function json_escape(value)
-  return (tostring(value):gsub("\\", "\\\\"):gsub('"', '\\"')
-    :gsub("\n", "\\n"):gsub("\r", "\\r"))
-end
-
-function M.build_request_json(message, chips)
-  local parts = {}
-  table.insert(parts, '{"contract":"openreaper.studio.prompt_request.v1","message":"')
-  table.insert(parts, json_escape(message))
-  table.insert(parts, '","chips":[')
-  for i, chip in ipairs(chips) do
-    if i > 1 then
-      table.insert(parts, ",")
-    end
-    table.insert(
-      parts,
-      '{"kind":"'
-        .. json_escape(chip.kind or "")
-        .. '","label":"'
-        .. json_escape(chip.label or "")
-        .. '"}'
-    )
-  end
-  table.insert(parts, "]}")
-  return table.concat(parts)
-end
-
-function M.parse_response_text(output)
-  if not output or output == "" then
-    return nil
-  end
-  local text = output:match('"text"%s*:%s*"([^"]*)"')
-  if text then
-    return text:gsub("\\n", "\n"):gsub('\\"', '"')
-  end
-  return output
-end
-
-function M.parse_commands_payload(output)
-  if not output or output == "" then
-    return false, "Empty commands response."
-  end
-  local commands = {}
-  for name, description in output:gmatch('"name"%s*:%s*"([^"]+)"[^}]*"description"%s*:%s*"([^"]*)"') do
-    table.insert(commands, { name = name, description = description })
-  end
-  local message = output:match('"message"%s*:%s*"([^"]*)"')
-  return true, { commands = commands, message = message }
+function M.build_request_json(message, chips, scope)
+  return json.encode({
+    contract = "openreaper.studio.prompt_request.v1",
+    message = message,
+    scope = scope,
+    chips = chips,
+  })
 end
 
 function M.resolve_commands_cli(config)
@@ -70,41 +24,78 @@ function M.resolve_commands_cli(config)
   return nil
 end
 
-function M.fetch_commands(config)
-  local node = config.nodeCommand
-  local commands_cli = M.resolve_commands_cli(config)
-  if not node or not commands_cli then
-    return false, "Agent seam not configured. Run studio-start."
+-- Launch without waiting. REAPER must keep running the bridge while Pi queries it.
+local function launch(config, script, payload, private)
+  if not config.nodeCommand or not script then return nil, "Studio 尚未连接。" end
+  local dir = private and (paths.studio_dir() .. "/private") or paths.prompt_dir()
+  reaper.RecursiveCreateDirectory(dir, 0)
+  local base = dir .. "/" .. reaper.genGuid():gsub("[{}]", "")
+  local response = base .. ".response.json"
+  local request = payload and (base .. ".request.json")
+  local args
+  if request then
+    local file = io.open(request, "w")
+    if not file then return nil, "无法保存请求。" end
+    local written = file:write(payload)
+    local closed = file:close()
+    if not written or not closed then
+      os.remove(request)
+      return nil, "无法保存请求。"
+    end
+    args = string.format("%q --quiet", request)
+  else
+    args = string.format("--response-file %q", response)
   end
-  local cmd = string.format("%q %q", node, commands_cli)
-  local output = reaper.ExecProcess(cmd, 15000) or ""
-  return M.parse_commands_payload(output)
+  local cmd = string.format("%q %q %s", config.nodeCommand, script, args)
+  if not reaper.ExecProcess(cmd, -2) then
+    if request then os.remove(request) end
+    return nil, "无法启动 Studio 后台进程。"
+  end
+  return { path = response, partial = base .. ".partial.json", request = request, deadline = reaper.time_precise() + (payload and not private and 330 or 15) }
 end
 
-function M.send_prompt(config, message, chips)
-  local node = config.nodeCommand
-  local bridge = config.piBridgeScript
-  if not node or not bridge then
-    return false, "Agent seam not configured. Run studio-start from the repo."
-  end
+function M.fetch_commands(config)
+  return launch(config, M.resolve_commands_cli(config))
+end
 
-  os.execute('mkdir -p "' .. paths.prompt_dir():gsub('"', '\\"') .. '"')
-  local id = tostring(math.floor(reaper.time_precise() * 1000))
-  local req = paths.prompt_dir() .. "/" .. id .. ".request.json"
-  local file = io.open(req, "w")
+function M.send_prompt(config, message, chips, scope)
+  return launch(config, config.piBridgeScript, M.build_request_json(message, chips, scope))
+end
+
+function M.preferences(config, payload)
+  payload.contract = "openreaper.studio.preferences.v1"
+  return launch(config, config.piBridgeScript, json.encode(payload), true)
+end
+
+function M.poll(job)
+  local now = reaper.time_precise()
+  if now < (job.next_poll or 0) then return nil end
+  job.next_poll = now + 0.08
+  local file = io.open(job.path, "r")
   if not file then
-    return false, "Could not write prompt request file."
+    local stream = io.open(job.partial, "r")
+    if stream then
+      local bytes = stream:read("*a")
+      stream:close()
+      if bytes ~= job.previous then
+        job.previous = bytes
+        local ok, chunk = pcall(json.decode, bytes)
+        if ok and chunk.turn == job.turn then job.delta = chunk.text end
+      end
+    end
+    if now < job.deadline then return nil end
+    if job.request then os.remove(job.request) end
+    os.remove(job.partial)
+    return { ok = false, text = "等待超时，后台可能仍在处理。请先核对结果。" }
   end
-  file:write(M.build_request_json(message, chips))
+  local raw = file:read("*a")
   file:close()
-
-  local cmd = string.format("%q %q %q", node, bridge, req)
-  local output = reaper.ExecProcess(cmd, 120000) or ""
-  local reply = M.parse_response_text(output)
-  if reply then
-    return true, reply
-  end
-  return true, output
+  os.remove(job.path)
+  os.remove(job.partial)
+  if job.request then os.remove(job.request) end
+  local ok, result = pcall(json.decode, raw)
+  if ok and type(result) == "table" and type(result.ok) == "boolean" then return result end
+  return { ok = false, text = "无法读取后台回复。" }
 end
 
 return M

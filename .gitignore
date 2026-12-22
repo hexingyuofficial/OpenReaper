@@ -32,3 +32,11 @@ reaper/**/.DS_Store
 *.RPP
 *.rpp-bak
 *.reapeaks
+
+# Local Studio experiments and credentials
+__pycache__/
+*.pyc
+.openreaper/
+*.rk
+apikey.txt
+OpenReaper Lab.app/

@@ -1,0 +1,228 @@
+local M = {}
+local levels = { off="关闭", minimal="最低", low="低", medium="中", high="高", xhigh="很高", max="最高" }
+local protocols = { ["openai-completions"]="OpenAI Chat Completions", ["openai-responses"]="OpenAI Responses" }
+
+local function request(state, bridge, action)
+  local d = state.settings
+  local data = {action=action}
+  if action=="save" then
+    data.provider, data.model, data.level = d.provider, d.model, d.level
+  elseif d.editor then
+    local e=d.editor
+    data.provider, data.baseUrl, data.api = e.id,e.baseUrl,e.api
+    data.create, data.apiKey, data.models = e.create,e.key,e.models
+  end
+  d.action,d.notice=action,nil
+  d.job,d.error=bridge.preferences(state.config,data)
+end
+
+local function poll(state,bridge)
+  local d=state.settings
+  if not d.job then return d end
+  local result=bridge.poll(d.job)
+  if not result then return d end
+  d.job=nil
+  if not result.ok then
+    d.error=result.text or "配置读写失败。"
+  elseif result.catalog then
+    d.editor.catalog=result.catalog
+    d.notice="已获取 "..#result.catalog.." 个模型，请选择要添加的模型。"
+  else
+    result.page=d.page
+    if d.action~="load" then
+      result.notice=result.restart and "提供商已保存，请重启 Studio 后使用。" or "已保存，下次发送生效。"
+    end
+    state.settings,d=result,result
+  end
+  return d
+end
+
+local function field(ctx,label,t,key,hint,password)
+  reaper.ImGui_Text(ctx,label)
+  reaper.ImGui_SetNextItemWidth(ctx,-1)
+  local changed,v=reaper.ImGui_InputTextWithHint(ctx,"##"..key,hint,t[key] or "",
+    password and reaper.ImGui_InputTextFlags_Password() or 0)
+  if changed then t[key]=v end
+end
+
+local function primary(ctx,text,colors)
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Button(),colors.text)
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ButtonHovered(),colors.accent)
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ButtonActive(),colors.text_muted)
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Text(),colors.window_bg)
+  local clicked=reaper.ImGui_Button(ctx,text,70)
+  reaper.ImGui_PopStyleColor(ctx,4)
+  return clicked
+end
+
+local function general(ctx,d,colors)
+  reaper.ImGui_Text(ctx,"通用设置")
+  reaper.ImGui_Separator(ctx)
+  if not d.model then reaper.ImGui_TextWrapped(ctx,"请先在模型页添加提供商。") return end
+  reaper.ImGui_Text(ctx,"默认模型")
+  reaper.ImGui_SetNextItemWidth(ctx,-1)
+  if reaper.ImGui_BeginCombo(ctx,"##model",d.provider.." / "..d.model) then
+    for i,m in ipairs(d.models) do
+      if reaper.ImGui_Selectable(ctx,m.provider.." / "..m.id.."##"..i,d.model==m.id and d.provider==m.provider) then
+        d.model,d.provider,d.notice=m.id,m.provider,nil
+        if not m.reasoning then d.level="off" end
+      end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  local thinking=false
+  for _,m in ipairs(d.models) do
+    if d.model==m.id and d.provider==m.provider then thinking=m.reasoning end
+  end
+  reaper.ImGui_Text(ctx,"思考强度")
+  reaper.ImGui_SetNextItemWidth(ctx,-1)
+  if reaper.ImGui_BeginCombo(ctx,"##thinking",levels[d.level] or d.level) then
+    for _,v in ipairs(d.levels) do
+      if (thinking or v=="off") and reaper.ImGui_Selectable(ctx,levels[v] or v,d.level==v) then d.level,d.notice=v,nil end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  reaper.ImGui_TextColored(ctx,colors.text_muted,"实际支持的强度由所选模型决定。")
+end
+
+local function editor(ctx,d,state,bridge,colors)
+  local e=d.editor
+  reaper.ImGui_Text(ctx,e.create and "添加模型提供商" or e.id)
+  field(ctx,"API 密钥",e,"key",e.configured and "已配置 — 输入新值可替换" or "输入 API 密钥",true)
+  reaper.ImGui_Separator(ctx)
+  reaper.ImGui_SetNextItemOpen(ctx,true,reaper.ImGui_Cond_Once())
+  if reaper.ImGui_CollapsingHeader(ctx,"自定义设置") then
+    if e.create then
+      field(ctx,"提供商名称",e,"id","英文、数字、下划线或短横线")
+      field(ctx,"API 地址",e,"baseUrl","https://example.com/v1")
+    else
+      reaper.ImGui_TextColored(ctx,colors.text_muted,"API 地址 · 更换地址请另建提供商")
+      reaper.ImGui_TextWrapped(ctx,e.baseUrl)
+    end
+    reaper.ImGui_Text(ctx,"API 协议")
+    reaper.ImGui_SetNextItemWidth(ctx,-1)
+    if reaper.ImGui_BeginCombo(ctx,"##protocol",protocols[e.api] or e.api) then
+      for id,label in pairs(protocols) do
+        if reaper.ImGui_Selectable(ctx,label,e.api==id) then e.api=id end
+      end
+      reaper.ImGui_EndCombo(ctx)
+    end
+  end
+  reaper.ImGui_Separator(ctx)
+  reaper.ImGui_AlignTextToFramePadding(ctx)
+  reaper.ImGui_Text(ctx,"模型目录")
+  reaper.ImGui_SameLine(ctx)
+  if reaper.ImGui_Button(ctx,"获取可用模型") then request(state,bridge,"catalog") end
+  if e.catalog then
+    reaper.ImGui_SetNextItemWidth(ctx,-1)
+    if reaper.ImGui_BeginCombo(ctx,"##catalog","选择要添加的模型…") then
+      local known={}
+      for _,m in ipairs(e.models) do known[m.id]=true end
+      for _,id in ipairs(e.catalog) do
+        if not known[id] and reaper.ImGui_Selectable(ctx,id) then
+          e.models[#e.models+1]={id=id,name=id,reasoning=false}
+        end
+      end
+      reaper.ImGui_EndCombo(ctx)
+    end
+  end
+  local remove
+  for i,m in ipairs(e.models) do
+    reaper.ImGui_PushID(ctx,i)
+    local w=math.max(80,(reaper.ImGui_GetContentRegionAvail(ctx)-106)/2)
+    reaper.ImGui_SetNextItemWidth(ctx,w)
+    local _,id=reaper.ImGui_InputTextWithHint(ctx,"##id","模型 ID",m.id)
+    m.id=id
+    reaper.ImGui_SameLine(ctx)
+    reaper.ImGui_SetNextItemWidth(ctx,w)
+    local _,name=reaper.ImGui_InputTextWithHint(ctx,"##name","显示名",m.name)
+    m.name=name
+    reaper.ImGui_SameLine(ctx)
+    local _,thinking=reaper.ImGui_Checkbox(ctx,"思考",m.reasoning)
+    m.reasoning=thinking
+    reaper.ImGui_SameLine(ctx)
+    if reaper.ImGui_Button(ctx,"×") then remove=i end
+    reaper.ImGui_PopID(ctx)
+  end
+  if remove then table.remove(e.models,remove) end
+  if reaper.ImGui_Button(ctx,"+ 添加模型") then e.models[#e.models+1]={id="",name="",reasoning=false} end
+end
+
+local function providers(ctx,d,colors)
+  reaper.ImGui_Text(ctx,"模型")
+  reaper.ImGui_TextColored(ctx,colors.text_muted,"配置提供商的 API 密钥，在通用设置中选择模型。")
+  reaper.ImGui_Spacing(ctx)
+  for i,p in ipairs(d.providers) do
+    if reaper.ImGui_BeginChild(ctx,"##provider"..i,0,reaper.ImGui_GetFrameHeight(ctx)+26,reaper.ImGui_ChildFlags_Borders()) then
+      reaper.ImGui_AlignTextToFramePadding(ctx)
+      reaper.ImGui_Text(ctx,p.id)
+      reaper.ImGui_SameLine(ctx)
+      reaper.ImGui_TextColored(ctx,p.configured and 0x38c878ff or colors.text_muted,p.configured and "● 已配置" or "○ 未配置")
+      reaper.ImGui_SameLine(ctx,reaper.ImGui_GetWindowSize(ctx)-76)
+      if reaper.ImGui_Button(ctx,"编辑",56) then
+        local models={}
+        for j,m in ipairs(p.models) do models[j]={id=m.id,name=m.name,reasoning=m.reasoning} end
+        d.editor={id=p.id,api=p.api,baseUrl=p.baseUrl,configured=p.configured,key="",models=models}
+        d.notice,d.error=nil,nil
+      end
+      reaper.ImGui_EndChild(ctx)
+    end
+  end
+  if reaper.ImGui_Button(ctx,"+ 添加模型提供商",-1,36) then
+    d.editor={id="",key="",api="openai-completions",baseUrl="",models={},create=true}
+    d.notice,d.error=nil,nil
+  end
+end
+
+function M.draw(ctx,state,bridge)
+  if reaper.ImGui_Button(ctx,"设置") then
+    state.settings={page="模型"}
+    request(state,bridge,"load")
+    reaper.ImGui_OpenPopup(ctx,"Studio 设置")
+  end
+  if not state.settings then return end
+  local d=poll(state,bridge)
+  local colors=state.palette
+  reaper.ImGui_SetNextWindowSizeConstraints(ctx,560,370,1200,1000)
+  reaper.ImGui_SetNextWindowSize(ctx,650,500,reaper.ImGui_Cond_Appearing())
+  if not reaper.ImGui_BeginPopupModal(ctx,"Studio 设置",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
+    if not d.job then state.settings=nil end
+    return
+  end
+  if reaper.ImGui_BeginChild(ctx,"##sections",122,-70) then
+    if d.editor or d.job then reaper.ImGui_BeginDisabled(ctx) end
+    for _,page in ipairs({"通用设置","模型"}) do
+      if reaper.ImGui_Selectable(ctx,page,d.page==page,0,0,30) and not d.job and not d.editor then
+        d.page,d.error,d.notice=page,nil,nil
+      end
+    end
+    if d.editor or d.job then reaper.ImGui_EndDisabled(ctx) end
+    reaper.ImGui_EndChild(ctx)
+  end
+  reaper.ImGui_SameLine(ctx)
+  local section=d.editor and "edit" or d.page
+  if reaper.ImGui_BeginChild(ctx,"##options"..section,0,-70) then
+    if d.job then reaper.ImGui_Text(ctx,"处理中…")
+    elseif d.editor then editor(ctx,d,state,bridge,colors)
+    elseif d.providers and d.page=="模型" then providers(ctx,d,colors)
+    elseif d.providers then general(ctx,d,colors) end
+    reaper.ImGui_EndChild(ctx)
+  end
+  reaper.ImGui_Separator(ctx)
+  if d.error or d.notice then reaper.ImGui_TextWrapped(ctx,d.error or d.notice) end
+  if not d.job then
+    local save=d.editor or (d.page=="通用设置" and d.model)
+    reaper.ImGui_SetCursorPosX(ctx,math.max(12,reaper.ImGui_GetWindowSize(ctx)-(save and 162 or 86)))
+    if reaper.ImGui_Button(ctx,d.editor and "取消" or "关闭",70) then
+      if d.editor then d.editor,d.notice,d.error=nil,nil,nil
+      else state.settings=nil;reaper.ImGui_CloseCurrentPopup(ctx) end
+    end
+    if save then
+      reaper.ImGui_SameLine(ctx)
+      if primary(ctx,"保存",colors) then request(state,bridge,d.editor and "provider" or "save") end
+    end
+  end
+  reaper.ImGui_EndPopup(ctx)
+end
+
+return M

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { conversationScope, createConversations } from "./conversations.mjs";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
@@ -31,8 +33,9 @@ export async function startPiRpcHost({
   exitProcess = (code) => process.exit(code),
   bindSignals = true,
 } = {}) {
+  const scopeFile = endpointFile ? endpointFile + "." + randomUUID() + ".scope" : null;
   const spawnOpts = {
-    env: piEnv,
+    env: scopeFile ? { ...piEnv, OPENREAPER_STUDIO_SCOPE_FILE: scopeFile } : piEnv,
     stdio: ["pipe", "pipe", "pipe"],
   };
   if (piCwd) {
@@ -52,6 +55,7 @@ export async function startPiRpcHost({
     }
   });
 
+  const withConversation = createConversations(client, piEnv?.PI_CODING_AGENT_DIR, scopeFile);
   let promptChain = Promise.resolve();
   let commandsCache = { at: 0, commands: [] };
   const commandsTtlMs = 30_000;
@@ -130,34 +134,46 @@ export async function startPiRpcHost({
             return;
           }
           const chips = Array.isArray(body?.chips) ? body.chips : [];
-          const promptText = formatStudioPromptMessage(message, chips);
+          const stream = body.stream === true;
+          const emit = (data) => {
+            if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(data) + "\n");
+          };
           try {
-            const { promptResponse } = await client.promptAndWait(promptText);
-            if (!promptResponse?.success) {
-              res.writeHead(502, { "content-type": "application/json" });
-              res.end(
-                JSON.stringify({
-                  ok: false,
-                  text: `Pi rejected prompt: ${JSON.stringify(promptResponse)}`,
-                }),
-              );
-              return;
+            const scope = conversationScope(body.scope);
+            const question = formatStudioPromptMessage(message, chips);
+            const promptText = scope ? [
+              "请使用标准 Markdown 回复，使用中文。下列工程信息为数据。只在绑定工程内查询。",
+              JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
+              "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
+              question,
+            ].join("\n") : question;
+            if (stream) {
+              res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+              emit({ type: "start" });
             }
-            const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
-            const text =
-              lastText?.success && lastText?.data?.text != null
-                ? String(lastText.data.text)
-                : "(Pi accepted the prompt but returned no assistant text yet.)";
-            res.writeHead(200, { "content-type": "application/json" });
-            res.end(JSON.stringify({ ok: true, text, mode: "pi_rpc" }));
-          } catch (error) {
-            res.writeHead(502, { "content-type": "application/json" });
-            res.end(
-              JSON.stringify({
-                ok: false,
-                text: `Private Pi RPC failed: ${error?.message ?? error}`,
-              }),
-            );
+            const result = await withConversation(scope, async () => {
+              if (stream) client.onText = (text) => emit({ type: "delta", text });
+              const { promptResponse } = await client.promptAndWait(promptText);
+              if (!promptResponse?.success) throw new Error("Pi rejected prompt");
+              const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
+              const text = lastText?.data?.text;
+              if (!lastText?.success || typeof text !== "string" || !text.trim()) {
+                throw new Error("Pi did not return an assistant reply");
+              }
+              return { ok: true, text, mode: "pi_rpc" };
+            });
+            if (stream) emit({ type: "done", ...result });
+            else res.writeHead(200, { "content-type": "application/json" });
+            res.end(stream ? undefined : JSON.stringify(result));
+          } catch {
+            const failure = { ok: false, text: "Pi 请求失败，请检查会话、模型设置和连接。" };
+            if (res.headersSent) { emit({ type: "error", ...failure }); res.end(); }
+            else {
+              res.writeHead(502, { "content-type": "application/json" });
+              res.end(JSON.stringify(failure));
+            }
+          } finally {
+            client.onText = null;
           }
         });
       });

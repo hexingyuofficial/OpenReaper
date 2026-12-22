@@ -16,6 +16,7 @@ import {
   executeListTemplates,
   executeListRecipes,
   executeCallTemplate,
+  proposeEdit,
 } from "./tools.mjs";
 
 export { TOOL_NAMES };
@@ -115,6 +116,22 @@ export async function createOpenReaperExtension(pi) {
     parameters: s.list,
     execute: executeListRecipes,
   });
+  if (process.env.OPENREAPER_STUDIO_SCOPE_FILE) {
+    pi.registerTool({
+      name: "openreaper_propose_edit",
+      label: "Studio 选区编辑方案",
+      description: "Propose one edit on explicitly selected tracks/items. Gain is a relative dB change. Fade is an absolute duration in milliseconds. Local confirmation required. Never assume it ran.",
+      parameters: {
+        type: "object", required: ["operation", "value"], additionalProperties: false,
+        properties: {
+          operation: { type: "string", enum: ["track_gain_db", "item_gain_db", "fade_in_ms", "fade_out_ms"] },
+          value: { type: "number" },
+        },
+      },
+      execute: proposeEdit,
+    });
+    return;
+  }
   pi.registerTool({
     name: TOOL_NAMES.callTemplate,
     label: "OpenReaper Call Template",

@@ -122,7 +122,7 @@ describe("OpenReaper Pi extension tools", () => {
   it("list_templates uses the in-process kernel registry (no Bridge, no mcp.json)", async () => {
     const result = await executeListTemplates();
     const payload = JSON.parse(result.content[0].text);
-    expect(payload.ok).toBe(true);
+    expect(payload.ok, payload.error?.message).toBe(true);
     expect(Array.isArray(payload.result.templates)).toBe(true);
     expect(payload.result.templates.length).toBeGreaterThan(0);
     expect(payload.result.templates.some((t) => t.name === "media_import")).toBe(true);

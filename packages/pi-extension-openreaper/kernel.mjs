@@ -1,16 +1,14 @@
 import { existsSync } from "node:fs";
-import { pathToFileURL, fileURLToPath } from "node:url";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mcpRoot = path.resolve(here, "..", "mcp-server");
 
-function importUrl(srcRel, distRel) {
-  const dist = path.join(mcpRoot, distRel);
-  if (existsSync(dist)) {
-    return pathToFileURL(dist).href;
-  }
-  return pathToFileURL(path.join(mcpRoot, srcRel)).href;
+// Keep imports relative so Vite and Node resolve Unicode checkout paths identically.
+function kernelSpecifier(srcRel, distRel) {
+  const rel = existsSync(path.join(mcpRoot, distRel)) ? distRel : srcRel;
+  return `../mcp-server/${rel}`;
 }
 
 let cached = null;
@@ -63,13 +61,13 @@ async function loadKernelFromSrc() {
 async function loadKernelFromDist() {
   return assembleKernel(
     await Promise.all([
-      import(importUrl("src/transport/file-queue.ts", "dist/transport/file-queue.js")),
-      import(importUrl("src/tools/ping.ts", "dist/tools/ping.js")),
-      import(importUrl("src/tools/get-state.ts", "dist/tools/get-state.js")),
-      import(importUrl("src/tools/call-template.ts", "dist/tools/call-template.js")),
-      import(importUrl("src/tools/list-templates.ts", "dist/tools/list-templates.js")),
-      import(importUrl("src/tools/list-recipes.ts", "dist/tools/list-recipes.js")),
-      import(importUrl("src/templates/index.ts", "dist/templates/index.js")),
+      import(kernelSpecifier("src/transport/file-queue.ts", "dist/transport/file-queue.js")),
+      import(kernelSpecifier("src/tools/ping.ts", "dist/tools/ping.js")),
+      import(kernelSpecifier("src/tools/get-state.ts", "dist/tools/get-state.js")),
+      import(kernelSpecifier("src/tools/call-template.ts", "dist/tools/call-template.js")),
+      import(kernelSpecifier("src/tools/list-templates.ts", "dist/tools/list-templates.js")),
+      import(kernelSpecifier("src/tools/list-recipes.ts", "dist/tools/list-recipes.js")),
+      import(kernelSpecifier("src/templates/index.ts", "dist/templates/index.js")),
       import("@streetlight/core"),
     ]),
   );

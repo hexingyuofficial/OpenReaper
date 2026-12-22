@@ -1,9 +1,10 @@
-/** @typedef {"time"|"track"|"item"|"region"|"marker"} ContextChipKind */
+/** @typedef {"time"|"track"|"item"|"midi_notes"|"region"|"marker"} ContextChipKind */
 
 export const CONTEXT_CHIP_KINDS = Object.freeze([
   "time",
   "track",
   "item",
+  "midi_notes",
   "region",
   "marker",
 ]);

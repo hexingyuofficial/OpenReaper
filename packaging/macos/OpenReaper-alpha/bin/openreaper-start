@@ -408,9 +408,9 @@ A lone Project Settings window is a recoverable soft blocker (not exit 75);
 the user dismisses it. There is no unique-Cancel / AX dismiss path. The
 OpenReaper Studio face title stays allowlisted. Real blocked_* decision windows (missing
 media, license, etc.) still fail closed. Studio attaches to an existing
-REAPER when possible. It
-may relaunch once when Studio just installed the __startup.lua face hook
-(OPENREAPER_STUDIO_FACE_HOOK_INSTALLED=1) or when OPENREAPER_STUDIO_RELAUNCH_STALE=1.
+REAPER when possible. A newly installed face hook
+(OPENREAPER_STUDIO_FACE_HOOK_INSTALLED=1) does not authorize a restart.
+Only OPENREAPER_STUDIO_RELAUNCH_STALE=1 permits terminating a stale instance.
 Orphan LaunchServices env locks from a dead openreaper-start owner are
 reclaimed automatically; see README recovery one-liner.
 After a LaunchServices launch, session env stays set until helper exit so a
@@ -3547,8 +3547,7 @@ if [[ -n "${existing_session_mode}" ]]; then
   fi
   if [[ "${OPENREAPER_STUDIO:-}" == "1" && "${STUDIO_STALE_RELAUNCH_ATTEMPTED}" != "true" ]] \
       && ! bridge_heartbeat_ready; then
-    if [[ "${OPENREAPER_STUDIO_RELAUNCH_STALE:-}" == "1" \
-        || "${OPENREAPER_STUDIO_FACE_HOOK_INSTALLED:-}" == "1" ]]; then
+    if [[ "${OPENREAPER_STUDIO_RELAUNCH_STALE:-}" == "1" ]]; then
       echo "[OpenReaper] studio-relaunch=stale_or_mismatched_bridge_heartbeat;mode=${existing_session_mode}"
       STUDIO_STALE_RELAUNCH_ATTEMPTED=true
       if terminate_existing_reaper_for_studio_relaunch; then

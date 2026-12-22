@@ -1098,8 +1098,24 @@ function DISPATCH.template(cmd)
   return finalize_template(name, entry.entity_kind, raw_changed, entry)
 end
 
+-- A dedicated read-only instance can opt in before loading the bridge.
+local read_only = _G.STREETLIGHT_READ_ONLY == true
 local function dispatch(cmd)
   local kind = cmd.kind
+  if cmd.studio_project then
+    local active = reaper.EnumProjects(-1, "")
+    if reaper.GetExtState("OpenReaper.Studio", "project:" .. tostring(active)) ~= cmd.studio_project
+        or (kind ~= "ping" and kind ~= "get_state") then
+      return { ok = false, error = {
+        code = ERRS.RISK_BLOCKED, message = "Studio project changed or edit not confirmed", recoverable = false,
+      } }
+    end
+  end
+  if read_only and kind ~= "ping" and kind ~= "get_state" then
+    return { ok = false, error = {
+      code = ERRS.RISK_BLOCKED, message = "Bridge is read-only", recoverable = false,
+    } }
+  end
   local handler = DISPATCH[kind]
   if not handler then
     return {
@@ -1165,6 +1181,8 @@ local function process_one()
 
   -- Claim it.
   local ok_mv, mv_err = os.rename(pending_path, running_path)
+  -- REAPER caches directory listings, including files we just claimed.
+  reaper.EnumerateFiles(PENDING, -1)
   if not ok_mv then
     log("claim failed for " .. name .. ": " .. tostring(mv_err))
     return

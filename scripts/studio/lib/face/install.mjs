@@ -1,7 +1,7 @@
 import { cp, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { ensureFaceStartupHook } from "./hook.mjs";
-import { resolveStudioDialogSources } from "../paths.mjs";
+import { repoRootFromStudio, resolveStudioDialogSources } from "../paths.mjs";
 
 export function faceInstallLayout(reaperResourceRoot) {
   const openReaperDir = path.join(reaperResourceRoot, "Scripts", "OpenReaper");
@@ -26,6 +26,11 @@ export async function installFaceBundle({ reaperResourceRoot, repoRoot } = {}) {
 
   await cp(entrySource, layout.entryScriptPath);
   await cp(moduleSource, layout.moduleDir, { recursive: true });
+
+  await cp(
+    path.join(repoRootFromStudio(), "reaper/packs/core/lib/json.lua"),
+    path.join(layout.moduleDir, "json.lua"),
+  );
 
   const hookResult = await ensureFaceStartupHook({
     startupLuaPath: layout.startupLuaPath,

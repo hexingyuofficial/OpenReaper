@@ -1,0 +1,15 @@
+import register from "../../../packages/pi-extension-openreaper/openreaper-extension.mjs";
+
+// Proposals are inert until the local confirmation and target checks pass.
+const allowed = new Set([
+  "openreaper_get_state", "openreaper_ping", "openreaper_propose_edit",
+  "openreaper_list_templates", "openreaper_list_recipes",
+]);
+
+export default async function labTools(pi) {
+  await register({
+    registerTool(tool) {
+      if (allowed.has(tool.name)) pi.registerTool(tool);
+    },
+  });
+}

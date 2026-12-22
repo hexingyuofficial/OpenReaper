@@ -107,3 +107,21 @@ it("reports recent RPC event types on timeout without copying prompt content", a
     /^Timed out waiting for Pi agent_settled\/agent_end; recentEvents=\[message_start,agent_end\]$/,
   );
 });
+
+it("reports final model errors and accepts a successful retry", async () => {
+  const client = new PiJsonlRpcClient({ stdin: new PassThrough() });
+  for (const retry of [false, true]) {
+    client.sendCommand = async () => {
+      for (const stopReason of retry ? ["error", "stop"] : ["error"]) {
+        client.handleLine(JSON.stringify({
+          type: "message_end", message: { role: "assistant", stopReason },
+        }));
+      }
+      client.handleLine(JSON.stringify({ type: "agent_end", willRetry: false }));
+      return { success: true };
+    };
+    const result = client.promptAndWait("hello");
+    if (retry) await expect(result).resolves.toMatchObject({ promptResponse: { success: true } });
+    else await expect(result).rejects.toThrow(/did not complete/);
+  }
+});

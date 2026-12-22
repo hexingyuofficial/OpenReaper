@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildFaceStartupHookBlock,
   ensureFaceStartupHook,
+  removeFaceStartupHook,
   startupLuaHasFaceHook,
 } from "../lib/face.mjs";
 import { existsSync } from "node:fs";
@@ -221,7 +222,9 @@ describe("face.prepare", () => {
       );
       expect(existsSync(installed)).toBe(true);
       expect(ctx.faceInstall.entryScriptPath).toBe(installed);
-      expect(existsSync(path.join(ctx.faceInstall.moduleDir, "ui_face.lua"))).toBe(true);
+      for (const module of ["ui_face", "studio_skin", "selection_pills", "context_chip", "json"]) {
+        expect(existsSync(path.join(ctx.faceInstall.moduleDir, module + ".lua"))).toBe(true);
+      }
       expect(ctx.startHelperSync?.synced).toBe(true);
       expect(ctx.startCmd?.command).toBe(path.join(installRoot, "bin", "openreaper-start"));
       const synced = await readFile(path.join(installRoot, "bin", "openreaper-start"), "utf8");
@@ -772,6 +775,21 @@ describe("face hook", () => {
     expect(block).toContain("BEGIN openreaper-studio-face");
     expect(block).toContain("/tmp/OpenReaper/stub.lua");
     expect(startupLuaHasFaceHook(block)).toBe(true);
+  });
+
+  it("preserves user startup whitespace across Studio start and stop", async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "or-face-roundtrip-"));
+    try {
+      const startupLuaPath = path.join(tmp, "__startup.lua");
+      for (const original of ["", "-- 用户脚本\n\n\nprint(1)  ", "-- CRLF\r\n", "-- EOF\n\n"]) {
+        await writeFile(startupLuaPath, original);
+        await ensureFaceStartupHook({ startupLuaPath, faceScriptPath: path.join(tmp, "face.lua") });
+        await removeFaceStartupHook(startupLuaPath);
+        expect(await readFile(startupLuaPath, "utf8")).toBe(original);
+      }
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 
   it("reports hookInstalled when the Studio face block is already present", async () => {

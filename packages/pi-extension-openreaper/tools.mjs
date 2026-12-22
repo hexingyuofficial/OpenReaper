@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { getBridgeClient } from "./kernel.mjs";
 
 export const TOOL_NAMES = Object.freeze({
@@ -57,7 +58,17 @@ async function withBridge(run) {
     const ctx = await getBridgeClient();
     const client =
       ctx.client ?? (typeof ctx.getClient === "function" ? await ctx.getClient() : null);
-    return await run({ ...ctx, client });
+    const file = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
+    if (!file) return await run({ ...ctx, client });
+    const scope = JSON.parse(await readFile(file, "utf8"));
+    if (!scope.project || !scope.turn) throw new Error("Studio project unavailable");
+    const scoped = {
+      send(kind, params, options, name) {
+        if (kind !== "ping" && kind !== "get_state") throw new Error("Edit needs Studio confirmation");
+        return client.send(kind, params, { ...options, studioProject: scope.project }, name);
+      },
+    };
+    return await run({ ...ctx, client: scoped });
   } catch (error) {
     const message = String(error?.message ?? error);
     const bridgeDown =
@@ -114,4 +125,22 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
     const result = await kernel.callTemplate(client, registry, params ?? {}, options.timeoutMs);
     return fromKernelResult(result);
   });
+}
+
+// A proposal never writes to REAPER. Targets come from the frozen local selection.
+export async function proposeEdit(_id, params) {
+  const file = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
+  try {
+    const { turn } = JSON.parse(await readFile(file, "utf8"));
+    const { operation, value } = params;
+    const ranges = { track_gain_db: [-24, 12], item_gain_db: [-24, 12], fade_in_ms: [0, 60000], fade_out_ms: [0, 60000] };
+    const range = Object.hasOwn(ranges, operation) && ranges[operation];
+    if (!turn || !range || !Number.isFinite(value) || value < range[0] || value > range[1]) {
+      throw new Error("Invalid edit");
+    }
+    await writeFile(file + ".edit", JSON.stringify({ turn, operation, value }), { mode: 0o600, flag: "wx" });
+    return toolResult({ ok: true, status: "pending_local_confirmation", operation, value });
+  } catch {
+    return toolResult({ ok: false, message: "Only one bounded edit per active Studio request." }, { isError: true });
+  }
 }

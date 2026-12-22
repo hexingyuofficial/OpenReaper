@@ -1,47 +1,126 @@
--- Step 1 default Studio skin (rough — neutral modern minimal AI DAW bar).
--- Float window now; dock/embed in REAPER theme is a follow-up.
+-- Theme colors are native RGB in REAPER and packed RRGGBBAA in ReaImGui.
+local M = { layout = { title = "OpenReaper Studio", width = 340, height = 560 } }
 
-local M = {}
-
-M.layout = {
-  title = "OpenReaper Studio",
-  float_bottom_margin = 52,
-  width_ratio = 0.62,
-  min_width = 440,
-  max_width = 760,
-  base_height = 196,
-  palette_extra_height = 132,
-}
-
-M.colors = {
-  window_bg = 0x0c0c10f0,
-  child_bg = 0x121218ff,
-  frame_bg = 0x1a1a22ff,
-  text = 0xe8e8eeff,
-  text_muted = 0x9a9aa8ff,
-  accent = 0x4a7cffff,
-  accent_soft = 0x2a3550ff,
-  chip = 0x22222eff,
-  chip_hover = 0x2e2e3cff,
-  palette_row = 0x181820ff,
-  palette_row_hover = 0x242430ff,
-  border = 0x30304080,
-}
-
-function M.push_window_style(ctx)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), M.colors.window_bg)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ChildBg(), M.colors.child_bg)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(), M.colors.frame_bg)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), M.colors.text)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), M.colors.border)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowRounding(), 8)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 6)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), 12, 10)
+local function read(key, fallback)
+  local value = reaper.GetThemeColor(key, 0)
+  if not value or value == -1 then return fallback end
+  local r, g, b = reaper.ColorFromNative(value & 0xffffff)
+  return (r << 24) | (g << 16) | (b << 8) | 255
 end
 
-function M.pop_window_style(ctx)
-  reaper.ImGui_PopStyleVar(ctx, 3)
-  reaper.ImGui_PopStyleColor(ctx, 5)
+local function mix(a, b, t)
+  local result = 255
+  for shift = 8, 24, 8 do
+    local x, y = (a >> shift) & 255, (b >> shift) & 255
+    result = result | (math.floor(x + (y - x) * t + 0.5) << shift)
+  end
+  return result
+end
+
+local function linear(channel)
+  local x = (channel & 255) / 255
+  if x <= 0.04045 then return x / 12.92 end
+  return ((x + 0.055) / 1.055) ^ 2.4
+end
+
+local function luminance(c)
+  return 0.2126 * linear(c >> 24) + 0.7152 * linear(c >> 16) + 0.0722 * linear(c >> 8)
+end
+
+local function readable(ink, paper, minimum)
+  local bg = luminance(paper)
+  local target = bg > 0.179 and 0x000000ff or 0xffffffff
+  for i = 0, 20 do
+    local color = mix(ink, target, i / 20)
+    local fg = luminance(color)
+    if (math.max(bg, fg) + 0.05) / (math.min(bg, fg) + 0.05) >= minimum then return color end
+  end
+  return target
+end
+
+-- Each large surface gets one vote. A light media list or dialog can coexist
+-- with a dark arrange view. Retain the palette of the median-brightness area.
+local surfaces = {
+  "col_main_bg2", "col_mixerbg", "col_tracklistbg", "col_arrangebg",
+  "col_tr1_bg", "col_tr2_bg", "col_tl_bg", "docker_bg", "col_main_bg", "genlist_bg",
+}
+
+local function workspace_color(samples)
+  if #samples == 0 then return 0x303030ff end
+  table.sort(samples, function(a, b) return luminance(a) < luminance(b) end)
+  local mid = (#samples + 1) / 2
+  return mix(samples[math.floor(mid)], samples[math.ceil(mid)], 0.5)
+end
+
+-- Also pick up edits to the active theme without requiring a change of file.
+function M.refresh()
+  local now = reaper.time_precise()
+  if M.colors and now < M.next_check then return M.colors end
+  M.next_check = now + 0.35
+  local samples = {}
+  for _, name in ipairs(surfaces) do
+    local color = read(name)
+    if color then samples[#samples + 1] = color end
+  end
+  local fg = read("genlist_fg", read("col_main_text", 0xe0e0e0ff))
+  local chrome_text = read("col_main_text2", fg)
+  local selection = read("genlist_selbg", fg)
+  local input = read("col_main_editbk")
+  local key = table.concat(samples, "/") .. ":" .. table.concat({fg, chrome_text, selection, input or 0}, "/")
+  if M.key == key then return M.colors end
+  M.key = key
+  local paper = workspace_color(samples)
+  local level = luminance(paper)
+  local function distance(color) return math.abs(luminance(color) - level) end
+  local ink = readable(distance(fg) > distance(chrome_text) and fg or chrome_text, paper, 7)
+  local accent = readable(selection, paper, 4.5)
+  -- Ignore contrasting dialog backgrounds. A dark panel needs a dark composer too.
+  local field = paper
+  if input and distance(input) < 0.12 then field = mix(paper, input, 0.55) end
+  field = mix(field, 0xffffffff, level > 0.35 and 0.32 or 0.075)
+  if level > 0.86 then field = mix(paper, ink, 0.055) end
+  local chip = mix(field, accent, 0.16)
+  local hover = mix(chip, accent, 0.10)
+  M.colors = {
+    window_bg = paper, child_bg = paper, frame_bg = field,
+    text = ink, text_muted = readable(mix(paper, ink, 0.65), paper, 4.5),
+    accent = accent, on_accent = readable(paper, accent, 4.5),
+    field_text = readable(ink, field, 4.5), hint = readable(mix(field, ink, 0.64), field, 4.5),
+    chip = chip, chip_hover = hover, chip_text = readable(ink, chip, 4.5),
+    chip_hover_text = readable(ink, hover, 4.5), outline = mix(chip, accent, 0.32),
+    palette_row = mix(paper, accent, 0.12), palette_row_hover = mix(paper, accent, 0.22),
+    border = mix(paper, ink, 0.19), muted_fill = mix(paper, ink, 0.08),
+  }
+  return M.colors
+end
+
+local styles = {
+  WindowBg="window_bg", ChildBg="child_bg", PopupBg="window_bg", Text="text",
+  TextDisabled="text_muted", Border="border", Separator="border", FrameBg="frame_bg",
+  FrameBgHovered="frame_bg", FrameBgActive="frame_bg", Button="muted_fill",
+  ButtonHovered="palette_row", ButtonActive="palette_row_hover", Header="palette_row",
+  HeaderHovered="palette_row_hover", HeaderActive="palette_row_hover",
+  ScrollbarBg="window_bg", ScrollbarGrab="border", ScrollbarGrabHovered="text_muted",
+  ScrollbarGrabActive="accent", TextSelectedBg="chip_hover",
+}
+function M.push_window_style(ctx)
+  local colors = M.refresh()
+  local n = 0
+  for id, key in pairs(styles) do
+    reaper.ImGui_PushStyleColor(ctx, reaper["ImGui_Col_" .. id](), colors[key])
+    n = n + 1
+  end
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), 12, 12)
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding(), 8, 6)
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 7)
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing(), 6, 6)
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 10)
+  return n
+end
+
+function M.pop_window_style(ctx, n)
+  reaper.ImGui_PopStyleVar(ctx, 5)
+  reaper.ImGui_PopStyleColor(ctx, n)
 end
 
 return M

@@ -43,8 +43,8 @@ export async function ensureFaceStartupHook({ startupLuaPath, faceScriptPath }) 
     return { hookInstalled: true, alreadyPresent: true };
   }
   const block = buildFaceStartupHookBlock(faceScriptPath);
-  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-  const next = `${existing}${separator}\n${block}\n`;
+  // Own exactly one leading newline and the block's trailing newline.
+  const next = `${existing}\n${block}`;
   await mkdir(path.dirname(startupLuaPath), { recursive: true });
   await writeFile(startupLuaPath, next, "utf8");
   return { hookInstalled: true, alreadyPresent: false };
@@ -59,8 +59,7 @@ export async function removeFaceStartupHook(startupLuaPath) {
     `\\n?${escapeRegExp(FACE_HOOK_BEGIN)}[\\s\\S]*?${escapeRegExp(FACE_HOOK_END)}\\n?`,
     "g",
   );
-  const next = existing.replace(pattern, "\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-  const payload = next.length > 0 ? `${next}\n` : "";
+  const payload = existing.replace(pattern, "");
   await writeFile(startupLuaPath, payload, "utf8");
   return { removed: true };
 }
