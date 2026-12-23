@@ -1,9 +1,10 @@
 import { readFile, mkdir, chmod } from "node:fs/promises";
 import path from "node:path";
 import { publishResponse } from "./read-payload.mjs";
+import { AUDIO_PROTOCOLS, MODEL_PROTOCOLS, modelBaseUrl, modelCredential, requestModel, describeAudio, audioProbe } from "../../../../packages/pi-extension-openreaper/model-protocol.mjs";
 
 const levels = ["off", "minimal", "low", "medium", "high"];
-const protocols = ["openai-completions", "openai-responses", "google-generative-ai"];
+const protocols = MODEL_PROTOCOLS;
 const validModel = id => typeof id === "string" && /^[\w./:@+-]{1,180}$/.test(id);
 const fail = text => ({ ok: false, text });
 
@@ -15,14 +16,7 @@ async function read(file, fallback) {
   }
 }
 
-function endpoint(value) {
-  let url;
-  try { url = new URL(value); } catch { return null; }
-  if (url.username || url.password || url.search || url.hash) return null;
-  if (url.protocol !== "https:" && !(url.protocol === "http:" &&
-    ["localhost","127.0.0.1","[::1]"].includes(url.hostname))) return null;
-  return url.href.replace(/\/+$/, "");
-}
+const endpoint = modelBaseUrl;
 
 async function discover(base, key, api) {
   try {
@@ -57,22 +51,30 @@ export async function preferences(dir, request, privateDir) {
   const { action, provider, model, level } = request;
   const existing = Object.hasOwn(providers, provider) ? providers[provider] : null;
   let restart = false;
-  if (action === "provider" || action === "catalog") {
+  if (action === "provider" || action === "catalog" || action === "test") {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(provider || "") || provider in Object.prototype) {
       return fail("名称仅支持英文、数字、下划线和短横线。");
     }
     if (request.create ? existing : !existing) return fail("提供商名称已占用或配置已变化。");
-    const base = endpoint(request.baseUrl);
+    const base = endpoint(request.baseUrl, request.api);
     if (!base) return fail("请填写 HTTPS 或本机 API 地址，不含查询参数。");
     if (!protocols.includes(request.api)) return fail("暂不支持此协议。");
     const typed = request.apiKey?.trim();
     if (typed && (/\s/.test(typed) || typed.length > 4096 || typed.startsWith("!"))) return fail("密钥格式无效。");
-    if (existing && base !== endpoint(existing.baseUrl)) {
+    if (existing && base !== endpoint(existing.baseUrl, existing.api)) {
       // Do not migrate headers, key references or other credentials to a new origin.
       return fail("请用新名称添加提供商并重新输入密钥，以免向其他地址发送旧凭据。");
     }
     const apiKey = typed || existing?.apiKey;
     if (!apiKey) return fail("请填写 API 密钥。");
+    if (action === "test") {
+      const testModel = request.models?.[0]?.id;
+      if (!validModel(testModel)) return fail("请先添加一个模型，再测试连接。");
+      const result = await requestModel({ api: request.api, baseUrl: base, apiKey: modelCredential(apiKey),
+        model: testModel, question: "只回复 OK。", timeoutMs: 60_000 });
+      return result.ok ? { ok: true, tested: true, text: "模型请求已通过。", elapsed_ms: result.elapsed_ms }
+        : fail(result.error.message);
+    }
     if (action === "catalog") {
       if (typeof apiKey !== "string" || apiKey.startsWith("!") || Object.hasOwn(process.env, apiKey)) {
         return fail("请单独输入用于查询的密钥。");
@@ -84,6 +86,10 @@ export async function preferences(dir, request, privateDir) {
         new Set(list.map(m => m.id)).size !== list.length) return fail("请填写有效且不重复的模型 ID。");
     if (prefs.defaultProvider === provider && !list.some(m => m.id === prefs.defaultModel)) {
       return fail("请先在通用设置中切换当前模型。");
+    }
+    if (prefs.openreaperAudio?.provider === provider &&
+        (!list.some(m => m.id === prefs.openreaperAudio.model) || !AUDIO_PROTOCOLS.includes(request.api))) {
+      return fail("请先在通用设置中更换或关闭听音模型。");
     }
     const models = list.map(m => {
       const prev = existing?.models?.find(old => old.id === m.id);
@@ -101,18 +107,41 @@ export async function preferences(dir, request, privateDir) {
     if (!choice || !levels.includes(level) || (!choice.reasoning && level !== "off")) {
       return fail("请核对模型和思考强度。");
     }
+    if (Object.hasOwn(request, "audio")) {
+      if (request.audio && !audioChoice(providers, request.audio)) return fail("请核对听音模型和协议。");
+      prefs.openreaperAudio = request.audio || null;
+    }
     Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: level});
     await publishResponse(prefsPath, prefs);
+  } else if (action === "test_audio") {
+    const selected = audioChoice(providers, request.audio);
+    if (!selected) return fail("请先选择支持音频输入的听音模型。");
+    const { p, m } = selected;
+    const result = await describeAudio({ api: m.api || p.api, baseUrl: m.baseUrl || p.baseUrl,
+      apiKey: modelCredential(p.apiKey), model: m.id, headers: { ...p.headers, ...m.headers },
+      audio: audioProbe(), question: "请简短描述这段音频实际的声音和前后变化，不要猜测来源。" });
+    return result.ok ? { ok: true, tested: result.model_reported_audio_received === true,
+      text: (result.model_reported_audio_received ? "模型确认收到音频。" : "模型已返回，但未确认收到音频。") + result.text,
+      elapsed_ms: result.elapsed_ms }
+      : fail(result.error.message);
   } else if (action !== "load") return fail("设置操作无效。");
 
   const entries = Object.entries(providers).map(([id, p]) => ({
-    id, api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl) ?? "",
+    id, api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl, p.api) ?? "",
     configured: Boolean(p.apiKey), models: (p.models ?? []).map(m => ({
       id: m.id, name: m.name || m.id, reasoning: m.reasoning === true,
+      audioProtocol: AUDIO_PROTOCOLS.includes(m.api || p.api),
     })),
   }));
   const models = entries.flatMap(p => p.models.map(m => ({...m, provider: p.id})));
   const choice = models.find(m => m.provider === prefs.defaultProvider && m.id === prefs.defaultModel) ?? models[0];
   return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels,
-    level: choice?.reasoning ? prefs.defaultThinkingLevel ?? "off" : "off", restart };
+    level: choice?.reasoning ? prefs.defaultThinkingLevel ?? "off" : "off", restart,
+    audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false };
+}
+
+function audioChoice(providers, choice) {
+  const p = choice && Object.hasOwn(providers, choice.provider) && providers[choice.provider];
+  const m = p?.models?.find(m => m.id === choice.model);
+  return m && AUDIO_PROTOCOLS.includes(m.api || p.api) ? { p, m } : null;
 }

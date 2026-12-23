@@ -72,7 +72,11 @@ end
 
 function M.preferences(config, payload)
   payload.contract = "openreaper.studio.preferences.v1"
-  return launch(config, config.piBridgeScript, json.encode(payload), true)
+  local job,err=launch(config, config.piBridgeScript, json.encode(payload), true)
+  if job and (payload.action=="test" or payload.action=="test_audio") then
+    job.deadline=reaper.time_precise()+70
+  end
+  return job,err
 end
 
 function M.poll(job)

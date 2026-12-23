@@ -33,11 +33,11 @@
 
 | 项目 | 检查结果 | 尚需验证 |
 | --- | --- | --- |
-| 迁移 | macOS arm64，Node 24.14，Pi 0.84.4，ReaImGui 0.10.0.5；core 同步 243 个模板，build/test/Lab 通过；catalog 支持 id/title/pack 分页 | 发行基线仍需核对 REAPER 7.85；依赖审计含开发依赖 20 项、生产范围 11 项 |
+| 迁移 | macOS arm64，Node 24.14，Pi 0.84.4，ReaImGui 0.10.0.5；core 同步 243 个模板，build/test/Lab 通过 | 发行基线仍需核对 REAPER 7.85；依赖审计含开发依赖 20 项、生产范围 11 项 |
 | 启动 | Lab Pi/RPC、双轨、BlackHole、右停靠通过；DeepSeek Flash 完成建轨、导入升调、MIDI、读回 | Bridge 直调用约 0.3–0.8 秒；在线只读 47–57 秒，瓶颈在网关首 token。Core 已有意图路由、快速调用和 243 项索引 |
 | 对话 | 顶部标签，＋新建，×收起，…归档/导出；归档立即隐藏，可展开列表恢复；一个常驻 Agent 的多会话跨工程延续，每轮附当前工程 | Pi 会话映射跨 RPC 重启持久化；旧工程会话按打开次序迁入全局列表；完整上下文在私有目录，跨设备不迁移 |
-| 设置 | 提供商列表、遮罩密钥、模型目录和强度；切换模型下次发送生效，弹窗首次居中 | 修改后重启私有 Pi；支持 OpenAI、Gemini v1beta 和手动添加 |
-| 音频 | 16 kHz 立体声 Master 环形缓存及 WAV 回读通过；Lab 合成 440 Hz 测得峰值 −8.7 dBFS、无削波、声道相关性 1 | 约 3.9 MiB 常驻共享内存；读取不写临时音频文件。外部 MCP 返回标准音频块；Studio Pi 尚无听音适配。Gemini 502、GPT 音频组 503 |
+| 设置 | 协议、地址、遮罩密钥、模型目录和强度；独立选择听音模型，支持实际生成和附音频测试；弹窗首次居中 | 提供商修改后重启私有 Pi；支持 Responses、Chat Completions、Gemini v1beta |
+| 音频 | Master 缓存回读通过；Lab 播放约两秒合成男声，回读与原音频相关性 0.995，截取约 0.3 秒 | Studio 听音适配已实现；当前网关未通过盲听，默认关闭；正式工程入口待验收 |
 
 ## 技术选择与验收
 
@@ -55,7 +55,7 @@ Pi RPC 只加载必要工具。弹窗不能自动关闭或恢复后补发写操�
 
 ### 听音
 
-Master 上的 JSFX 用共享内存保留 32 秒，工具最多返回最近 30 秒内 3 秒 WAV，并计算 RMS、峰值、削波和声道相关性。缓存约 3.9 MiB；读取只在内存组包，不落临时文件。外部 MCP 收到标准音频块；Studio Pi 还需转为模型可听输入。Gemini 502、GPT 音频 503；纯文本模型不算通过。仅用户明确要求时发送。
+共享内存约 3.9 MiB，缓存 32 秒，按需截取最近 30 秒内最多 3 秒 WAV 和测量。MCP 返回标准音频块；Studio 按[官方格式](https://developers.openai.com/api/docs/guides/audio-understanding)内联发送，Responses 用 `input_audio.audio_url`，Gemini 用 `inlineData`。仅用户要求时外发，Pi 历史不含 WAV。普通采样队列读后删除，中断或显式幂等请求可能保留。网关 Gemini 502，Astra 报不支持音频，Files API 404，盲听未通过。
 
 ## 开发顺序
 

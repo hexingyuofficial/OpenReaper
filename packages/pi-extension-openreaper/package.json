@@ -12,6 +12,9 @@
     "openreaper-extension.mjs",
     "tools.mjs",
     "kernel.mjs",
+    "practical-kernel.mjs",
+    "model-protocol.mjs",
+    "listen.mjs",
     "index.ts"
   ]
 }

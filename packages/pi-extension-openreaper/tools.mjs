@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getBridgeClient } from "./kernel.mjs";
+import { analyzeCapturedAudio } from "./listen.mjs";
 
 export const TOOL_NAMES = Object.freeze({
   ping: "openreaper_ping",
@@ -164,6 +165,13 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
     const result = isPractical(kernel)
       ? await kernel.callTemplate(request, options.timeoutMs)
       : await kernel.callTemplate(client, registry, request, options.timeoutMs);
+    if (request.name === "template.analysis.listen_recent_audio") {
+      const heard = await analyzeCapturedAudio(result, {
+        question: params.listening_question,
+        signal: options instanceof AbortSignal ? options : options.signal,
+      });
+      return fromKernelResult(heard);
+    }
     return fromKernelResult(result);
   });
 }

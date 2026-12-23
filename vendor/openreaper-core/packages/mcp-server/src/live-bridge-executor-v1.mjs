@@ -354,8 +354,22 @@ export function createLiveBridgeExecutor(options = {}) {
       pollIntervalMs,
       startedAt,
       now,
-      onResult(result) {
+      async onResult(result) {
         if (idempotencyRecord) idempotencyRecord.state = "terminal";
+        // Recent audio is transient. Consume only this exact read request's
+        // transport files after validation. Explicit idempotent requests keep
+        // the durable replay contract, as do every non-audio operation.
+        if (request.operation?.family === "query_state" &&
+            request.operation.name === "analysis.listen_recent_audio" && !request.idempotency_key) {
+          try {
+            // Remove the request first so a Bridge restart cannot recapture it.
+            await rm(paths.request, { force: true });
+            await rm(paths.result, { force: true });
+          } catch {
+            if (result.result?.summary) result.result.summary.transport_cleanup_pending = true;
+            else if (result.error?.details) result.error.details.transport_cleanup_pending = true;
+          }
+        }
         return result;
       },
     });

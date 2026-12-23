@@ -14,6 +14,9 @@ local function request(state, bridge, action)
   local data = {action=action}
   if action=="save" then
     data.provider, data.model, data.level = d.provider, d.model, d.level
+    data.audio = d.audio or false
+  elseif action=="test_audio" then
+    data.audio = d.audio
   elseif d.editor then
     local e=d.editor
     data.provider, data.baseUrl, data.api = e.id,e.baseUrl,e.api
@@ -31,6 +34,8 @@ local function poll(state,bridge)
   d.job=nil
   if not result.ok then
     d.error=result.text or "配置读写失败。"
+  elseif result.tested~=nil then
+    d.notice=result.text
   elseif result.catalog then
     d.editor.catalog=result.catalog
     d.notice="已获取 "..#result.catalog.." 个模型，请选择要添加的模型。"
@@ -81,7 +86,7 @@ local function gear_button(ctx,colors)
   return clicked
 end
 
-local function general(ctx,d,colors)
+local function general(ctx,d,colors,state,bridge)
   reaper.ImGui_Text(ctx,"通用设置")
   reaper.ImGui_Separator(ctx)
   if not d.model then reaper.ImGui_TextWrapped(ctx,"请先在模型页添加提供商。") return end
@@ -109,6 +114,22 @@ local function general(ctx,d,colors)
     reaper.ImGui_EndCombo(ctx)
   end
   reaper.ImGui_TextColored(ctx,colors.text_muted,"实际支持的强度由所选模型决定。")
+  reaper.ImGui_Spacing(ctx)
+  reaper.ImGui_Text(ctx,"听音模型")
+  reaper.ImGui_SetNextItemWidth(ctx,-1)
+  local audio_name=d.audio and (d.audio.provider.." / "..d.audio.model) or "未启用"
+  if reaper.ImGui_BeginCombo(ctx,"##audio-model",audio_name) then
+    if reaper.ImGui_Selectable(ctx,"未启用",not d.audio) then d.audio,d.notice=nil,nil end
+    for i,m in ipairs(d.models) do
+      if m.audioProtocol and reaper.ImGui_Selectable(ctx,m.provider.." / "..m.id.."##audio"..i,
+          d.audio and d.audio.model==m.id and d.audio.provider==m.provider or false) then
+        d.audio,d.notice={provider=m.provider,model=m.id},nil
+      end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  reaper.ImGui_TextWrapped(ctx,"请选择支持音频输入的模型。仅在你要求听音时发送片段，聊天模型可单独选择。")
+  if d.audio and reaper.ImGui_Button(ctx,"测试听音连接") then request(state,bridge,"test_audio") end
 end
 
 local function editor(ctx,d,state,bridge,colors)
@@ -120,7 +141,7 @@ local function editor(ctx,d,state,bridge,colors)
   if reaper.ImGui_CollapsingHeader(ctx,"自定义设置") then
     if e.create then
       field(ctx,"提供商名称",e,"id","英文、数字、下划线或短横线")
-      field(ctx,"API 地址",e,"baseUrl","https://example.com/v1")
+      field(ctx,"API 地址",e,"baseUrl","https://example.com 或含版本路径的地址")
     else
       reaper.ImGui_TextColored(ctx,colors.text_muted,"API 地址 · 更换地址请另建提供商")
       reaper.ImGui_TextWrapped(ctx,e.baseUrl)
@@ -139,6 +160,8 @@ local function editor(ctx,d,state,bridge,colors)
   reaper.ImGui_Text(ctx,"模型目录")
   reaper.ImGui_SameLine(ctx)
   if reaper.ImGui_Button(ctx,"获取可用模型") then request(state,bridge,"catalog") end
+  reaper.ImGui_SameLine(ctx)
+  if reaper.ImGui_Button(ctx,"测试连接") then request(state,bridge,"test") end
   if e.catalog then
     reaper.ImGui_SetNextItemWidth(ctx,-1)
     if reaper.ImGui_BeginCombo(ctx,"##catalog","选择要添加的模型…") then
@@ -263,7 +286,7 @@ function M.draw(ctx,state,bridge)
     elseif d.editor then editor(ctx,d,state,bridge,colors)
     elseif d.page=="对话归档" then archives(ctx,state,colors)
     elseif d.providers and d.page=="模型" then providers(ctx,d,colors)
-    elseif d.providers then general(ctx,d,colors) end
+    elseif d.providers then general(ctx,d,colors,state,bridge) end
     reaper.ImGui_EndChild(ctx)
   end
   reaper.ImGui_Separator(ctx)

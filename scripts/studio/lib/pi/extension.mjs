@@ -10,6 +10,9 @@ export const PI_EXTENSION_RUNTIME_FILES = Object.freeze([
   "openreaper-extension.mjs",
   "tools.mjs",
   "kernel.mjs",
+  "practical-kernel.mjs",
+  "model-protocol.mjs",
+  "listen.mjs",
   "index.ts",
 ]);
 

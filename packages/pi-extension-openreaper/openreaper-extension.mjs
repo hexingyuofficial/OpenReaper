@@ -75,6 +75,7 @@ async function schemas() {
         context: Type.Optional(Type.Object({}, { additionalProperties: true })),
         budget: Type.Optional(Type.Object({}, { additionalProperties: true })),
         idempotency_key: Type.Optional(Type.String()),
+        listening_question: Type.Optional(Type.String()),
       }),
     };
   }
@@ -123,6 +124,7 @@ async function schemas() {
         context: { type: "object" },
         budget: { type: "object" },
         idempotency_key: { type: "string" },
+        listening_question: { type: "string" },
       },
       additionalProperties: false,
     },
@@ -182,7 +184,7 @@ export async function createOpenReaperExtension(pi) {
       name: TOOL_NAMES.callTemplate,
       label: "OpenReaper Call Template",
       description:
-        "Run a registered OpenReaper template against the current REAPER project. Will not rename or move original audio asset files.",
+        "Run a registered OpenReaper template against the current REAPER project. Will not rename or move original audio asset files. template.analysis.listen_recent_audio captures recent Master audio and sends it to the configured audio model; listening_question is the question to ask. Only use on the user's request to listen. Audio service errors do not mean the REAPER Bridge is down.",
       parameters: s.callTemplate,
       execute: executeCallTemplate,
     });

@@ -4,7 +4,10 @@ import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { repoRootFromStudio } from "../paths.mjs";
 
-const previousAgentHash = "84efde4cb22a6a6ae763db4219e63093cb414c6e30ccb281998a5c8b9ca65c5f";
+const previousAgentHashes = new Set([
+  "84efde4cb22a6a6ae763db4219e63093cb414c6e30ccb281998a5c8b9ca65c5f",
+  "b49a435f259008a19bf24cc2111694587d02a8b700984caf0631bed432c1f847",
+]);
 const previousSystemHash = "f4b9d4cc4e54c0c44ea6776ebb2c01581361949063add0cf99e9bef5ecc823b0";
 
 async function hashFile(file) {
@@ -38,7 +41,7 @@ export async function installStudioWorkspaceContract({
   if (!existsSync(agentsDest)) {
     await copyFile(agentsSrc, agentsDest);
     copied.push("AGENTS.md");
-  } else if (await hashFile(agentsDest) === previousAgentHash) {
+  } else if (previousAgentHashes.has(await hashFile(agentsDest))) {
     await copyFile(agentsSrc, agentsDest);
     copied.push("AGENTS.md (updated)");
   }
