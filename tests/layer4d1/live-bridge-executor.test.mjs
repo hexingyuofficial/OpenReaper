@@ -175,6 +175,37 @@ describe("Layer 4D.1 live bridge executor binding", () => {
     assert.equal((await readdir(join(transport.root, "requests"))).length, 1);
   });
 
+  it("consumes ordinary recent-audio transport files after validating each capture", async () => {
+    const transport = await makeTransport();
+    try {
+      const bridgeScriptPath = join(transport.root, "openreaper-live-bridge.lua");
+      await writeFile(bridgeScriptPath, "-- test fixture\n");
+      await writeHeartbeat(transport.root, { active_owner: "owner-test", active_generation: 1 });
+      const executor = createLiveBridgeExecutor({ transportDir: transport.root, bridgeScriptPath,
+        timeoutMs: 500, pollIntervalMs: 1 });
+      const descriptor = createTemplateCatalogWave1aTemplates()
+        .find(entry => entry.id === "template.analysis.listen_recent_audio");
+      const bridge = new FakeFoundationBridge({ owner: "owner-test", generation: 1 });
+      for (let index = 0; index < 3; index++) {
+        const request = buildTemplateBridgeRequest({ descriptor, input: { seconds: 0.25 }, refs: [],
+          context: context({ request_sequence: index + 1 }), requestId: `cmd_audio_consume_${index}` });
+        const pending = executor.dispatch(request);
+        await waitForSingleRequest(transport.root);
+        const result = structuredClone(bridge.okEnvelope(request, request.created_at,
+          { summary: { duration_seconds: 0.25 } }));
+        result.result.audio_content = { format: "wav", data: "UklGRg==" };
+        await writeFile(join(transport.root, "results", `${request.id}.json`), JSON.stringify(result));
+        const reply = await pending;
+        assert.equal(reply.ok, true);
+        assert.equal(reply.result.audio_content.data, "UklGRg==");
+        assert.deepEqual(await readdir(join(transport.root, "requests")), []);
+        assert.deepEqual(await readdir(join(transport.root, "results")), []);
+      }
+    } finally {
+      await rm(transport.root, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a mixed-risk read batch during complete Node preflight with zero transport writes", async () => {
     const catalog = createTemplateCatalogWave1aTemplates();
     let dispatchCount = 0;
