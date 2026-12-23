@@ -3,17 +3,20 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import platform
 import plistlib
 import re
 import shutil
+import struct
 import subprocess as sp
 import sys
 import tempfile
 import time
 import urllib.request
+import wave
 
 source = Path(__file__).resolve().parent
 scripts = source.parent
@@ -56,8 +59,8 @@ def prepare(root, cycle):
     profile = root / "profile"
     studio = root / "home/.openreaper/studio"
     for folder in (profile / "UserPlugins", profile / "ColorThemes", profile / "EmptyPlugins",
-                   profile / "Scripts", studio / "pi/agent", studio / "pi/sessions",
-                   studio / "workspace", root / "evidence", root / "runtime"):
+                   profile / "Scripts",
+                   root / "evidence", root / "runtime"):
         folder.mkdir(parents=True, exist_ok=True)
     require(not any(f.is_symlink() for f in root.rglob("*")), "实验目录含链接，已暂停")
     require(not (profile / "Scripts/__startup.lua").exists(), "实验区出现额外启动脚本")
@@ -143,22 +146,66 @@ def wait_for(file, processes, timeout=30):
         time.sleep(0.2)
 
 
-def session(root, node, pi, mode):
+def session(root, node, pi, mode, online=False):
     cycle = mode == "cycle"
     profile = root / "profile"
-    home = root / "home"
-    studio = home / ".openreaper/studio"
     run = Path(tempfile.mkdtemp(prefix="lab-", dir=root / "runtime"))
+    home = run / "home"
+    studio = home / ".openreaper/studio"
+    (studio / "pi/agent").mkdir(parents=True, exist_ok=True)
+    (studio / "pi/sessions").mkdir(parents=True, exist_ok=True)
+    (studio / "workspace").mkdir(parents=True, exist_ok=True)
     queue = run / "queue"
     queue.mkdir()
     print("实验目录", run, flush=True)
+    copied_model_files = []
+    if online:
+        source_agent = Path.home() / ".openreaper/studio/pi/agent"
+        lab_agent = studio / "pi/agent"
+        source_files = [(source_agent / name, lab_agent / name)
+                        for name in ("models.json", "settings.json")]
+        for source_file, target_file in source_files:
+            require(source_file.is_file() and not source_file.is_symlink(),
+                    "缺少本机 Studio 模型配置 " + source_file.name)
+            if source_file.name == "models.json":
+                require(source_file.stat().st_mode & 0o077 == 0 and source_file.stat().st_nlink == 1,
+                        "模型密钥文件权限不安全，请先检查 Studio 配置")
+            require(not target_file.exists(), "Lab 已有模型配置，未覆盖 " + target_file.name)
+        try:
+            for source_file, target_file in source_files:
+                shutil.copyfile(source_file, target_file)
+                os.chmod(target_file, 0o600)
+                copied_model_files.append(target_file)
+        except OSError:
+            for model_file in copied_model_files:
+                model_file.unlink(missing_ok=True)
+            raise
+        fixture_audio = run / "Tone-440Hz.wav"
+        sample_rate = 44100
+        with wave.open(str(fixture_audio), "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(sample_rate)
+            samples = (int(12000 * math.sin(2 * math.pi * 440 * i / sample_rate))
+                       for i in range(sample_rate * 2))
+            audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
     env = dict(HOME=str(home), TMPDIR=str(run), PATH=str(node.parent) + ":/usr/bin:/bin:/usr/sbin:/sbin",
                LANG="en_US.UTF-8", STREETLIGHT_QUEUE_DIR=str(queue), LAB_ROOT=str(root), LAB_RUN=str(run),
                LAB_BRIDGE=str(repo / "reaper/streetlight_bridge.lua"), LAB_CYCLE="1" if cycle else "0",
-               PI_OFFLINE="1", OPENREAPER_STUDIO_PI_BIN=str(pi), OPENREAPER_STUDIO_PI_ROOT=str(studio / "pi"),
+               OPENREAPER_STUDIO_PI_BIN=str(pi), OPENREAPER_STUDIO_PI_ROOT=str(studio / "pi"),
                OPENREAPER_STUDIO_WORKSPACE=str(studio / "workspace"),
                OPENREAPER_STUDIO_PI_EXTENSION=str(source / "readonly.mjs"),
-               OPENREAPER_STUDIO_PI_ARGS="--no-skills --no-prompt-templates --no-themes --offline")
+               OPENREAPER_STUDIO_PI_ARGS="--no-skills --no-prompt-templates --no-themes" +
+               ("" if online else " --offline"),
+               LAB_ALLOW_TEMPLATES="1" if online else "0")
+    if not online:
+        env["PI_OFFLINE"] = "1"
+    else:
+        # The host accepts unscoped prompts only when this explicit Lab flag,
+        # template permission, and a run directory under the private Lab root
+        # are all present. That gives the model a writable synthetic project
+        # for acceptance tests without weakening Studio's normal project scope.
+        env["OPENREAPER_STUDIO_LAB_UNSCOPED"] = "1"
     endpoint = run / "endpoint.json"
     face = studio / "face-config-v1.json"
     engine = host = None
@@ -181,8 +228,9 @@ def session(root, node, pi, mode):
         api = json.loads(endpoint.read_text())
         require(api["hostPid"] == host.pid and rpc(api["healthUrl"])["piPid"] == api["piPid"], "Pi 身份错误")
         commands = rpc(api["commandsUrl"])
-        require(commands.get("ok") and not commands.get("fallback"), "Pi 命令失效")
-        print("私有 Pi 和本机 RPC 已就绪", flush=True)
+        require(commands.get("ok"), "Pi RPC 命令状态不可读")
+        print(f"私有 Pi 和本机 RPC 已就绪（slash commands={len(commands.get('commands', []))}，"
+              f"内置提示={bool(commands.get('fallback'))}）", flush=True)
         if mode == "check":
             probe = """import {getBridgeClient} from './packages/pi-extension-openreaper/kernel.mjs';
 const c=await getBridgeClient();
@@ -211,6 +259,9 @@ if(!Array.isArray(tracks?.items)) throw Error('tracks');
 if(process.env.LAB_CYCLE==='1' && tracks.items.map(t=>t.name).join('|')!=='LAB - Vocal|LAB - Piano') throw Error('fixture');"""
         sp.run([node, "--input-type=module", "-e", probe], env=env, cwd=repo, check=True, timeout=18)
         print("面板与轨道查询已就绪", flush=True)
+        if online:
+            print("联网验收已启用：只使用隔离 Lab 工程与合成音频 " + str(run / "Tone-440Hz.wav"),
+                  flush=True)
         if cycle:
             wait_for(run / "loaded", [engine, host])
             time.sleep(1)
@@ -236,13 +287,18 @@ if(process.env.LAB_CYCLE==='1' && tracks.items.map(t=>t.name).join('|')!=='LAB -
         if engine is not None:
             face.unlink(missing_ok=True)
         endpoint.unlink(missing_ok=True)
+        for model_file in copied_model_files:
+            model_file.unlink(missing_ok=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["check", "app", "launch", "cycle"])
+    parser.add_argument("--online", action="store_true",
+                        help="launch only: copy private model settings into the isolated Lab and allow template calls")
     args = parser.parse_args()
     require(sys.platform == "darwin", "实验启动器仅适用于 macOS")
+    require(not args.online or args.mode == "launch", "--online 仅适用于 launch")
     os.umask(0o077)
     node, pi = executable("node"), executable("pi")
     cycle = args.mode == "cycle"
@@ -258,7 +314,7 @@ def main():
         if args.mode == "app":
             build_launcher(root, imgui, node, pi)
         else:
-            session(root, node, pi, args.mode)
+            session(root, node, pi, args.mode, online=args.online)
 
 
 if __name__ == "__main__":

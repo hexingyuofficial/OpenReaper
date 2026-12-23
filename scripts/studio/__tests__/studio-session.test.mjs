@@ -139,6 +139,14 @@ describe("project and tab isolation", () => {
     expect(reply.edit).toEqual({...edit,turn:a.turn});
     await expect(stat(file+".edit")).rejects.toMatchObject({code:"ENOENT"});
   });
+  it("accepts a bounded selected-item pitch proposal and rejects an unsafe range", async () => {
+    const file=join(dir,"pitch-scope");
+    await writeFile(file,JSON.stringify(a));
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE",file);
+    expect((await proposeEdit("",{operation:"item_pitch",value:-12})).details.isError).toBeUndefined();
+    expect(JSON.parse(await readFile(file+".edit","utf8"))).toMatchObject({turn:a.turn,operation:"item_pitch",value:-12});
+    expect((await proposeEdit("",{operation:"item_pitch",value:25})).details.isError).toBe(true);
+  });
   it("decodes split UTF-8 and requires a complete final response", async () => {
     const url="http://127.0.0.1:1/prompt";
     const payload={scope:a,message:"你好"};

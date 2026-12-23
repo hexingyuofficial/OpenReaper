@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
@@ -31,6 +31,7 @@ import { buildPiStartPlan } from "../lib/pi.mjs";
 import { resolveStudioPiLayout } from "../lib/pi/private-layout.mjs";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   setBridgeClientForTests(null);
   resetMcpKernelCache();
 });
@@ -53,6 +54,35 @@ describe("OpenReaper Pi extension tools", () => {
       ].sort(),
     );
     expect(OPENREAPER_PING_TOOL_NAME).toBe("openreaper_ping");
+  });
+
+  it("exposes template execution in scoped online Lab only", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "or-lab-tools-"));
+    const runtime = path.join(dir, "runtime", "lab-test");
+    await mkdir(runtime, { recursive: true });
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", path.join(runtime, "scope.json"));
+    vi.stubEnv("LAB_ROOT", dir);
+    vi.stubEnv("LAB_RUN", runtime);
+    vi.stubEnv("LAB_ALLOW_TEMPLATES", "0");
+    vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "0");
+    try {
+      const register = async () => {
+        const tools = [];
+        await createOpenReaperExtension({ registerTool: (tool) => tools.push(tool.name) });
+        return tools;
+      };
+      expect(await register()).not.toContain(TOOL_NAMES.callTemplate);
+      expect(await register()).toContain("openreaper_propose_edit");
+
+      vi.stubEnv("LAB_ALLOW_TEMPLATES", "1");
+      vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "1");
+      expect(await register()).toContain(TOOL_NAMES.callTemplate);
+
+      vi.stubEnv("LAB_RUN", path.join(dir, "outside", "lab-test"));
+      expect(await register()).not.toContain(TOOL_NAMES.callTemplate);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("ping fails clearly when the Bridge is down", async () => {
@@ -143,6 +173,66 @@ describe("OpenReaper Pi extension tools", () => {
     expect(payload.ok).toBe(false);
     expect(payload.error.code).toBe("PERMISSION_DENIED");
   });
+
+  it("keeps project scope in Studio while allowing template calls only in an isolated Lab run", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "or-lab-scope-"));
+    const runtime = path.join(dir, "runtime", "lab-test");
+    const scopeFile = path.join(dir, "scope.json");
+    await mkdir(runtime, { recursive: true });
+    const sent = [];
+    setBridgeClientForTests({
+      client: {
+        async send(kind, params, options, name) {
+          sent.push({ kind, params, options, name });
+          return { ok: true, result: { template: params?.name } };
+        },
+      },
+      kernel: {
+        async callTemplate(client, _registry, params) {
+          return client.send("template", params);
+        },
+        async getState(client, params) {
+          return client.send("get_state", params);
+        },
+      },
+      registry: {},
+    });
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", scopeFile);
+    vi.stubEnv("LAB_ROOT", dir);
+    vi.stubEnv("LAB_RUN", runtime);
+    vi.stubEnv("LAB_ALLOW_TEMPLATES", "0");
+    vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "0");
+    try {
+      await writeFile(scopeFile, JSON.stringify({ project: "project-a", turn: "turn-a" }));
+      const request = { name: "track_create", params: { name: "Lab track" } };
+      const denied = JSON.parse((await executeCallTemplate("1", request)).content[0].text);
+      expect(denied.ok).toBe(false);
+      expect(sent).toHaveLength(0);
+
+      vi.stubEnv("LAB_ALLOW_TEMPLATES", "1");
+      vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "1");
+      const scoped = JSON.parse((await executeCallTemplate("2", request)).content[0].text);
+      expect(scoped.ok).toBe(true);
+      expect(sent[0]).toMatchObject({ kind: "template" });
+      expect(sent[0].options?.studioProject).toBeUndefined();
+
+      const state = JSON.parse((await executeGetState("2", { scope: "project" })).content[0].text);
+      expect(state.ok).toBe(true);
+      expect(sent[1]).toMatchObject({ kind: "get_state", options: {} });
+
+      await rm(scopeFile);
+      const unscoped = JSON.parse((await executeCallTemplate("3", request)).content[0].text);
+      expect(unscoped.ok).toBe(true);
+      expect(sent[2].options?.studioProject).toBeUndefined();
+
+      vi.stubEnv("LAB_RUN", path.join(dir, "outside", "lab-test"));
+      const outside = JSON.parse((await executeCallTemplate("4", request)).content[0].text);
+      expect(outside.ok).toBe(false);
+      expect(sent).toHaveLength(3);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("Pi flags never use --no-tools", () => {
@@ -176,7 +266,7 @@ describe("Pi flags never use --no-tools", () => {
 });
 
 describe("Studio contract + no mcp.json writes", () => {
-  it("copies AGENTS.md and .pi/SYSTEM.md into the workspace if missing", async () => {
+  it("installs only the concise AGENTS.md contract and preserves user edits", async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), "or-contract-"));
     const workspaceDir = path.join(tmp, "workspace");
     try {
@@ -185,12 +275,13 @@ describe("Studio contract + no mcp.json writes", () => {
         repoRoot: repoRootFromStudio(),
       });
       expect(first.installed).toBe(true);
-      expect(first.copied).toEqual(["AGENTS.md", ".pi/SYSTEM.md"]);
+      expect(first.copied).toEqual(["AGENTS.md"]);
       const agents = await readFile(first.agentsDest, "utf8");
-      expect(agents).toMatch(/MUST NOT rename or move original audio asset files/);
+      expect(agents).toMatch(/openreaper_get_state/);
+      expect(agents).toMatch(/reaper\/packs/);
+      expect(agents).toMatch(/不重命名、移动或删除原音频/);
+      expect(agents.length).toBeLessThan(1200);
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
-      const system = await readFile(first.systemDest, "utf8");
-      expect(system).toMatch(/not a general-purpose software engineer/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
       const second = await installStudioWorkspaceContract({
         workspaceDir,

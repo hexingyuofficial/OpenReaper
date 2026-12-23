@@ -1,7 +1,15 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { repoRootFromStudio } from "../paths.mjs";
+
+const previousAgentHash = "84efde4cb22a6a6ae763db4219e63093cb414c6e30ccb281998a5c8b9ca65c5f";
+const previousSystemHash = "f4b9d4cc4e54c0c44ea6776ebb2c01581361949063add0cf99e9bef5ecc823b0";
+
+async function hashFile(file) {
+  return createHash("sha256").update(await readFile(file)).digest("hex");
+}
 
 export function studioContractTemplateDir(repoRoot = repoRootFromStudio()) {
   return path.join(repoRoot, "packaging", "studio");
@@ -11,12 +19,8 @@ export function studioAgentsTemplatePath(repoRoot = repoRootFromStudio()) {
   return path.join(studioContractTemplateDir(repoRoot), "AGENTS.md");
 }
 
-export function studioSystemTemplatePath(repoRoot = repoRootFromStudio()) {
-  return path.join(studioContractTemplateDir(repoRoot), ".pi", "SYSTEM.md");
-}
-
 /**
- * Copy specialized Pi contract files into the Studio workspace if missing.
+ * Copy the single Studio agent contract into the Pi workspace if missing.
  * Never overwrites user-edited copies. Never writes secrets.
  */
 export async function installStudioWorkspaceContract({
@@ -27,28 +31,26 @@ export async function installStudioWorkspaceContract({
     return { installed: false, reason: "missing_workspace" };
   }
   const agentsSrc = studioAgentsTemplatePath(repoRoot);
-  const systemSrc = studioSystemTemplatePath(repoRoot);
-  if (!existsSync(agentsSrc) || !existsSync(systemSrc)) {
-    return { installed: false, reason: "missing_templates", agentsSrc, systemSrc };
-  }
+  if (!existsSync(agentsSrc)) return { installed: false, reason: "missing_template", agentsSrc };
   await mkdir(workspaceDir, { recursive: true });
-  await mkdir(path.join(workspaceDir, ".pi"), { recursive: true });
   const agentsDest = path.join(workspaceDir, "AGENTS.md");
-  const systemDest = path.join(workspaceDir, ".pi", "SYSTEM.md");
   const copied = [];
   if (!existsSync(agentsDest)) {
     await copyFile(agentsSrc, agentsDest);
     copied.push("AGENTS.md");
+  } else if (await hashFile(agentsDest) === previousAgentHash) {
+    await copyFile(agentsSrc, agentsDest);
+    copied.push("AGENTS.md (updated)");
   }
-  if (!existsSync(systemDest)) {
-    await copyFile(systemSrc, systemDest);
-    copied.push(".pi/SYSTEM.md");
+  const previousSystem = path.join(workspaceDir, ".pi", "SYSTEM.md");
+  if (existsSync(previousSystem) && await hashFile(previousSystem) === previousSystemHash) {
+    await rm(previousSystem);
+    copied.push("removed duplicate SYSTEM.md");
   }
   return {
     installed: true,
     copied,
     agentsDest,
-    systemDest,
     skippedExisting: copied.length === 0,
   };
 }

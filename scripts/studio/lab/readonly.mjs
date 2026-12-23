@@ -9,7 +9,10 @@ const allowed = new Set([
 export default async function labTools(pi) {
   await register({
     registerTool(tool) {
-      if (allowed.has(tool.name)) pi.registerTool(tool);
+      if (allowed.has(tool.name) ||
+          (process.env.LAB_ALLOW_TEMPLATES === "1" && tool.name === "openreaper_call_template")) {
+        pi.registerTool(tool);
+      }
     },
   });
 }

@@ -1104,10 +1104,15 @@ local function dispatch(cmd)
   local kind = cmd.kind
   if cmd.studio_project then
     local active = reaper.EnumProjects(-1, "")
-    if reaper.GetExtState("OpenReaper.Studio", "project:" .. tostring(active)) ~= cmd.studio_project
-        or (kind ~= "ping" and kind ~= "get_state") then
+    local bound = reaper.GetExtState("OpenReaper.Studio", "project:" .. tostring(active))
+    if bound ~= cmd.studio_project then
       return { ok = false, error = {
-        code = ERRS.RISK_BLOCKED, message = "Studio project changed or edit not confirmed", recoverable = false,
+        code = ERRS.RISK_BLOCKED, message = "Studio 工程已切换，请重新读取当前工程。", recoverable = true,
+      } }
+    end
+    if kind ~= "ping" and kind ~= "get_state" then
+      return { ok = false, error = {
+        code = ERRS.RISK_BLOCKED, message = "请在 Studio 面板确认这项编辑。", recoverable = true,
       } }
     end
   end

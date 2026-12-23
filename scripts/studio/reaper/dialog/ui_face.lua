@@ -189,7 +189,7 @@ local function header(ctx,state,bridge,colors)
   reaper.ImGui_SameLine(ctx)
   if reaper.ImGui_Button(ctx,"…##history",30) then reaper.ImGui_OpenPopup(ctx,"对话历史") end
   if reaper.ImGui_BeginPopup(ctx,"对话历史") then
-    local listed=false
+    local listed,archived=false,false
     for i,tab in ipairs(book.tabs) do
       if not tab.archived then
         listed=true
@@ -197,36 +197,34 @@ local function header(ctx,state,bridge,colors)
         local label=(question and short(question,22) or "新对话")..(tab.closed and "（已收起）" or "")
         if reaper.ImGui_Selectable(ctx,i.." · "..label.."##history"..i,i==book.selected) then book.selected,tab.closed=i,false; chats.persist(book) end
         reaper.ImGui_SameLine(ctx)
-        if reaper.ImGui_SmallButton(ctx,"归档##history"..i) then
-          state.archive_thread,state.archive_label=tab.thread,label
+        if tab.pending then reaper.ImGui_BeginDisabled(ctx) end
+        local clicked,hover=markdown.icon_button(ctx,"archive-history"..i,"archive",colors)
+        if hover then reaper.ImGui_SetTooltip(ctx,"归档") end
+        if tab.pending then reaper.ImGui_EndDisabled(ctx) end
+        if clicked and not tab.pending and chats.archive(book,tab.thread) then
           reaper.ImGui_CloseCurrentPopup(ctx)
-          reaper.ImGui_OpenPopup(ctx,"归档 Studio 对话")
         end
+      elseif tab.archived then
+        archived=true
       end
     end
     if not listed then reaper.ImGui_TextWrapped(ctx,"没有可归档的对话。已归档内容可在设置中恢复。") end
-    if not state.pending and #state.messages>0 and reaper.ImGui_Selectable(ctx,"导出 Markdown") then markdown.export(state) end
-    reaper.ImGui_EndPopup(ctx)
-  end
-  if state.archive_thread and reaper.ImGui_BeginPopupModal(ctx,"归档 Studio 对话",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
-    reaper.ImGui_TextWrapped(ctx,"这条对话会从顶部列表收起，工程内的摘要和 Pi 完整会话都会保留，可在设置里的归档列表恢复。")
-    reaper.ImGui_TextWrapped(ctx,state.archive_label or "")
-    local target
-    for _,tab in ipairs(book.tabs) do if tab.thread==state.archive_thread then target=tab;break end end
-    if target and target.pending then
-      reaper.ImGui_TextWrapped(ctx,"这条对话仍在生成。请先停止回复，再归档。")
-    elseif reaper.ImGui_Button(ctx,"归档对话") then
-      if target and chats.archive(book,target.thread) then
-        book.notice="对话已归档，可在设置里的对话归档列表恢复。"
+    if archived then
+      reaper.ImGui_Separator(ctx)
+      if reaper.ImGui_CollapsingHeader(ctx,"已归档") then
+        for i,tab in ipairs(book.tabs) do
+          if tab.archived then
+            local question=tab.title or (tab.messages[1] and tab.messages[1].question)
+            local label=question and short(question,28) or "新对话"
+            if reaper.ImGui_Selectable(ctx,label.."##archived-history"..i,false) then
+              chats.restore(book,tab.thread)
+              reaper.ImGui_CloseCurrentPopup(ctx)
+            end
+          end
+        end
       end
-      state.archive_thread,state.archive_label=nil,nil
-      reaper.ImGui_CloseCurrentPopup(ctx)
     end
-    reaper.ImGui_SameLine(ctx)
-    if reaper.ImGui_Button(ctx,"取消") then
-      state.archive_thread,state.archive_label=nil,nil
-      reaper.ImGui_CloseCurrentPopup(ctx)
-    end
+    if not state.pending and #state.messages>0 and reaper.ImGui_Selectable(ctx,"导出 Markdown") then markdown.export(state) end
     reaper.ImGui_EndPopup(ctx)
   end
   reaper.ImGui_AlignTextToFramePadding(ctx)
@@ -347,6 +345,7 @@ function M.poll_jobs(state, agent_bridge)
   if not result or job.cancel_job then return end
   state.pending = nil
   if job.obsolete then return end
+  job.entry.elapsed = math.max(0,reaper.time_precise()-(job.started or reaper.time_precise()))
   if result.cancelled or job.cancel_requested then
     if result.ok and result.mode=="http_rpc" then
       state.last_reply=result.text
@@ -425,7 +424,8 @@ function M.submit_prompt(state, agent_bridge)
   local job, err = agent_bridge.send_prompt(state.config, message, state.chips, scope)
   if not job then state.status = err return end
   job.project, job.message, job.turn, job.scope = state.project, message, scope.turn, scope
-  job.snapshot, job.revision = state.chips, reaper.GetProjectStateChangeCount(state.project)
+  job.started = reaper.time_precise()
+  job.snapshot = state.chips
   job.entry = {question=message,text=""}
   if not state.title then state.title=message end
   state.messages[#state.messages+1] = job.entry

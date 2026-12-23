@@ -42,6 +42,7 @@ local function restored_tab(book, saved)
         messages[#messages + 1] = {
           question = tostring(message.question or ""),
           text = tostring(message.text or ""),
+          elapsed = tonumber(message.elapsed),
         }
       end
     end
@@ -84,6 +85,7 @@ function M.persist(book)
           messages[#messages + 1] = {
             question = truncate_text(message.question, 1000),
             text = truncate_text(message.text, 3000),
+          elapsed = tonumber(message.elapsed),
           }
         end
       end
@@ -180,6 +182,10 @@ function M.current(root)
     book.key = key
     M.persist(book)
   end
+  -- Bridge commands carry book.id as their project binding. Mirror it under
+  -- the active REAPER project pointer so the Bridge can reject stale scopes
+  -- without confusing this stable id with the path-hashed persistence key.
+  reaper.SetExtState(section, "project:" .. tostring(project), book.id, false)
   book.name = (path or ""):match("([^/\\]+)$") or "未命名工程"
   if not book.selected or book.selected < 1 or book.selected > #book.tabs or
         book.tabs[book.selected].closed or book.tabs[book.selected].archived then
@@ -208,6 +214,7 @@ function M.poll(root, ui, bridge)
     for p, book in pairs(root.books) do
       if not open[p] then
         root.books[p] = nil
+        reaper.DeleteExtState(section, "project:" .. tostring(p), false)
         for _, tab in ipairs(book.tabs) do
           if tab.pending or tab.commands_job then
             if tab.pending then tab.pending.obsolete = true end

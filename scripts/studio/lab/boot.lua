@@ -12,7 +12,9 @@ local function mark(name, value)
 end
 local last_audio
 local function check()
-  if home ~= root .. "/home" or reaper.GetResourcePath() ~= root .. "/profile" or
+  local runtime_prefix = root .. "/runtime/"
+  if run:sub(1, #runtime_prefix) ~= runtime_prefix or home ~= run .. "/home" or
+    reaper.GetResourcePath() ~= root .. "/profile" or
     reaper.get_ini_file():lower() ~= (root .. "/profile/REAPER.ini"):lower() then return "profile" end
   if queue ~= run .. "/queue" then return "queue" end
   local _, project = reaper.EnumProjects(-1, "")
@@ -96,7 +98,7 @@ local function initialize()
     if not reaper.file_exists(run .. "/allow") then guard(start) return end
     local err = check()
     if err then mark("blocked", err) return end
-    _G.STREETLIGHT_READ_ONLY = true
+    _G.STREETLIGHT_READ_ONLY = os.getenv("LAB_ALLOW_TEMPLATES") ~= "1"
     reaper.ShowConsoleMsg = function(line)
       local f = assert(io.open(run .. "/bridge.log", "a"))
       f:write(line)

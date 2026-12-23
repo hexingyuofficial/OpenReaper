@@ -7,8 +7,8 @@
 /usr/bin/python3 -B scripts/studio/lab/lab.py app
 ```
 
-- check 建独立目录，检查私有 Pi、本机 RPC、命令列表和实验队列，不开宿主，不调用模型。app 首次生成并输出启动器路径。切到测试桌面再双击，也可用同脚本的 launch 命令。无法强制桌面编号。启动器读取当前仓库，下次启动同步 Lua。移动仓库后按新路径重建。首启可能扫描插件或提示许可。
-- 每份克隆按绝对路径分配 ~/.openreaper/labs 下的独立目录。lab/profile 存配置，lab/home 存私有 Pi，lab/runtime 每次创建合成工程、端点和队列。公司已有 ~/.openreaper/lab 和 lab-cycle 属于旧实验区，原启动器仍可用，保留原目录与未保存修改。不要同时运行两套手动实验版。
-- 手动版沿用自选声卡，切换设备保留面板和 Pi，不自动播放。新配置预留右侧 dockermode14=3，不移动 Mixer。只用本次目录的 Studio-LAB.RPP 或 Studio-B.RPP。测试素材用副本。查看终端输出或 evidence、运行目录的 reaper.log、panel、blocked、audio 排查问题。
-- 可选 cycle 命令在独立 lab-cycle 设置 BlackHole 2ch，核对声卡、右停靠、Pi 和双轨查询。仅自动退出本轮无修改的合成工程，不播放音频，不发模型请求。旧实验区连续 6 次通过。新版空配置曾在扫描插件时退出，已将自动测试插件路径指向空目录。复测未到 ready，待核对首启提示。不要自动确认弹窗。禁止修改系统声卡或工作主题。
-- 不用默认 studio:start、日常 Bridge 和个人 Pi。实验 Bridge 限 ping 与 get_state，编辑提案由面板本地确认。禁止批量结束进程、擅自保存工程或重启日常实例。同一账户的配置隔离不能替代虚拟机。
+- `check` 只检查私有 Pi、RPC 和队列，不启动 REAPER 或模型；没有 slash command 时内置提示正常。`app` 生成独立启动器，无法指定桌面。首次启动可能扫描插件或提示许可，不要自动确认。
+- 每份克隆按绝对路径分配 `~/.openreaper/labs/<hash>`。`profile` 存实验 REAPER 配置；每次启动在 `runtime/lab-*` 新建合成工程、私有 Pi HOME、端点和队列。旧 `lab` 与 `lab-cycle` 保留。
+- 只用隔离工程和合成素材。Lab 沿用实验声卡，不播放、不动 Mixer、主题或日常 REAPER。`cycle` 可用 BlackHole 2ch 检查 RPC、双轨和右停靠后自动退出。排查看运行目录的 `reaper.log`、`panel`、`blocked`；勿批量结束进程或自动保存。
+- 联网 Agent 验收运行 `python3 -B scripts/studio/lab/lab.py launch --online`。它把本机私有模型配置临时复制到运行目录（权限 600，REAPER 退出后删除），用 DeepSeek Flash、合成 440 Hz 音频和模板工具；只允许隔离 Lab 写入。可验收连通、建轨、导入、升调、读回和 FX 能力边界。不会启动日常 REAPER。
+- 不用日常 Bridge 或个人 Pi。普通 Lab 限 ping/get_state；online Lab 才开放模板写入。同一账户下的配置隔离不等于虚拟机隔离。

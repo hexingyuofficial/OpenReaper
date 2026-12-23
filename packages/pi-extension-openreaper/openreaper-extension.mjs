@@ -17,6 +17,7 @@ import {
   executeListRecipes,
   executeCallTemplate,
   proposeEdit,
+  labTemplatesEnabled,
 } from "./tools.mjs";
 
 export { TOOL_NAMES };
@@ -98,7 +99,7 @@ export async function createOpenReaperExtension(pi) {
     name: TOOL_NAMES.getState,
     label: "OpenReaper Get State",
     description:
-      "Read a scoped subset of the REAPER project (selection, project, tracks, regions, artifact). Fails if Bridge is down.",
+      "Read one scope: selection, project, tracks, regions, or artifact. Use include only as [\"fx\"] with tracks. artifact also needs artifact_ref and may use view summary or payload. Do not use include items or view with other scopes. Fails if Bridge is down.",
     parameters: s.getState,
     execute: executeGetState,
   });
@@ -116,30 +117,32 @@ export async function createOpenReaperExtension(pi) {
     parameters: s.list,
     execute: executeListRecipes,
   });
-  if (process.env.OPENREAPER_STUDIO_SCOPE_FILE) {
+  const hasStudioScope = Boolean(process.env.OPENREAPER_STUDIO_SCOPE_FILE);
+  if (hasStudioScope) {
     pi.registerTool({
       name: "openreaper_propose_edit",
       label: "Studio 选区编辑方案",
-      description: "Propose one edit on explicitly selected tracks/items. Gain is a relative dB change. Fade is an absolute duration in milliseconds. Local confirmation required. Never assume it ran.",
+      description: "Propose one edit on explicitly selected tracks/items. Gain is relative dB, item_pitch is an absolute take offset in semitones, and fades are durations in milliseconds. Local confirmation required. Never assume it ran.",
       parameters: {
         type: "object", required: ["operation", "value"], additionalProperties: false,
         properties: {
-          operation: { type: "string", enum: ["track_gain_db", "item_gain_db", "fade_in_ms", "fade_out_ms"] },
+          operation: { type: "string", enum: ["track_gain_db", "item_gain_db", "item_pitch", "fade_in_ms", "fade_out_ms"] },
           value: { type: "number" },
         },
       },
       execute: proposeEdit,
     });
-    return;
   }
-  pi.registerTool({
-    name: TOOL_NAMES.callTemplate,
-    label: "OpenReaper Call Template",
-    description:
-      "Run a registered OpenReaper template against the current REAPER project. Will not rename or move original audio asset files.",
-    parameters: s.callTemplate,
-    execute: executeCallTemplate,
-  });
+  if (!hasStudioScope || labTemplatesEnabled()) {
+    pi.registerTool({
+      name: TOOL_NAMES.callTemplate,
+      label: "OpenReaper Call Template",
+      description:
+        "Run a registered OpenReaper template against the current REAPER project. Will not rename or move original audio asset files.",
+      parameters: s.callTemplate,
+      execute: executeCallTemplate,
+    });
+  }
 }
 
 export default createOpenReaperExtension;

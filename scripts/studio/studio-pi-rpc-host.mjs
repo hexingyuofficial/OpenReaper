@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
 import { startPiRpcHost } from "./lib/agent-seam/pi-rpc-host.mjs";
 import { buildPiProcessEnv, buildPiStartPlan, resolvePiExecutable } from "./lib/pi.mjs";
+import { installStudioWorkspaceContract } from "./lib/pi/studio-contract.mjs";
 import { repoRootFromStudio, resolveInstallRoot } from "./lib/paths.mjs";
 import { resolveStudioPiLayout } from "./lib/pi/private-layout.mjs";
 
@@ -62,11 +63,23 @@ async function main() {
   const piCwd = env.OPENREAPER_STUDIO_PI_CWD?.trim() || plan.cwd;
   if (piCwd) {
     await mkdir(piCwd, { recursive: true });
+    const contract = await installStudioWorkspaceContract({ workspaceDir: piCwd, repoRoot: repoRootFromStudio() });
+    if (contract.installed && contract.copied.length) {
+      log(`Installed Studio agent contract → ${contract.agentsDest}.`);
+    }
   }
 
   if (options.endpointFile) {
     await mkdir(path.dirname(options.endpointFile), { recursive: true });
   }
+
+  const labRoot = env.LAB_ROOT?.trim();
+  const labRun = env.LAB_RUN?.trim();
+  const labRuntimePrefix = labRoot ? path.join(path.resolve(labRoot), "runtime") + path.sep : null;
+  const allowUnscopedLabPrompts = env.OPENREAPER_STUDIO_LAB_UNSCOPED === "1" &&
+    env.LAB_ALLOW_TEMPLATES === "1" && labRuntimePrefix && labRun &&
+    path.resolve(labRun).startsWith(labRuntimePrefix);
+  if (allowUnscopedLabPrompts) log("Lab template evaluation enabled; calls are isolated to the synthetic project.");
 
   await startPiRpcHost({
     piExecutable: plan.piExecutable,

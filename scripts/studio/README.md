@@ -120,7 +120,7 @@ paths (never OK/Apply/Cancel/license/missing-media).
 |------|---------|
 | `~/.openreaper/studio/pi/agent/` | Private `PI_CODING_AGENT_DIR` (settings, extensions). `mcp.json` is **not** the product path. |
 | `~/.openreaper/studio/pi/agent/extensions/` | Copy of `packages/pi-extension-openreaper` for inspection `/reload`. Runtime load is `--extension`. |
-| `~/.openreaper/studio/workspace/` | Fixed Studio workspace — Pi **cwd**. Start copies `AGENTS.md` + `.pi/SYSTEM.md` here if missing. |
+| `~/.openreaper/studio/workspace/` | Fixed Studio workspace — Pi **cwd**. Start copies the single `AGENTS.md` agent contract here if missing; Pi reads it with each new conversation. |
 | `~/.openreaper/studio/pi/agent/auth.json` | Provider auth for **in-app login** (next slice; not Terminal `/login`) |
 | `~/.openreaper/studio/pi/sessions/` | Private `PI_CODING_AGENT_SESSION_DIR` |
 | `INSTALL_ROOT/vendor/pi/` | Future one-click bundle (binary + layout); preferred when present |

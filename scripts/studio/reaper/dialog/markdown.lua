@@ -116,17 +116,84 @@ local function show(ctx,message,colors)
     reaper.ImGui_PopID(ctx)
   end
 end
+
+local function icon_button(ctx,id,kind,colors)
+  local size=kind=="settings" and 30 or 22
+  local clicked=reaper.ImGui_InvisibleButton(ctx,"##"..id,size,size)
+  local x,y=reaper.ImGui_GetItemRectMin(ctx)
+  local hover=reaper.ImGui_IsItemHovered(ctx)
+  local color=hover and colors.accent or colors.text_muted
+  local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  local function line(x1,y1,x2,y2)
+    reaper.ImGui_DrawList_AddLine(dl,x+x1,y+y1,x+x2,y+y2,color,1.35)
+  end
+  if kind=="settings" then
+    local cx,cy=size/2,size/2
+    reaper.ImGui_DrawList_AddCircle(dl,x+cx,y+cy,6,color,12,1.4)
+    reaper.ImGui_DrawList_AddCircleFilled(dl,x+cx,y+cy,2,color,8)
+    for i=0,7 do
+      local a=i*math.pi/4
+      reaper.ImGui_DrawList_AddLine(dl,x+cx+math.cos(a)*8,y+cy+math.sin(a)*8,
+        x+cx+math.cos(a)*10,y+cy+math.sin(a)*10,color,1.6)
+    end
+  elseif kind=="archive" then
+    line(4,6,18,6);line(5,7,5,18);line(17,7,17,18);line(5,18,17,18)
+    line(8,12,14,12);line(11,9,11,15);line(9,13,11,15);line(13,13,11,15)
+  else
+    line(8,5,16,5);line(16,5,16,15);line(16,15,8,15);line(8,15,8,5)
+    line(5,8,13,8);line(13,8,13,18);line(13,18,5,18);line(5,18,5,8)
+  end
+  return clicked,hover
+end
+
+local function user_bubble(ctx,entry,index,colors)
+  local avail=reaper.ImGui_GetContentRegionAvail(ctx)
+  local text_width=reaper.ImGui_CalcTextSize(ctx,entry.question or "")
+  local bubble=math.min(avail,math.max(108,math.min(avail*0.86,text_width+22)))
+  local origin=reaper.ImGui_GetCursorPosX(ctx)
+  reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-bubble))
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ChildBg(),colors.chip)
+  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Border(),colors.border)
+  reaper.ImGui_PushStyleVar(ctx,reaper.ImGui_StyleVar_WindowPadding(),10,7)
+  local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
+  if reaper.ImGui_BeginChild(ctx,"##user-bubble"..index,bubble,0,flags) then
+    reaper.ImGui_TextWrapped(ctx,entry.question or "")
+    reaper.ImGui_EndChild(ctx)
+  end
+  reaper.ImGui_PopStyleVar(ctx)
+  reaper.ImGui_PopStyleColor(ctx,2)
+  reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-24))
+  local clicked,hover=icon_button(ctx,"copy-user"..index,"copy",colors)
+  if hover then reaper.ImGui_SetTooltip(ctx,"复制消息") end
+  if clicked then reaper.ImGui_SetClipboardText(ctx,entry.question or "") end
+end
+
+local function duration(seconds)
+  seconds=math.max(0,math.floor((seconds or 0)+0.5))
+  if seconds<60 then return "用时 "..seconds.." 秒" end
+  local minutes=math.floor(seconds/60)
+  local remainder=seconds%60
+  return "用时 "..minutes.." 分"..(remainder>0 and (" "..remainder.." 秒") or "")
+end
+
+M.icon_button=icon_button
+
 function M.history(ctx,state,colors)
   local near_end=reaper.ImGui_GetScrollMaxY(ctx)-reaper.ImGui_GetScrollY(ctx)<32
   for i,entry in ipairs(state.messages) do
     if i>1 then reaper.ImGui_Separator(ctx) end
-    reaper.ImGui_TextColored(ctx,colors.text_muted,"你")
-    reaper.ImGui_TextWrapped(ctx,entry.question)
+    user_bubble(ctx,entry,i,colors)
     reaper.ImGui_Spacing(ctx)
     reaper.ImGui_TextColored(ctx,colors.accent,"Studio")
+    if entry.elapsed then
+      reaper.ImGui_SameLine(ctx)
+      reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
+    end
     if entry.text~="" then
       reaper.ImGui_SameLine(ctx)
-      if reaper.ImGui_SmallButton(ctx,"复制 MD##"..i) then reaper.ImGui_SetClipboardText(ctx,entry.text) end
+      local clicked,hover=icon_button(ctx,"copy-studio"..i,"copy",colors)
+      if hover then reaper.ImGui_SetTooltip(ctx,"复制回复") end
+      if clicked then reaper.ImGui_SetClipboardText(ctx,entry.text) end
       reaper.ImGui_PushID(ctx,i)
       show(ctx,entry,colors)
       reaper.ImGui_PopID(ctx)

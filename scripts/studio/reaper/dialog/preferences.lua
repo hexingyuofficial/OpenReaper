@@ -62,6 +62,25 @@ local function primary(ctx,text,colors)
   return clicked
 end
 
+local function gear_button(ctx,colors)
+  local size=30
+  local clicked=reaper.ImGui_InvisibleButton(ctx,"##studio-settings",size,size)
+  local x,y=reaper.ImGui_GetItemRectMin(ctx)
+  local hover=reaper.ImGui_IsItemHovered(ctx)
+  local color=hover and colors.accent or colors.text_muted
+  local cx,cy=x+size/2,y+size/2
+  local dl=reaper.ImGui_GetWindowDrawList(ctx)
+  reaper.ImGui_DrawList_AddCircle(dl,cx,cy,6,color,12,1.4)
+  reaper.ImGui_DrawList_AddCircleFilled(dl,cx,cy,2,color,8)
+  for i=0,7 do
+    local angle=i*math.pi/4
+    reaper.ImGui_DrawList_AddLine(dl,cx+math.cos(angle)*8,cy+math.sin(angle)*8,
+      cx+math.cos(angle)*10,cy+math.sin(angle)*10,color,1.6)
+  end
+  if hover then reaper.ImGui_SetTooltip(ctx,"设置") end
+  return clicked
+end
+
 local function general(ctx,d,colors)
   reaper.ImGui_Text(ctx,"通用设置")
   reaper.ImGui_Separator(ctx)
@@ -205,7 +224,7 @@ local function archives(ctx,state,colors)
 end
 
 function M.draw(ctx,state,bridge)
-  if reaper.ImGui_Button(ctx,"设置") then
+  if gear_button(ctx,state.palette) then
     state.settings={page="模型"}
     request(state,bridge,"load")
     reaper.ImGui_OpenPopup(ctx,"Studio 设置")

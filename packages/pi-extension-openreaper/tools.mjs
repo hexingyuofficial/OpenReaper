@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { getBridgeClient } from "./kernel.mjs";
 
 export const TOOL_NAMES = Object.freeze({
@@ -53,6 +54,15 @@ function fromKernelResult(result) {
   return toolResult(result, { isError });
 }
 
+export function labTemplatesEnabled() {
+  const { LAB_ALLOW_TEMPLATES, OPENREAPER_STUDIO_LAB_UNSCOPED, LAB_ROOT, LAB_RUN } = process.env;
+  if (LAB_ALLOW_TEMPLATES !== "1" || OPENREAPER_STUDIO_LAB_UNSCOPED !== "1" || !LAB_ROOT || !LAB_RUN) {
+    return false;
+  }
+  const runtime = path.join(path.resolve(LAB_ROOT), "runtime") + path.sep;
+  return path.resolve(LAB_RUN).startsWith(runtime);
+}
+
 async function withBridge(run) {
   try {
     const ctx = await getBridgeClient();
@@ -60,12 +70,25 @@ async function withBridge(run) {
       ctx.client ?? (typeof ctx.getClient === "function" ? await ctx.getClient() : null);
     const file = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
     if (!file) return await run({ ...ctx, client });
-    const scope = JSON.parse(await readFile(file, "utf8"));
+    const labTemplates = labTemplatesEnabled();
+    let scopeText;
+    try {
+      scopeText = await readFile(file, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT" && labTemplates) return await run({ ...ctx, client });
+      throw error;
+    }
+    const scope = JSON.parse(scopeText);
     if (!scope.project || !scope.turn) throw new Error("Studio project unavailable");
     const scoped = {
       send(kind, params, options, name) {
-        if (kind !== "ping" && kind !== "get_state") throw new Error("Edit needs Studio confirmation");
-        return client.send(kind, params, { ...options, studioProject: scope.project }, name);
+        if (kind !== "ping" && kind !== "get_state" && !(labTemplates && kind === "template")) {
+          throw new Error("Edit needs Studio confirmation");
+        }
+        const scopedOptions = labTemplates
+          ? options
+          : { ...options, studioProject: scope.project };
+        return client.send(kind, params, scopedOptions, name);
       },
     };
     return await run({ ...ctx, client: scoped });
@@ -133,7 +156,10 @@ export async function proposeEdit(_id, params) {
   try {
     const { turn } = JSON.parse(await readFile(file, "utf8"));
     const { operation, value } = params;
-    const ranges = { track_gain_db: [-24, 12], item_gain_db: [-24, 12], fade_in_ms: [0, 60000], fade_out_ms: [0, 60000] };
+    const ranges = {
+      track_gain_db: [-24, 12], item_gain_db: [-24, 12], item_pitch: [-24, 24],
+      fade_in_ms: [0, 60000], fade_out_ms: [0, 60000],
+    };
     const range = Object.hasOwn(ranges, operation) && ranges[operation];
     if (!turn || !range || !Number.isFinite(value) || value < range[0] || value > range[1]) {
       throw new Error("Invalid edit");
