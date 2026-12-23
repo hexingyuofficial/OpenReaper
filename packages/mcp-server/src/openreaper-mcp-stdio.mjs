@@ -543,6 +543,9 @@ export function compactPublicTemplateDiscoveryResponse(response) {
   if (isNamesOnlyDiscovery(response)) {
     return {
       ...response,
+      items: Array.isArray(response.items)
+        ? response.items.map((item) => pickNameFields(item))
+        : response.items,
       product_surface: {
         contract: surface.contract,
         surface: surface.surface,
@@ -565,6 +568,13 @@ export function compactPublicTemplateDiscoveryResponse(response) {
     ...response,
     product_surface: productSurface,
   };
+}
+
+function pickNameFields(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+  return Object.fromEntries(["id", "title", "pack", "entity_kind"]
+    .filter((field) => Object.hasOwn(item, field))
+    .map((field) => [field, item[field]]));
 }
 
 function isNamesOnlyDiscovery(response) {
