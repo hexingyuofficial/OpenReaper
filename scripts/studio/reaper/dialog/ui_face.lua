@@ -280,6 +280,12 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   local reserve = box_height + 8
   if show_palette then reserve = reserve + line + 114 end
   local height = math.max(line, available - reserve)
+  -- Keep conversation text away from the child edges.  The outer window
+  -- padding is intentionally compact for a dock, so give the reading area
+  -- its own small horizontal margin instead of letting wrapped lines touch
+  -- the border at narrow widths.
+  local reply_padding = 16
+  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), reply_padding, 8)
   if reaper.ImGui_BeginChild(ctx, "##studio_reply", 0, height) then
     if #state.messages==0 and state.status=="" and not show_palette then welcome(ctx,state,skin.colors,height) end
     markdown.history(ctx,state,skin.colors)
@@ -296,6 +302,7 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
     end
     reaper.ImGui_EndChild(ctx)
   end
+  reaper.ImGui_PopStyleVar(ctx)
   if show_palette then M.draw_slash_palette(state, ctx, slash_query, skin) end
   reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ChildBg(), skin.colors.frame_bg)
   reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), padding, padding)
