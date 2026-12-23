@@ -29,21 +29,24 @@ export const WAVE1A_ANALYSIS_TEMPLATES = deepFreeze([
     },
     inputSchema: objectSchema({
       seconds: { type: "number", minimum: 0.25, maximum: 3 },
+      offset_seconds: { type: "number", minimum: 0, maximum: 29.75 },
       analysis: { type: "string", enum: ["none", "ai"] },
     }, []),
     outputSchema: objectSchema({
       sample_rate: { const: 16000 },
       channels: { const: 2 },
       duration_seconds: { type: "number" },
+      offset_seconds: { type: "number" },
+      measurements: { type: "object" },
       audio_content: { type: "object" },
       playback_position_seconds: { type: "number" },
       mutation_occurred: { const: false },
-    }, ["sample_rate", "channels", "duration_seconds", "audio_content", "mutation_occurred"]),
+    }, ["sample_rate", "channels", "duration_seconds", "offset_seconds", "measurements", "audio_content", "mutation_occurred"]),
     refs: { input: [], output: [] },
     artifacts: { mode: "none", input: [], output: [] },
     expectedDelta: {
       kind: "read",
-      summary: "Reads a bounded recent Master-output ring buffer; does not pause playback or change project state.",
+      summary: "Reads up to 3 seconds from a 30-second post-FX Master ring buffer and returns immediate level and stereo measurements without pausing playback or changing project state.",
       entities: [{ entity_kind: "master_audio_capture", action: "read", summary: "A short recent stereo PCM audio sample is returned for listening." }],
       idempotent: true,
     },
@@ -52,7 +55,10 @@ export const WAVE1A_ANALYSIS_TEMPLATES = deepFreeze([
       { name: "capture_complete", kind: "state_delta", summary: "The bounded stereo WAV contains the requested recent frames." },
       { name: "master_chain_unchanged", kind: "state_delta", summary: "The read-only capture did not modify the Master FX chain." },
     ] },
-    examples: [{ name: "listen_recent_audio", summary: "Hear the last 2 seconds from REAPER Master while playback continues.", input: { seconds: 2 } }],
+    examples: [
+      { name: "listen_recent_audio", summary: "Hear the last 2 seconds from REAPER Master while playback continues.", input: { seconds: 2 } },
+      { name: "listen_earlier_audio", summary: "Read a 2-second excerpt from 8 seconds ago, still inside the rolling 30-second buffer.", input: { seconds: 2, offset_seconds: 8 } },
+    ],
   },
   {
     contract: TEMPLATE_DESCRIPTOR_CONTRACT,

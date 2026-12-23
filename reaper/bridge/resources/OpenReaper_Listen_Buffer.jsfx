@@ -9,7 +9,9 @@ out_pin:right output
 
 @init
 rate = 16000;
-capacity = 96000;
+// Thirty-two seconds at 16 kHz. Keep a 2-second copy guard so a full
+// user-visible 30-second window remains stable while the ring is read.
+capacity = 512000;
 base = 16;
 total = 0;
 phase = 0;
