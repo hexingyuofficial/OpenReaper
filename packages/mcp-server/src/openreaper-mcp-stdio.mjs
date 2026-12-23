@@ -544,15 +544,46 @@ export function compactPublicTemplateDiscoveryResponse(response) {
     ? ["agent_context_macro_guide.requested_expansions"]
     : [];
 
-  if (response.mode === "ids") {
-    productSurface.agent_context_macro_guide = compactExactMacroGuide(
-      surface.agent_context_macro_guide,
-    );
+  if (surface.agent_context_macro_guide) {
+    productSurface.agent_context_macro_guide = response.mode === "ids"
+      ? compactExactMacroGuide(surface.agent_context_macro_guide)
+      : compactMenuMacroGuide(surface.agent_context_macro_guide);
   }
 
   return {
     ...response,
     product_surface: productSurface,
+  };
+}
+
+function compactMenuMacroGuide(guide) {
+  if (!guide || typeof guide !== "object" || Array.isArray(guide)) return guide;
+  const menu = guide.macro_menu;
+  return {
+    contract: guide.contract,
+    version: guide.version,
+    phase: guide.phase,
+    tool_surface: guide.tool_surface,
+    macro_menu: menu && typeof menu === "object"
+      ? {
+        compact: menu.compact,
+        flat: menu.flat,
+        final_target_count: menu.final_target_count,
+        visible_executable_count: menu.visible_executable_count,
+        macro_ids: menu.macro_ids,
+        rows: Array.isArray(menu.rows)
+          ? menu.rows.map((row) => ({
+            id: row.id,
+            purpose: typeof row.purpose === "string" ? row.purpose.slice(0, 320) : row.purpose,
+            risk: row.risk,
+            implementation_status: row.implementation_status,
+            expand: row.expand,
+          }))
+          : menu.rows,
+      }
+      : menu,
+    direct_template_fallback: guide.direct_template_fallback,
+    safety_boundary: guide.safety_boundary,
   };
 }
 
