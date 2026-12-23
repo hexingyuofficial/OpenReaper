@@ -617,6 +617,7 @@ function compactRequestedExpansionItem(item) {
         accepted_modes: firstTry.accepted_modes,
         public_fields: firstTry.public_fields,
         inputs: firstTry.inputs,
+        fields: firstTry.fields,
         preview_or_dry_run_mandatory: firstTry.preview_or_dry_run_mandatory,
         selector_or_ref_requirements: firstTry.selector_or_ref_requirements,
         dry_run: firstTry.dry_run,
