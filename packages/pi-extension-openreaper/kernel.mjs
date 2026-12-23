@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { getPracticalKernel, resetPracticalKernel } from "./practical-kernel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mcpRoot = path.resolve(here, "..", "mcp-server");
@@ -81,6 +82,10 @@ export async function loadMcpKernel() {
   if (cached) {
     return cached;
   }
+  if (process.env.OPENREAPER_USE_LEGACY_CORE !== "1") {
+    cached = await getPracticalKernel({ env: process.env });
+    return cached;
+  }
   const distPing = path.join(mcpRoot, "dist", "tools", "ping.js");
   try {
     cached = existsSync(distPing) ? await loadKernelFromDist() : await loadKernelFromSrc();
@@ -95,6 +100,7 @@ export async function loadMcpKernel() {
 export function resetMcpKernelCache() {
   cached = null;
   clientCache = null;
+  resetPracticalKernel();
 }
 
 export async function getBridgeClient({ env = process.env } = {}) {
@@ -102,6 +108,10 @@ export async function getBridgeClient({ env = process.env } = {}) {
     return clientCache;
   }
   const kernel = await loadMcpKernel();
+  if (process.env.OPENREAPER_USE_LEGACY_CORE !== "1") {
+    clientCache = { kernel, registry: {}, client: null, queueDir: kernel.liveBridge?.config?.transport_dir ?? null };
+    return clientCache;
+  }
   const queueDir = kernel.resolveQueueDir(env);
   const registry = new kernel.CapabilityRegistry();
   kernel.registerEnabledTemplates(

@@ -3,7 +3,8 @@ local run = os.getenv("LAB_RUN")
 if not run or not os.getenv("LAB_ROOT") then return end
 local home = assert(os.getenv("HOME"))
 local root = assert(os.getenv("LAB_ROOT"))
-local queue = os.getenv("STREETLIGHT_QUEUE_DIR")
+local transport = os.getenv("OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR")
+local bridge_script = os.getenv("OPENREAPER_LIVE_BRIDGE_SCRIPT_PATH")
 local function mark(name, value)
   local f = assert(io.open(run .. "/" .. name .. ".tmp", "w"))
   f:write(value or "ok")
@@ -16,7 +17,8 @@ local function check()
   if run:sub(1, #runtime_prefix) ~= runtime_prefix or home ~= run .. "/home" or
     reaper.GetResourcePath() ~= root .. "/profile" or
     reaper.get_ini_file():lower() ~= (root .. "/profile/REAPER.ini"):lower() then return "profile" end
-  if queue ~= run .. "/queue" then return "queue" end
+  if transport ~= run .. "/transport" then return "transport" end
+  if not bridge_script or bridge_script == "" then return "bridge_script" end
   local _, project = reaper.EnumProjects(-1, "")
   if project ~= run .. "/Studio-LAB.RPP" and project ~= run .. "/Studio-B.RPP" then return "project" end
   local info = {}
@@ -104,7 +106,7 @@ local function initialize()
       f:write(line)
       f:close()
     end
-    dofile(assert(os.getenv("LAB_BRIDGE")))
+    dofile(assert(bridge_script))
     dofile(root .. "/profile/Scripts/OpenReaper/openreaper_studio_dialog.lua")
     mark("loaded")
     if cycle then

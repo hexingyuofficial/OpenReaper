@@ -22,8 +22,8 @@ const AUDIO_ASSET_MUTATION_KEYS = [
 
 export function denyAudioAssetFileMutation(input) {
   const params =
-    input?.params && typeof input.params === "object" && !Array.isArray(input.params)
-      ? input.params
+    (input?.params ?? input?.input) && typeof (input?.params ?? input?.input) === "object" && !Array.isArray(input?.params ?? input?.input)
+      ? (input.params ?? input.input)
       : {};
   for (const key of AUDIO_ASSET_MUTATION_KEYS) {
     if (params[key]) {
@@ -113,23 +113,34 @@ async function withBridge(run) {
   }
 }
 
+function isPractical(kernel) {
+  return kernel?.mode === "practical" || kernel?.contract === "openreaper.studio.practical-kernel.v1";
+}
+
 export async function executePing(_id, _params, options = {}) {
   return withBridge(async ({ client, kernel }) => {
-    const result = await kernel.ping(client, options.timeoutMs ?? 5000);
+    const result = isPractical(kernel)
+      ? await kernel.ping()
+      : await kernel.ping(client, options.timeoutMs ?? 5000);
     return fromKernelResult(result);
   });
 }
 
 export async function executeGetState(_id, params = {}, options = {}) {
   return withBridge(async ({ client, kernel }) => {
-    const result = await kernel.getState(client, params ?? {}, options.timeoutMs ?? 5000);
+    const result = isPractical(kernel)
+      ? await kernel.getState(params ?? {})
+      : await kernel.getState(client, params ?? {}, options.timeoutMs ?? 5000);
     return fromKernelResult(result);
   });
 }
 
-export async function executeListTemplates() {
+export async function executeListTemplates(_id, params = {}) {
   return withBridge(async ({ registry, kernel }) => {
-    return fromKernelResult(kernel.listTemplates(registry));
+    const result = isPractical(kernel)
+      ? await kernel.listTemplates(params ?? {})
+      : await kernel.listTemplates(registry, params ?? {});
+    return fromKernelResult(result);
   });
 }
 
@@ -145,7 +156,14 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
     return fromKernelResult(denied);
   }
   return withBridge(async ({ client, registry, kernel }) => {
-    const result = await kernel.callTemplate(client, registry, params ?? {}, options.timeoutMs);
+    const request = {
+      ...params,
+      name: params.name ?? params.id,
+      params: params.params ?? params.input ?? {},
+    };
+    const result = isPractical(kernel)
+      ? await kernel.callTemplate(request, options.timeoutMs)
+      : await kernel.callTemplate(client, registry, request, options.timeoutMs);
     return fromKernelResult(result);
   });
 }

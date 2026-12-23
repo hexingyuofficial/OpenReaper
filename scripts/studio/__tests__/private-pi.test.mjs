@@ -208,12 +208,18 @@ describe("Studio selection snapshots", () => {
     const targets = Array.from({ length: 10 }, (_, i) => ({ guid: `{${i}}`, name: '合唱\n"track"' }));
     const text = formatStudioPromptMessage("听这几条", [{kind: "track", label: "10 条轨道", data: {targets}}]);
     expect(text).toContain("guid:{0}");
+    expect(text).toContain('"canonical_ref":"track:guid:{0}"');
+    expect(text).toContain('"selected_target_binding":{"domain":"tracks","selector":"explicit_refs"');
+    expect(text).toContain('"track:guid:{9}"');
+    expect(text).toContain('"selected_refs_complete":true');
     expect(text).toContain("guid:{1}");
-    expect(text).not.toContain("guid:{9}");
     expect(text).toContain('"partial":true');
     expect(text).toContain('"count":10');
     expect(text).not.toContain('合唱\n"track"');
     expect(targets).toHaveLength(10);
+    const small = formatStudioPromptMessage("静音这两条", [{kind: "track", label: "2 条轨道", data: {targets: targets.slice(0, 2)}}]);
+    expect(small).toContain('"selected_target_binding":{"domain":"tracks","selector":"explicit_refs","refs":["track:guid:{0}","track:guid:{1}"]');
+    expect(small).toContain('"selected_refs_complete":true');
   });
 
   it("distinguishes notes and time selection and keeps private metadata local", () => {
@@ -224,6 +230,7 @@ describe("Studio selection snapshots", () => {
     ]);
     expect(text).toContain('"startPPQ":30');
     expect(text).toContain('"start":1.25');
+    expect(text).toContain('"selected_note_set":true');
     expect(text).not.toContain("private-guid");
     expect(formatStudioPromptMessage("hello")).toBe("hello");
   });

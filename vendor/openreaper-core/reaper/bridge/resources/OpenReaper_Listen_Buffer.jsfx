@@ -1,0 +1,38 @@
+desc:OpenReaper: Listen Buffer (pass-through, 16 kHz stereo ring)
+tags: analyzer
+options:gmem=OpenReaperListenV1
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+rate = 16000;
+capacity = 96000;
+base = 16;
+total = 0;
+phase = 0;
+low0 = low1 = 0;
+gmem[0] = 1;
+gmem[1] = rate;
+gmem[2] = capacity;
+gmem[3] = total;
+
+@block
+gmem[0] = 1;
+gmem[1] = rate;
+gmem[2] = capacity;
+gmem[3] = total;
+
+@sample
+low0 += 0.60 * (spl0 - low0);
+low1 += 0.60 * (spl1 - low1);
+phase += rate / srate;
+phase >= 1 ? (
+  phase -= 1;
+  index = total % capacity;
+  gmem[base + index * 2] = low0;
+  gmem[base + index * 2 + 1] = low1;
+  total += 1;
+);

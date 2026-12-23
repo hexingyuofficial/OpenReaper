@@ -1,0 +1,4048 @@
+{
+  "contract": "openreaper.bridge_handler_registry.v1",
+  "generated_from": "Layer 4D.R transitional inventory; behavior remains in reaper/bridge/src/40-route-pack-handlers.lua.",
+  "entries": [
+    {
+      "template_id": "template.project.read_summary",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_summary"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "wave0",
+      "handler_file": "project/read_summary.lua",
+      "handler_export": "read_project_summary",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4d2/openreaper-live-bridge.test.mjs",
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.read_state",
+      "operation": {
+        "family": "query_state",
+        "name": "transport.read_state"
+      },
+      "pack": "transport",
+      "risk": "read",
+      "route": "wave0",
+      "handler_file": "transport/read_state.lua",
+      "handler_export": "read_transport_state",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4d2/openreaper-live-bridge.test.mjs",
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.core.read_openreaper_status",
+      "operation": {
+        "family": "query_state",
+        "name": "openreaper.read_status"
+      },
+      "pack": "core",
+      "risk": "read",
+      "route": "wave0",
+      "handler_file": "core/read_openreaper_status.lua",
+      "handler_export": "read_openreaper_status",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4d2/openreaper-live-bridge.test.mjs",
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.system.read_runtime_environment",
+      "operation": {
+        "family": "query_state",
+        "name": "system.runtime_environment.read"
+      },
+      "pack": "system",
+      "risk": "read",
+      "route": "wave0",
+      "handler_file": "system/read_runtime_environment.lua",
+      "handler_export": "read_runtime_environment",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4d2/openreaper-live-bridge.test.mjs",
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.system.read_resource_paths",
+      "operation": {
+        "family": "query_state",
+        "name": "system.resource_paths.read"
+      },
+      "pack": "system",
+      "risk": "read",
+      "route": "wave0",
+      "handler_file": "system/read_resource_paths.lua",
+      "handler_export": "read_resource_paths",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4d2/openreaper-live-bridge.test.mjs",
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.core.read_template_catalog_summary",
+      "operation": {
+        "family": "query_state",
+        "name": "template_catalog.read_summary"
+      },
+      "pack": "core",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "core/read_template_catalog_summary.lua",
+      "handler_export": "read_template_catalog_summary",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.core.read_last_result",
+      "operation": {
+        "family": "query_state",
+        "name": "last_result.read"
+      },
+      "pack": "core",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "core/read_last_result.lua",
+      "handler_export": "read_last_result",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.system.check_api_symbols",
+      "operation": {
+        "family": "query_state",
+        "name": "system.api_symbols.check"
+      },
+      "pack": "system",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "system/check_api_symbols.lua",
+      "handler_export": "read_api_symbols",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.read_metadata",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_metadata"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "project/read_metadata.lua",
+      "handler_export": "read_project_metadata",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.list_markers_regions",
+      "operation": {
+        "family": "query_state",
+        "name": "project.list_markers_regions"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "project/list_markers_regions.lua",
+      "handler_export": "list_markers_regions",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.read_tempo_map",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_tempo_map"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "project/read_tempo_map.lua",
+      "handler_export": "read_tempo_map",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.resolve_track_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "track.resolve_ref"
+      },
+      "pack": "tracks",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "tracks/resolve_track_ref.lua",
+      "handler_export": "resolve_track_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.resolve_item_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "items.resolve_item_ref"
+      },
+      "pack": "items",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "items/resolve_item_ref.lua",
+      "handler_export": "resolve_item_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.read_item_summary",
+      "operation": {
+        "family": "query_state",
+        "name": "items.read_item_summary"
+      },
+      "pack": "items",
+      "risk": "read",
+      "route": "wave1a-read-handlers",
+      "handler_file": "items/read_item_summary.lua",
+      "handler_export": "read_item_summary",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.read_current_project_path",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_current_project_path"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "alpha3-2c3a-project-file-read",
+      "handler_file": "project/read_file_state.lua",
+      "handler_export": "read_current_project_path",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/alpha3-2c3a-project-file-read-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.read_dirty_state",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_dirty_state"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "alpha3-2c3a-project-file-read",
+      "handler_file": "project/read_file_state.lua",
+      "handler_export": "read_dirty_state",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/alpha3-2c3a-project-file-read-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.save_current_project",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "alpha3-2c3bc-project-file-save",
+      "handler_file": "project/save_project_file.lua",
+      "handler_export": "save_current_project",
+      "artifact_policy": "none",
+      "capability": "project.save_current_project",
+      "tests": [
+        "tests/alpha3/alpha3-2c3bc-project-file-save.test.mjs",
+        "tests/alpha3/alpha3-2c3bc-project-file-save-lua-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.save_project_as",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "alpha3-2c3bc-project-file-save",
+      "handler_file": "project/save_project_file.lua",
+      "handler_export": "save_project_as",
+      "artifact_policy": "none",
+      "capability": "project.save_project_as",
+      "tests": [
+        "tests/alpha3/alpha3-2c3bc-project-file-save.test.mjs",
+        "tests/alpha3/alpha3-2c3bc-project-file-save-lua-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.set_tempo",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.set_tempo",
+      "pack": "project",
+      "risk": "write",
+      "route": "d6-project-tempo-handlers",
+      "handler_file": "project/tempo_write.lua",
+      "handler_export": "d6_project_set_tempo",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d6-project-tempo-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.set_bpm",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.set_bpm",
+      "pack": "project",
+      "risk": "write",
+      "route": "d6-project-tempo-handlers",
+      "handler_file": "project/tempo_write.lua",
+      "handler_export": "d6_project_set_bpm",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d6-project-tempo-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.set_tempo_marker",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.set_tempo_marker",
+      "pack": "project",
+      "risk": "write",
+      "route": "d6-project-tempo-handlers",
+      "handler_file": "project/tempo_write.lua",
+      "handler_export": "d6_project_set_tempo_marker",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d6-project-tempo-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.set_grid",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.set_grid",
+      "pack": "project",
+      "risk": "write",
+      "route": "d6-project-tempo-handlers",
+      "handler_file": "project/d20_project_grid_snap.lua",
+      "handler_export": "d20_project_set_grid",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d6-project-tempo-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.read_settings",
+      "operation": {
+        "family": "query_state",
+        "name": "render.settings.read"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d21-render-read-handlers",
+      "handler_file": "render/d21_render_read_route.lua",
+      "handler_export": "read_render_settings",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.resolve_bounds",
+      "operation": {
+        "family": "query_state",
+        "name": "render.bounds.resolve"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d21-render-read-handlers",
+      "handler_file": "render/d21_render_read_route.lua",
+      "handler_export": "resolve_render_bounds",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.preview_targets",
+      "operation": {
+        "family": "query_state",
+        "name": "render.targets.preview"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d21-render-read-handlers",
+      "handler_file": "render/d21_render_read_route.lua",
+      "handler_export": "preview_render_targets",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.read_region_matrix",
+      "operation": {
+        "family": "query_state",
+        "name": "render.region_matrix.read"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d21-render-read-handlers",
+      "handler_file": "render/d21_render_read_route.lua",
+      "handler_export": "read_region_render_matrix",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.list_tracks",
+      "operation": {
+        "family": "query_state",
+        "name": "tracks.list_tracks"
+      },
+      "pack": "tracks",
+      "risk": "read",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "list_tracks",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.read_mixer_controls",
+      "operation": {
+        "family": "query_state",
+        "name": "tracks.read_mixer_controls"
+      },
+      "pack": "tracks",
+      "risk": "read",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "read_mixer_controls",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.read_folder_structure",
+      "operation": {
+        "family": "query_state",
+        "name": "tracks.read_folder_structure"
+      },
+      "pack": "tracks",
+      "risk": "read",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "read_folder_structure",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_record_arm",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "track.set_record_arm",
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "set_record_arm",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_volume",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "track.set_volume",
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "set_volume",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_pan",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "track.set_pan",
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "set_pan",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_width",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "track.set_width",
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d9-tracks-mixer-handlers",
+      "handler_file": "tracks/d9_tracks_mixer_route.lua",
+      "handler_export": "set_width",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d9-tracks-mixer-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.read_track_item_overview",
+      "operation": {
+        "family": "query_state",
+        "name": "project.read_track_item_overview"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "d10-read-overview-actions-handlers",
+      "handler_file": "project/read_track_item_overview.lua",
+      "handler_export": "read_track_item_overview",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d10-read-overview-actions-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.read_custom_action_metadata",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.read_custom_action_metadata"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "d10-read-overview-actions-handlers",
+      "handler_file": "actions/read_action_metadata.lua",
+      "handler_export": "read_custom_action_metadata",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d10-read-overview-actions-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.read_cycle_action_metadata",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.read_cycle_action_metadata"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "d10-read-overview-actions-handlers",
+      "handler_file": "actions/read_action_metadata.lua",
+      "handler_export": "read_cycle_action_metadata",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d10-read-overview-actions-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.delete_marker",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.delete_marker",
+      "pack": "project",
+      "risk": "destructive",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_delete_marker",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.delete_region",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.delete_region",
+      "pack": "project",
+      "risk": "destructive",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_delete_region",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.remove_marker",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.remove_marker",
+      "pack": "project",
+      "risk": "destructive",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_remove_marker",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.remove_region",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.remove_region",
+      "pack": "project",
+      "risk": "destructive",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_remove_region",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.rename_marker",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.rename_marker",
+      "pack": "project",
+      "risk": "write",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_rename_marker",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.rename_region",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "project.rename_region",
+      "pack": "project",
+      "risk": "write",
+      "route": "d11-project-marker-region-handlers",
+      "handler_file": "project/d11_marker_region_mutations.lua",
+      "handler_export": "d11_project_rename_region",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d11-project-marker-region-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.play",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.play",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_play",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.pause",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.pause",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_pause",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.stop_playback",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.stop_playback",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_stop_playback",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_playback_rate",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.set_playback_rate",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_set_playback_rate",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.start_recording",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.start_recording",
+      "pack": "transport",
+      "risk": "write",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_start_recording",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.stop_recording",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.stop_recording",
+      "pack": "transport",
+      "risk": "write",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_stop_recording",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_record_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.set_record_mode",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_set_record_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_punch_record_range",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.set_punch_record_range",
+      "pack": "transport",
+      "risk": "safe",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_set_punch_record_range",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.schedule_recording",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "transport.schedule_recording",
+      "pack": "transport",
+      "risk": "write",
+      "route": "d12-transport-safe-handlers",
+      "handler_file": "transport/d12_transport_safe_route.lua",
+      "handler_export": "d12_transport_schedule_recording",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d12-transport-safe-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.list_selected_items",
+      "operation": {
+        "family": "query_state",
+        "name": "items.list_selected_items"
+      },
+      "pack": "items",
+      "risk": "read",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_list_selected_items",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_exact_selection",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "items.set_exact_selection",
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_exact_selection",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.list_items_on_track",
+      "operation": {
+        "family": "query_state",
+        "name": "items.list_items_on_track"
+      },
+      "pack": "items",
+      "risk": "read",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_list_items_on_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_item_volume",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_item_volume",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_item_volume"
+    },
+    {
+      "template_id": "template.items.set_item_take_controls_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_item_take_controls_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_item_take_controls_batch"
+    },
+    {
+      "template_id": "template.items.set_take_volume",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_take_volume",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_take_volume"
+    },
+    {
+      "template_id": "template.items.set_take_pan",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_take_pan",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_take_pan"
+    },
+    {
+      "template_id": "template.items.set_active_take",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/set_active_take.lua",
+      "handler_export": "set_active_take",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_active_take"
+    },
+    {
+      "template_id": "template.items.rename_take",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_rename_take",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.rename_take"
+    },
+    {
+      "template_id": "template.items.set_loop_source",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_loop_source",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_loop_source"
+    },
+    {
+      "template_id": "template.items.set_mute",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_mute",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_mute"
+    },
+    {
+      "template_id": "template.items.set_lock",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_lock",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_lock"
+    },
+    {
+      "template_id": "template.items.set_play_all_takes",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_play_all_takes",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_play_all_takes"
+    },
+    {
+      "template_id": "template.items.set_take_start_in_source",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_take_start_in_source",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_take_start_in_source"
+    },
+    {
+      "template_id": "template.items.set_channel_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_channel_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_channel_mode"
+    },
+    {
+      "template_id": "template.items.set_pitch_shift_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_pitch_shift_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_pitch_shift_mode"
+    },
+    {
+      "template_id": "template.items.set_stretch_marker_fade_size",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d13-items-core-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_stretch_marker_fade_size",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d13-items-core-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_stretch_marker_fade_size"
+    },
+    {
+      "template_id": "template.items.delete_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "destructive",
+      "route": "d14-items-delete-handlers",
+      "handler_file": "items/d14_items_delete_route.lua",
+      "handler_export": "d14_items_delete_item",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d14-items-delete-handler-expansion.test.mjs"
+      ],
+      "capability": "items.delete_item"
+    },
+    {
+      "template_id": "template.items.delete_items",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "destructive",
+      "route": "d14-items-delete-handlers",
+      "handler_file": "items/d14_items_delete_route.lua",
+      "handler_export": "d14_items_delete_items",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d14-items-delete-handler-expansion.test.mjs"
+      ],
+      "capability": "items.delete_items"
+    },
+    {
+      "template_id": "template.items.set_no_autofades",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d15-items-source-phase-handlers",
+      "handler_file": "items/d15_items_source_phase_route.lua",
+      "handler_export": "d15_items_set_no_autofades",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d15-items-source-phase-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_no_autofades"
+    },
+    {
+      "template_id": "template.items.set_invert_phase",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d15-items-source-phase-handlers",
+      "handler_file": "items/d15_items_source_phase_route.lua",
+      "handler_export": "d15_items_set_invert_phase",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d15-items-source-phase-handler-expansion.test.mjs"
+      ],
+      "capability": "items.set_invert_phase"
+    },
+    {
+      "template_id": "template.items.choose_new_source_file",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d15-items-source-phase-handlers",
+      "handler_file": "items/d15_items_source_phase_route.lua",
+      "handler_export": "d15_items_choose_new_source_file",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d15-items-source-phase-handler-expansion.test.mjs"
+      ],
+      "capability": "items.choose_new_source_file"
+    },
+    {
+      "template_id": "template.tracks.delete_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "destructive",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_delete_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "track.delete"
+    },
+    {
+      "template_id": "template.tracks.delete_tracks",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "destructive",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_delete_tracks",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "tracks.delete"
+    },
+    {
+      "template_id": "template.tracks.create_folder_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_create_folder_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "track.create_folder"
+    },
+    {
+      "template_id": "template.tracks.set_folder_depth",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_set_folder_depth",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "track.set_folder_depth"
+    },
+    {
+      "template_id": "template.tracks.move_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_move_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "track.move"
+    },
+    {
+      "template_id": "template.tracks.move_tracks",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_move_tracks",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "tracks.move"
+    },
+    {
+      "template_id": "template.tracks.nest_tracks_in_folder",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "d16-tracks-org-handlers",
+      "handler_file": "tracks/d16_tracks_org_route.lua",
+      "handler_export": "d16_tracks_nest_tracks_in_folder",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d16-tracks-org-handler-expansion.test.mjs"
+      ],
+      "capability": "tracks.nest_in_folder"
+    },
+    {
+      "template_id": "template.midi.set_notes_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "d17-midi-edit-handlers",
+      "handler_file": "midi/d17_midi_edit_route.lua",
+      "handler_export": "d17_midi_set_notes_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d17-midi-edit-handler-expansion.test.mjs"
+      ],
+      "capability": "midi.set_notes_batch"
+    },
+    {
+      "template_id": "template.midi.quantize_notes",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "d17-midi-edit-handlers",
+      "handler_file": "midi/d17_midi_edit_route.lua",
+      "handler_export": "d17_midi_quantize_notes",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d17-midi-edit-handler-expansion.test.mjs"
+      ],
+      "capability": "midi.quantize_notes"
+    },
+    {
+      "template_id": "template.midi.quantize_selected_notes",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "d17-midi-edit-handlers",
+      "handler_file": "midi/d17_midi_edit_route.lua",
+      "handler_export": "d17_midi_quantize_selected_notes",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d17-midi-edit-handler-expansion.test.mjs"
+      ],
+      "capability": "midi.quantize_selected_notes"
+    },
+    {
+      "template_id": "template.midi.set_cc_events_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "d17-midi-edit-handlers",
+      "handler_file": "midi/d17_midi_edit_route.lua",
+      "handler_export": "d17_midi_set_cc_events_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/d17-midi-edit-handler-expansion.test.mjs"
+      ],
+      "capability": "midi.set_cc_events_batch"
+    },
+    {
+      "template_id": "template.render.set_render_sample_rate",
+      "operation": {
+        "family": "run_command",
+        "name": "render.sample_rate.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d22-render-settings-write-handlers",
+      "handler_file": "render/d22_render_settings_write_route.lua",
+      "handler_export": "set_render_sample_rate",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.listen_recent_audio",
+      "operation": {
+        "family": "query_state",
+        "name": "analysis.listen_recent_audio"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/listen_recent_audio.lua",
+      "handler_export": "listen_recent_audio",
+      "artifact_policy": "none",
+      "tests": ["tests/layer4dr/bridge-handler-registry.test.mjs"]
+    },
+    {
+      "template_id": "template.analysis.analyze_items_batch",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.analyze_items_batch"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "analyze_items_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.measure_item_rms",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.measure_item_rms"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "measure_item_rms",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.measure_item_peaks",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.measure_item_peaks"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "measure_item_peaks",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.detect_item_silence",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.detect_item_silence"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "detect_item_silence",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.detect_item_transients",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.detect_item_transients"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "d27-analysis-audio-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "detect_item_transients",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_reverse",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "d28-small-handlers",
+      "handler_file": "items/d13_items_core_route.lua",
+      "handler_export": "d13_items_set_reverse",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "items.set_reverse"
+    },
+    {
+      "template_id": "template.project.set_snap",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d28-small-handlers",
+      "handler_file": "project/d20_project_grid_snap.lua",
+      "handler_export": "d20_project_set_snap",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.set_snap"
+    },
+    {
+      "template_id": "template.fx.read_video_processor_code",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.read_video_processor_code"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "d28-small-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "read_video_processor_code",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.track_mono_or_stereo_button",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "routing",
+      "risk": "write",
+      "route": "d28-small-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "track_mono_or_stereo_button",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "routing.track_mono_stereo.set"
+    },
+    {
+      "template_id": "template.render.output_absolute_path",
+      "operation": {
+        "family": "artifact_metadata",
+        "name": "render.output.absolute_path"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "output_absolute_path",
+      "artifact_policy": "metadata",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.output_file_metadata",
+      "operation": {
+        "family": "artifact_metadata",
+        "name": "render.output_file.metadata"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "output_file_metadata",
+      "artifact_policy": "metadata",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_aiff",
+      "operation": {
+        "family": "run_job",
+        "name": "render.aiff"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_aiff",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_flac",
+      "operation": {
+        "family": "run_job",
+        "name": "render.flac"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_flac",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_item",
+      "operation": {
+        "family": "run_job",
+        "name": "render.item"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_item",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_m4a",
+      "operation": {
+        "family": "run_job",
+        "name": "render.m4a"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_m4a",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_mp3",
+      "operation": {
+        "family": "run_job",
+        "name": "render.mp3"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_mp3",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_ogg",
+      "operation": {
+        "family": "run_job",
+        "name": "render.ogg"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_ogg",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_opus",
+      "operation": {
+        "family": "run_job",
+        "name": "render.opus"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_opus",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_region_with_track_filter",
+      "operation": {
+        "family": "run_job",
+        "name": "render.region_track_filter"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_region_with_track_filter",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_selected_item",
+      "operation": {
+        "family": "run_job",
+        "name": "render.selected_item"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_selected_item",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_selected_tracks",
+      "operation": {
+        "family": "run_job",
+        "name": "render.selected_tracks"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_selected_tracks",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_track_item",
+      "operation": {
+        "family": "run_job",
+        "name": "render.track_item"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "render_track_item",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.set_aiff_bit_depth",
+      "operation": {
+        "family": "run_command",
+        "name": "render.aiff_bit_depth.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "set_aiff_bit_depth",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.set_flac_compression",
+      "operation": {
+        "family": "run_command",
+        "name": "render.flac_compression.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "set_flac_compression",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.set_mp3_bitrate_or_quality",
+      "operation": {
+        "family": "run_command",
+        "name": "render.mp3_bitrate_kbps.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "set_mp3_bitrate_or_quality",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.set_ogg_quality_or_compression",
+      "operation": {
+        "family": "run_command",
+        "name": "render.ogg_quality.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "set_ogg_quality_or_compression",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.set_render_format",
+      "operation": {
+        "family": "run_command",
+        "name": "render.format.set"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d29_render_output_policy_route.lua",
+      "handler_export": "set_render_format",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_targets",
+      "operation": {
+        "family": "run_job",
+        "name": "render.targets"
+      },
+      "pack": "render",
+      "risk": "destructive",
+      "route": "d29-render-output-policy-handlers",
+      "handler_file": "render/d31_render_targets_route.lua",
+      "handler_export": "d31_render_targets",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.activate_project_tab",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "safe",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "activate_project_tab",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.activate_project_tab"
+    },
+    {
+      "template_id": "template.project.create_project_tab",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "create_project_tab",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.create_project_tab"
+    },
+    {
+      "template_id": "template.project.create_subproject",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "create_subproject",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.create_subproject"
+    },
+    {
+      "template_id": "template.project.insert_subproject_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "insert_subproject_item",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.insert_subproject_item"
+    },
+    {
+      "template_id": "template.project.list_open_projects",
+      "operation": {
+        "family": "query_state",
+        "name": "project.list_open_projects"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "list_open_projects",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.open_project_in_tab",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "open_project_in_tab",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.open_project_in_tab"
+    },
+    {
+      "template_id": "template.project.render_or_update_subproject",
+      "operation": {
+        "family": "run_job",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "d30-project-container-handlers",
+      "handler_file": "project/d30_project_container_route.lua",
+      "handler_export": "render_or_update_subproject",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ],
+      "capability": "project.render_or_update_subproject"
+    },
+    {
+      "template_id": "template.actions.resolve_named_command",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.resolve_named_command"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/resolve_named_command.lua",
+      "handler_export": "resolve_named_command",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.read_action_metadata",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.read_action_metadata"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/read_action_metadata.lua",
+      "handler_export": "read_action_metadata",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.read_action_toggle_state",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.read_action_toggle_state"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/read_action_toggle_state.lua",
+      "handler_export": "read_action_toggle_state",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.read_action_shortcuts",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.read_action_shortcuts"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/read_action_shortcuts.lua",
+      "handler_export": "read_action_shortcuts",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.parse_marker_action_text",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.parse_marker_action_text"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/parse_marker_action_text.lua",
+      "handler_export": "parse_marker_action_text",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.actions.search_action_commands",
+      "operation": {
+        "family": "query_state",
+        "name": "actions.search_action_commands"
+      },
+      "pack": "actions",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "actions/search_action_commands.lua",
+      "handler_export": "search_action_commands",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.resolve_midi_take_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.resolve_midi_take_ref"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/resolve_midi_take_ref.lua",
+      "handler_export": "resolve_midi_take_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.read_take_event_counts",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.read_take_event_counts"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/read_take_event_counts.lua",
+      "handler_export": "read_take_event_counts",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.list_take_notes",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.list_take_notes"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/list_take_notes.lua",
+      "handler_export": "list_take_notes",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.list_take_cc_events",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.list_take_cc_events"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/list_take_cc_events.lua",
+      "handler_export": "list_take_cc_events",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.list_take_text_sysex_events",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.list_take_text_sysex_events"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/list_take_text_sysex_events.lua",
+      "handler_export": "list_take_text_sysex_events",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.read_take_grid",
+      "operation": {
+        "family": "query_state",
+        "name": "midi.read_take_grid"
+      },
+      "pack": "midi",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "midi/read_take_grid.lua",
+      "handler_export": "read_take_grid",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.probe_file",
+      "operation": {
+        "family": "query_state",
+        "name": "media.file.probe"
+      },
+      "pack": "media",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "media/probe_file.lua",
+      "handler_export": "probe_media_file",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.read_take_source",
+      "operation": {
+        "family": "query_state",
+        "name": "media.take_source.read"
+      },
+      "pack": "media",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "media/read_take_source.lua",
+      "handler_export": "read_take_source",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.read_project_media_files",
+      "operation": {
+        "family": "query_state",
+        "name": "media.project_files.read"
+      },
+      "pack": "media",
+      "risk": "read",
+      "route": "read-b",
+      "handler_file": "media/read_project_media_files.lua",
+      "handler_export": "read_project_media_files",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/read-b-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.list_folder_media_files",
+      "operation": {
+        "family": "query_state",
+        "name": "media.folder_media.list"
+      },
+      "pack": "media",
+      "risk": "read",
+      "route": "e3-media-live-handlers",
+      "handler_file": "media/e3_media_route.lua",
+      "handler_export": "list_folder_media_files",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e3-media-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.import_file_to_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "media.import_file_to_track",
+      "pack": "media",
+      "risk": "write",
+      "route": "e3-media-live-handlers",
+      "handler_file": "media/e3_media_route.lua",
+      "handler_export": "import_file_to_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e3-media-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.import_file_section_to_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "media.import_file_section_to_track",
+      "pack": "media",
+      "risk": "write",
+      "route": "e3-media-live-handlers",
+      "handler_file": "media/e3_media_route.lua",
+      "handler_export": "import_file_section_to_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e3-media-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.import_files_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "media.import_files_batch",
+      "pack": "media",
+      "risk": "write",
+      "route": "e3-media-live-handlers",
+      "handler_file": "media/e3_media_route.lua",
+      "handler_export": "import_files_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e3-media-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.media.relink_take_source",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "media.relink_take_source",
+      "pack": "media",
+      "risk": "write",
+      "route": "e3-media-live-handlers",
+      "handler_file": "media/e3_media_route.lua",
+      "handler_export": "relink_take_source",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e3-media-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.copy_item_to_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "item.copy_to_track",
+      "pack": "items",
+      "risk": "write",
+      "route": "e4-item-live-handlers",
+      "handler_file": "items/e4_item_route.lua",
+      "handler_export": "copy_item_to_track",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e4-item-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.split_item_at_time",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "items.split_item_at_time",
+      "pack": "items",
+      "risk": "write",
+      "route": "e4-item-live-handlers",
+      "handler_file": "items/e4_item_route.lua",
+      "handler_export": "split_item_at_time",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e4-item-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_take_playrate",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "items.set_take_playrate",
+      "pack": "items",
+      "risk": "write",
+      "route": "e4-item-live-handlers",
+      "handler_file": "items/e4_item_route.lua",
+      "handler_export": "set_take_playrate",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e4-item-live-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.read_track_routing",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.track.read"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-r1-routing-read-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_track_routing",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-r1-routing-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.resolve_send_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.send.resolve_ref"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-r1-routing-read-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "resolve_send_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-r1-routing-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.list_track_hardware_outputs",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.track_hardware_outputs.list"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-r1-routing-read-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "list_track_hardware_outputs",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-r1-routing-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.read_project_routing_graph",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.project_graph.read"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-r1-routing-read-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_project_routing_graph",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-r1-routing-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.list_available_audio_outputs",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.audio_outputs.list"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-r1-routing-read-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "list_available_audio_outputs",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-r1-routing-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.create_track_send",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.create",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "create_track_send",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_volume",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_volume",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_volume",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_pan",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_pan",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_pan",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_mute",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_mute",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_mute",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_mode",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_master_parent_send",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.master_parent.set",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_master_parent_send",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_track_channel_count",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.track_channels.set",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_track_channel_count",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_track_hardware_output",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.track_hardware_output.set",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_track_hardware_output",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.remove_track_hardware_output",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.track_hardware_output.remove",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "remove_track_hardware_output",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_audio_channels",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.audio_channels.set",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_audio_channels",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_phase",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_phase",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_phase",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_mono",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.set_mono",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_mono",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.set_send_midi_channels",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "routing.send.midi_channels.set",
+      "pack": "routing",
+      "risk": "write",
+      "route": "e5-routing-write-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_midi_channels",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-write-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.read_fx_pin_mapping",
+      "operation": {
+        "family": "query_state",
+        "name": "routing.fx_pin_mapping.read"
+      },
+      "pack": "routing",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_fx_pin_mapping",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.resolve_envelope_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.resolve_envelope_ref"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "resolve_envelope_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.list_project_envelopes",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.project_envelopes.list"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "list_project_envelopes",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.read_envelope_summary",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.read_envelope_summary"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_envelope_summary",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.read_envelope_points",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.read_envelope_points"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_envelope_points",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.evaluate_envelope_at_time",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.evaluate_envelope_at_time"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "evaluate_envelope_at_time",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.set_envelope_lane_state",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.set_envelope_lane_state",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_envelope_lane_state",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.insert_envelope_point",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.insert_envelope_point",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "insert_envelope_point",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.set_track_automation_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.set_track_automation_mode",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_track_automation_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.read_track_automation_mode",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.read_track_automation_mode"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_track_automation_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.read_automation_items",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.read_automation_items"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "read_automation_items",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.set_envelope_point",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.set_envelope_point",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_envelope_point",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.insert_envelope_points_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.insert_envelope_points_batch",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "insert_envelope_points_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.delete_envelope_points",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.delete_envelope_points",
+      "pack": "automation",
+      "risk": "destructive",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "delete_envelope_points",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.set_send_automation_mode",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.set_send_automation_mode",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_send_automation_mode",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.create_automation_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.create_automation_item",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "create_automation_item",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.set_automation_item_bounds",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.set_automation_item_bounds",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "set_automation_item_bounds",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.delete_automation_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.delete_automation_item",
+      "pack": "automation",
+      "risk": "destructive",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "delete_automation_item",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.resolve_send_envelope",
+      "operation": {
+        "family": "query_state",
+        "name": "automation.resolve_send_envelope"
+      },
+      "pack": "automation",
+      "risk": "read",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "resolve_send_envelope",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.ensure_fx_parameter_envelope",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.ensure_fx_parameter_envelope",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "ensure_fx_parameter_envelope",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.insert_fx_parameter_envelope_points",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.insert_fx_parameter_envelope_points",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "insert_fx_parameter_envelope_points",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.insert_fx_parameter_envelope_points_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.insert_fx_parameter_envelope_points_batch",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "insert_fx_parameter_envelope_points_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.insert_sine_wave_points",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "automation.insert_sine_wave_points",
+      "pack": "automation",
+      "risk": "write",
+      "route": "e5-routing-automation-extra-handlers",
+      "handler_file": "routing/e5_r1_routing_read_route.lua",
+      "handler_export": "insert_sine_wave_points",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e5-routing-automation-extra-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.resolve_fx_ref",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.resolve_ref"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "resolve_fx_ref",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.list_track_fx_chain",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.list_track_chain"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "list_track_fx_chain",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.list_take_fx_chain",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.list_take_chain"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "list_take_fx_chain",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.read_fx_summary",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.read_summary"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "read_fx_summary",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.list_fx_parameters",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.list_parameters"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "list_fx_parameters",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.read_fx_parameter",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.read_parameter"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "read_fx_parameter",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.parameter_to_envelope_mapping",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.parameter_to_envelope_mapping"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "e2-fx-l1-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "parameter_to_envelope_mapping",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.add_track_fx",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.add_track",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "add_track_fx",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.add_take_fx",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.add_take",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "add_take_fx",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_fx_bypass",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_bypass",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "set_fx_bypass",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_fx_parameter_normalized",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_parameter_normalized",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "set_fx_parameter_normalized",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_parameter_assignments_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_parameter_assignments_batch",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "e2_fx_parameter_assignments_batch",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_reaeq_bands",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_reaeq_bands",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "e2_fx_set_reaeq_bands",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_fx_preset_by_name",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_preset_by_name",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "set_fx_preset_by_name",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.set_fx_preset_by_index",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.set_preset_by_index",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "set_fx_preset_by_index",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.reorder_fx",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "capability": "fx.reorder",
+      "pack": "fx",
+      "risk": "write",
+      "route": "e2-fx-b1-write-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "reorder_fx",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dx/e2-fx-l1-read-handler-expansion.test.mjs",
+        "tests/layer4dx/e2-fx-native-batch-handler.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.search_installed_fx",
+      "operation": {
+        "family": "query_state",
+        "name": "fx.installed.search"
+      },
+      "pack": "fx",
+      "risk": "read",
+      "route": "d23-fx-discovery-read-handlers",
+      "handler_file": "fx/e2_fx_l1_read_route.lua",
+      "handler_export": "search_installed_fx",
+      "artifact_policy": "none",
+      "tests": [
+        "tests/layer4dr/bridge-handler-registry.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.detect_loop_candidates",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.detect_loop_candidates"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "analysis/detect_loop_candidates.lua",
+      "handler_export": "detect_loop_candidates",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.measure_loop_click_risk",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.measure_loop_click_risk"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "analysis/measure_loop_click_risk.lua",
+      "handler_export": "measure_loop_click_risk",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.analysis.create_loop_qa_report",
+      "operation": {
+        "family": "run_job",
+        "name": "analysis.create_loop_qa_report"
+      },
+      "pack": "analysis",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "analysis/create_loop_qa_report.lua",
+      "handler_export": "create_loop_qa_report",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.create_cleanup_report",
+      "operation": {
+        "family": "run_job",
+        "name": "project.create_cleanup_report"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "project/create_cleanup_report.lua",
+      "handler_export": "create_cleanup_report",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.create_project_map_snapshot",
+      "operation": {
+        "family": "run_job",
+        "name": "project.create_project_map_snapshot"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "project/create_cleanup_report.lua",
+      "handler_export": "create_project_map_snapshot",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.create_observation_bundle",
+      "operation": {
+        "family": "run_job",
+        "name": "project.create_observation_bundle"
+      },
+      "pack": "project",
+      "risk": "read",
+      "route": "first-real-a1",
+      "handler_file": "project/create_cleanup_report.lua",
+      "handler_export": "create_observation_bundle",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a1-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.render_region_wav",
+      "operation": {
+        "family": "run_job",
+        "name": "render.region_wav"
+      },
+      "pack": "render",
+      "risk": "write",
+      "route": "first-real-a2-render",
+      "handler_file": "render/render_region_wav.lua",
+      "handler_export": "render_region_wav",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a2-render-route.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.render.create_delivery_report",
+      "operation": {
+        "family": "run_job",
+        "name": "render.delivery_report.create"
+      },
+      "pack": "render",
+      "risk": "read",
+      "route": "first-real-a2-render",
+      "handler_file": "render/create_delivery_report.lua",
+      "handler_export": "create_delivery_report",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a2-render-route.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.create_layer_report",
+      "operation": {
+        "family": "run_job",
+        "name": "items.create_layer_report"
+      },
+      "pack": "items",
+      "risk": "read",
+      "route": "first-real-a3-layer-report",
+      "handler_file": "items/create_layer_report.lua",
+      "handler_export": "create_layer_report",
+      "artifact_policy": "write",
+      "tests": [
+        "tests/layer4dx/first-real-a3-layer-report-route.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.set_metadata_field",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "project/set_metadata_field.lua",
+      "handler_export": "safe_write_project_metadata",
+      "artifact_policy": "none",
+      "capability": "project.set_metadata_field",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.create_marker",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "project/create_marker.lua",
+      "handler_export": "safe_write_create_marker",
+      "artifact_policy": "none",
+      "capability": "project.create_marker",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.project.create_region",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "project",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "project/create_region.lua",
+      "handler_export": "safe_write_create_region",
+      "artifact_policy": "none",
+      "capability": "project.create_region",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.create_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/create_track.lua",
+      "handler_export": "safe_write_create_track",
+      "artifact_policy": "none",
+      "capability": "track.create",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.rename_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/rename_track.lua",
+      "handler_export": "safe_write_rename_track",
+      "artifact_policy": "none",
+      "capability": "track.rename",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_color",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/set_color.lua",
+      "handler_export": "safe_write_set_track_color",
+      "artifact_policy": "none",
+      "capability": "track.set_color",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.select_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/select_track.lua",
+      "handler_export": "safe_write_select_track",
+      "artifact_policy": "none",
+      "capability": "track.select",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_mute",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/set_mute.lua",
+      "handler_export": "safe_write_set_track_mute",
+      "artifact_policy": "none",
+      "capability": "track.set_mute",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.set_solo",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "tracks/set_solo.lua",
+      "handler_export": "safe_write_set_track_solo",
+      "artifact_policy": "none",
+      "capability": "track.set_solo",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_edit_cursor",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/set_edit_cursor.lua",
+      "handler_export": "safe_write_transport_set_edit_cursor",
+      "artifact_policy": "none",
+      "capability": "transport.set_edit_cursor",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_time_selection",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/set_time_selection.lua",
+      "handler_export": "safe_write_transport_set_time_selection",
+      "artifact_policy": "none",
+      "capability": "transport.set_time_selection",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.clear_time_selection",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/clear_time_selection.lua",
+      "handler_export": "safe_write_transport_clear_time_selection",
+      "artifact_policy": "none",
+      "capability": "transport.clear_time_selection",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_loop_points",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/set_loop_points.lua",
+      "handler_export": "safe_write_transport_set_loop_points",
+      "artifact_policy": "none",
+      "capability": "transport.set_loop_points",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.clear_loop_points",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/clear_loop_points.lua",
+      "handler_export": "safe_write_transport_clear_loop_points",
+      "artifact_policy": "none",
+      "capability": "transport.clear_loop_points",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.transport.set_repeat",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "transport",
+      "risk": "safe",
+      "route": "safe-write-a",
+      "handler_file": "transport/set_repeat.lua",
+      "handler_export": "safe_write_transport_set_repeat",
+      "artifact_policy": "none",
+      "capability": "transport.set_repeat",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.move_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "items/move_item.lua",
+      "handler_export": "safe_write_move_item",
+      "artifact_policy": "none",
+      "capability": "items.move_item",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.trim_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "items/trim_item.lua",
+      "handler_export": "safe_write_trim_item",
+      "artifact_policy": "none",
+      "capability": "items.trim_item",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_item_fades",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "items/set_item_fades.lua",
+      "handler_export": "safe_write_set_item_fades",
+      "artifact_policy": "none",
+      "capability": "items.set_item_fades",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_take_pitch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "items/set_take_pitch.lua",
+      "handler_export": "safe_write_set_take_pitch",
+      "artifact_policy": "none",
+      "capability": "items.set_take_pitch",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.set_item_snap_offset",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "items/set_item_snap_offset.lua",
+      "handler_export": "safe_write_set_item_snap_offset",
+      "artifact_policy": "none",
+      "capability": "items.set_item_snap_offset",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.create_midi_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "midi/create_midi_item.lua",
+      "handler_export": "safe_write_create_midi_item",
+      "artifact_policy": "none",
+      "capability": "midi.create_midi_item",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.insert_notes_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "midi/insert_notes_batch.lua",
+      "handler_export": "safe_write_insert_notes_batch",
+      "artifact_policy": "none",
+      "capability": "midi.insert_notes_batch",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.insert_cc_batch",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "midi/insert_cc_batch.lua",
+      "handler_export": "safe_write_insert_cc_batch",
+      "artifact_policy": "none",
+      "capability": "midi.insert_cc_batch",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.midi.insert_text_sysex_events",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "midi",
+      "risk": "write",
+      "route": "safe-write-a",
+      "handler_file": "midi/insert_text_sysex_events.lua",
+      "handler_export": "safe_write_insert_text_sysex_events",
+      "artifact_policy": "none",
+      "capability": "midi.insert_text_sysex_events",
+      "tests": [
+        "tests/layer4dx/safe-write-a-handler-expansion.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.fx.delete_fx",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "fx",
+      "risk": "destructive",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "fx/delete_fx.lua",
+      "handler_export": "alpha33_delete_fx",
+      "artifact_policy": "none",
+      "capability": "fx.delete_fx",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.routing.remove_send",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "routing",
+      "risk": "destructive",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "routing/remove_send.lua",
+      "handler_export": "alpha33_remove_send",
+      "artifact_policy": "none",
+      "capability": "routing.remove_send",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.move_item_to_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "write",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "items/move_item_to_track.lua",
+      "handler_export": "alpha33_move_item_to_track",
+      "artifact_policy": "none",
+      "capability": "items.move_item_to_track",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.glue_item",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "destructive",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "items/glue_item.lua",
+      "handler_export": "alpha33_glue_item",
+      "artifact_policy": "none",
+      "capability": "items.glue_item",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.freeze_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "write",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "tracks/freeze_track.lua",
+      "handler_export": "alpha33_freeze_track",
+      "artifact_policy": "none",
+      "capability": "tracks.freeze_track",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.tracks.unfreeze_track",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "tracks",
+      "risk": "destructive",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "tracks/unfreeze_track.lua",
+      "handler_export": "alpha33_unfreeze_track",
+      "artifact_policy": "none",
+      "capability": "tracks.unfreeze_track",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.automation.ensure_take_pitch_envelope",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "automation",
+      "risk": "write",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "automation/ensure_take_pitch_envelope.lua",
+      "handler_export": "alpha33_ensure_take_pitch_envelope",
+      "artifact_policy": "none",
+      "capability": "automation.ensure_take_pitch_envelope",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    },
+    {
+      "template_id": "template.items.split_item_by_silence",
+      "operation": {
+        "family": "run_command",
+        "name": "template.execute"
+      },
+      "pack": "items",
+      "risk": "destructive",
+      "route": "alpha3-3-lifecycle-atom-handlers",
+      "handler_file": "analysis/d27_item_audio_analysis.lua",
+      "handler_export": "alpha33_split_item_by_silence",
+      "artifact_policy": "none",
+      "capability": "items.split_item_by_silence",
+      "tests": [
+        "tests/layer4dx/alpha3-3-lifecycle-atom-handler-truth.test.mjs"
+      ]
+    }
+  ]
+}

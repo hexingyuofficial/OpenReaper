@@ -42,7 +42,10 @@ async function schemas() {
   const Type = await typebox();
   if (Type?.Object && Type?.String && Type?.Number && Type?.Optional) {
     return {
-      ping: Type.Object({}),
+      // Some lightweight models emit a harmless placeholder for an empty
+      // tool call. Accept it so a benign schema mismatch does not consume a
+      // whole turn before the real Bridge probe.
+      ping: Type.Object({ _placeholder: Type.Optional(Type.String()) }),
       getState: Type.Object({
         scope: Type.Optional(Type.String()),
         limit: Type.Optional(Type.Number()),
@@ -50,16 +53,37 @@ async function schemas() {
         artifact_ref: Type.Optional(Type.String()),
         view: Type.Optional(Type.String()),
       }),
-      list: Type.Object({}),
+      list: Type.Object({
+        surface: Type.Optional(Type.String()),
+        query: Type.Optional(Type.String()),
+        pack: Type.Optional(Type.String()),
+        ids: Type.Optional(Type.Array(Type.String())),
+        fields: Type.Optional(Type.Array(Type.String())),
+        tags: Type.Optional(Type.Array(Type.String())),
+        lifecycle: Type.Optional(Type.String()),
+        risk: Type.Optional(Type.String()),
+        entity_kind: Type.Optional(Type.String()),
+        limit: Type.Optional(Type.Number()),
+        cursor: Type.Optional(Type.String()),
+      }),
       callTemplate: Type.Object({
-        name: Type.String(),
+        name: Type.Optional(Type.String()),
+        id: Type.Optional(Type.String()),
         params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+        input: Type.Optional(Type.Object({}, { additionalProperties: true })),
+        refs: Type.Optional(Type.Object({}, { additionalProperties: true })),
+        context: Type.Optional(Type.Object({}, { additionalProperties: true })),
+        budget: Type.Optional(Type.Object({}, { additionalProperties: true })),
         idempotency_key: Type.Optional(Type.String()),
       }),
     };
   }
   return {
-    ping: EMPTY_OBJECT_SCHEMA,
+    ping: {
+      type: "object",
+      properties: { _placeholder: { type: "string" } },
+      additionalProperties: false,
+    },
     getState: {
       type: "object",
       properties: {
@@ -71,15 +95,35 @@ async function schemas() {
       },
       additionalProperties: false,
     },
-    list: EMPTY_OBJECT_SCHEMA,
+    list: {
+      type: "object",
+      properties: {
+        surface: { type: "string", enum: ["catalog", "executable"] },
+        query: { type: "string" },
+        pack: { type: "string" },
+        ids: { type: "array", items: { type: "string" } },
+        fields: { type: "array", items: { type: "string" } },
+        tags: { type: "array", items: { type: "string" } },
+        lifecycle: { type: "string" },
+        risk: { type: "string" },
+        entity_kind: { type: "string" },
+        limit: { type: "number" },
+        cursor: { type: "string" },
+      },
+      additionalProperties: false,
+    },
     callTemplate: {
       type: "object",
       properties: {
         name: { type: "string" },
+        id: { type: "string" },
         params: { type: "object" },
+        input: { type: "object" },
+        refs: { type: "object" },
+        context: { type: "object" },
+        budget: { type: "object" },
         idempotency_key: { type: "string" },
       },
-      required: ["name"],
       additionalProperties: false,
     },
   };

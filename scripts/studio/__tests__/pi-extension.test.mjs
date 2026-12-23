@@ -155,7 +155,7 @@ describe("OpenReaper Pi extension tools", () => {
     expect(payload.ok, payload.error?.message).toBe(true);
     expect(Array.isArray(payload.result.templates)).toBe(true);
     expect(payload.result.templates.length).toBeGreaterThan(0);
-    expect(payload.result.templates.some((t) => t.name === "media_import")).toBe(true);
+    expect(payload.result.templates.some((t) => t.id === "macro.media.place_assets")).toBe(true);
   });
 
   it("refuses rename/move of original audio asset files", async () => {
@@ -266,7 +266,7 @@ describe("Pi flags never use --no-tools", () => {
 });
 
 describe("Studio contract + no mcp.json writes", () => {
-  it("installs only the concise AGENTS.md contract and preserves user edits", async () => {
+  it("installs the Studio contract with the generated Core capability index and preserves user edits", async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), "or-contract-"));
     const workspaceDir = path.join(tmp, "workspace");
     try {
@@ -280,7 +280,8 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(agents).toMatch(/openreaper_get_state/);
       expect(agents).toMatch(/reaper\/packs/);
       expect(agents).toMatch(/不重命名、移动或删除原音频/);
-      expect(agents.length).toBeLessThan(1200);
+      expect(agents.length).toBeLessThan(16_384);
+      expect((agents.match(/template\.[^=\s|]+=/g) ?? []).length).toBe(243);
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
       const second = await installStudioWorkspaceContract({

@@ -48,6 +48,7 @@ git ls-remote origin refs/heads/codex/dev-handoff
 
 ## 工程入口
 
-- 先做 REAPER 内的 Studio。面板在 scripts/studio/reaper/dialog，Pi 会话与流式传输在 scripts/studio/lib/agent-seam。原生工具通过 packages/pi-extension-openreaper、文件队列和 reaper/streetlight_bridge.lua 通信。MCP 保持独立兼容。
+- 先做 REAPER 内的 Studio。面板在 scripts/studio/reaper/dialog，Pi 会话与流式传输在 scripts/studio/lib/agent-seam。Studio 原生工具与外部 MCP 共用 practical core：Bridge 是 vendor/openreaper-core/reaper/bridge/openreaper-live-bridge.lua，协议为 foundation.bridge.v1。
+- core 源码放在相邻的 /Users/Zhuanz/openreaper-core 独立 checkout；在当前仓库执行 npm run core:sync，再用 npm run core:verify。只同步 core:sync 指定路径，不合并两个仓库；main 不改。Studio 外壳保留，旧 TypeScript kernel 仅用 OPENREAPER_USE_LEGACY_CORE=1 临时回滚。
 - 先验证选中即引用、A/B 工程隔离、模型流式回复和一次撤销。重点继续跨重启会话恢复、停止生成和断线恢复，再推进局部编辑与按需听音。状态和下一步只更新产品总览的对应段落，遵守其中的文档上限。
 - 不关闭用户的 REAPER，不使用默认队列做实验，不自动处理许可、缺媒体和工程设置弹窗。真机测试只用独立配置和素材副本。发行包连接已有进程曾超时，不要用 studio:start 替代隔离入口。

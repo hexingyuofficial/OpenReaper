@@ -1,0 +1,36 @@
+{
+  "contract": "openreaper.core.sync.v1",
+  "source": {
+    "repository": "https://github.com/hexingyuofficial/OpenReaper.git",
+    "branch": "codex/practical-discovery-fallback",
+    "commit": "5bab42962369dceff5e8571856093072f663b57d"
+  },
+  "synced_at": "2026-12-23T11:38:18.605Z",
+  "template_count": 243,
+  "pack_counts": {
+    "project": 33,
+    "tracks": 23,
+    "items": 37,
+    "transport": 16,
+    "analysis": 9,
+    "render": 26,
+    "media": 8,
+    "fx": 19,
+    "routing": 21,
+    "automation": 23,
+    "midi": 14,
+    "actions": 8,
+    "core": 3,
+    "system": 3
+  },
+  "source_paths": [
+    "package.json",
+    "packages/core/src",
+    "packages/mcp-server/src",
+    "docs/AGENT_START_HERE.md",
+    "reaper/bridge",
+    "reaper/actions",
+    "recipes"
+  ],
+  "sync_policy": "replace-vendor-after-validation"
+}

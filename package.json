@@ -17,6 +17,8 @@
     "clean": "tsc -b --clean",
     "setup": "node scripts/setup.mjs",
     "setup:beginner": "node scripts/install.mjs",
+    "core:sync": "node scripts/sync-openreaper-core.mjs",
+    "core:verify": "node scripts/verify-openreaper-core.mjs",
     "scaffold:template": "node scripts/scaffold-template.mjs",
     "check:manifest": "npm run build --silent && node scripts/manifest-alignment.mjs",
     "check:template-authoring": "npm run build --silent && node scripts/template-authoring-lint.mjs",

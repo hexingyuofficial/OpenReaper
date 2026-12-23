@@ -155,8 +155,18 @@ def session(root, node, pi, mode, online=False):
     (studio / "pi/agent").mkdir(parents=True, exist_ok=True)
     (studio / "pi/sessions").mkdir(parents=True, exist_ok=True)
     (studio / "workspace").mkdir(parents=True, exist_ok=True)
-    queue = run / "queue"
-    queue.mkdir()
+    # The practical core uses its own foundation.bridge.v1 transport. Keep
+    # every session under a fresh directory so the Lab can never consume a
+    # request or heartbeat from another REAPER instance.
+    transport = run / "transport"
+    for folder in (transport, transport / "requests", transport / "results", transport / "claims"):
+        folder.mkdir()
+    project_index = run / "project-index"
+    project_index.mkdir()
+    artifact_root = run / "artifacts"
+    artifact_root.mkdir()
+    render_root = run / "renders"
+    render_root.mkdir()
     print("实验目录", run, flush=True)
     copied_model_files = []
     if online:
@@ -189,9 +199,21 @@ def session(root, node, pi, mode, online=False):
             samples = (int(12000 * math.sin(2 * math.pi * 440 * i / sample_rate))
                        for i in range(sample_rate * 2))
             audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
+    bridge_script = repo / "vendor/openreaper-core/reaper/bridge/openreaper-live-bridge.lua"
+    require(bridge_script.is_file(), "缺少 practical OpenReaper live Bridge，请先运行 npm run core:sync")
+    bridge_owner = "openreaper-lab-" + workspace
     env = dict(HOME=str(home), TMPDIR=str(run), PATH=str(node.parent) + ":/usr/bin:/bin:/usr/sbin:/sbin",
-               LANG="en_US.UTF-8", STREETLIGHT_QUEUE_DIR=str(queue), LAB_ROOT=str(root), LAB_RUN=str(run),
-               LAB_BRIDGE=str(repo / "reaper/streetlight_bridge.lua"), LAB_CYCLE="1" if cycle else "0",
+               LANG="en_US.UTF-8", LAB_ROOT=str(root), LAB_RUN=str(run),
+               OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR=str(transport),
+               OPENREAPER_LIVE_BRIDGE_SCRIPT_PATH=str(bridge_script),
+               OPENREAPER_LIVE_BRIDGE_OWNER=bridge_owner,
+               OPENREAPER_LIVE_BRIDGE_GENERATION="1",
+               OPENREAPER_PROJECT_INDEX_STATE_ROOT=str(project_index),
+               OPENREAPER_PROJECT_INDEX_LOGICAL_SESSION_KEY="lab-" + workspace,
+               OPENREAPER_ARTIFACT_ROOT=str(artifact_root),
+               OPENREAPER_LIVE_SMOKE_ARTIFACT_ROOT=str(artifact_root),
+               OPENREAPER_LIVE_SMOKE_RENDER_ROOT=str(render_root),
+               LAB_BRIDGE=str(bridge_script), LAB_CYCLE="1" if cycle else "0",
                OPENREAPER_STUDIO_PI_BIN=str(pi), OPENREAPER_STUDIO_PI_ROOT=str(studio / "pi"),
                OPENREAPER_STUDIO_WORKSPACE=str(studio / "workspace"),
                OPENREAPER_STUDIO_PI_EXTENSION=str(source / "readonly.mjs"),
@@ -234,8 +256,9 @@ def session(root, node, pi, mode, online=False):
         if mode == "check":
             probe = """import {getBridgeClient} from './packages/pi-extension-openreaper/kernel.mjs';
 const c=await getBridgeClient();
-if(c.queueDir!==process.env.LAB_RUN+'/queue') throw Error('queue');
-await c.getClient();
+if(c.queueDir!==process.env.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR) throw Error('transport');
+const catalog=await c.kernel.listTemplates({surface:'catalog',limit:1});
+if(!catalog.ok || !catalog.result?.count) throw Error('catalog');
 process.env.OPENREAPER_STUDIO_SCOPE_FILE=process.env.LAB_RUN+'/check.scope';
 const {default:register}=await import('./scripts/studio/lab/readonly.mjs');
 const names=[];
@@ -243,7 +266,7 @@ await register({registerTool(tool){names.push(tool.name)}});
 if(!names.includes('openreaper_get_state') || !names.includes('openreaper_propose_edit') ||
    names.includes('openreaper_call_template')) throw Error('tool scope');"""
             sp.run([node, "--input-type=module", "-e", probe], env=env, cwd=repo, check=True, timeout=15)
-            print("独立队列及工具注册检查通过。未启动 REAPER 或调用模型。")
+            print("独立 practical transport 及工具注册检查通过。未启动 REAPER 或调用模型。")
             return
         face.write_text(json.dumps(dict(contract="openreaper.studio.face_config.v1",
             nodeCommand=str(node), piBridgeScript=str(scripts / "studio-pi-send.mjs"),
@@ -254,8 +277,9 @@ if(!names.includes('openreaper_get_state') || !names.includes('openreaper_propos
         probe = """import {executePing,executeGetState} from './packages/pi-extension-openreaper/tools.mjs';
 const read=async p=>JSON.parse((await p).content[0].text);
 if(!(await read(executePing())).ok) throw Error('ping');
-const tracks=(await read(executeGetState('lab',{scope:'tracks',limit:3}))).result?.tracks;
-if(!Array.isArray(tracks?.items)) throw Error('tracks');
+const state=await read(executeGetState('lab',{scope:'tracks',limit:3}));
+const tracks=state.result?.tracks;
+if(!Array.isArray(tracks?.items)) throw Error('tracks '+JSON.stringify(state).slice(0,1200));
 if(process.env.LAB_CYCLE==='1' && tracks.items.map(t=>t.name).join('|')!=='LAB - Vocal|LAB - Piano') throw Error('fixture');"""
         sp.run([node, "--input-type=module", "-e", probe], env=env, cwd=repo, check=True, timeout=18)
         print("面板与轨道查询已就绪", flush=True)

@@ -10,6 +10,7 @@ import {
 } from "./pi-jsonl.mjs";
 import { withBuiltinCommandFallback } from "./pi-command-hints.mjs";
 import { watchReaperPeer } from "../orchestration/steward.mjs";
+import { executeListTemplates } from "../../../../packages/pi-extension-openreaper/tools.mjs";
 
 /**
  * Start a loopback HTTP shim in front of `pi --mode rpc` (stdio JSONL).
@@ -89,6 +90,26 @@ export async function startPiRpcHost({
       });
       req.on("error", reject);
     });
+  }
+
+  async function localCoreRouteHint(message) {
+    if (typeof message !== "string" || message.trim() === "") return null;
+    try {
+      // Discovery is in-process and does not touch Bridge or REAPER. Give the
+      // private Agent the Core's ranked route before it starts reasoning so a
+      // known read or bounded operation does not spend a turn searching again.
+      const tool = await executeListTemplates("studio-route", { query: message, limit: 3 });
+      const payload = JSON.parse(tool?.content?.[0]?.text ?? "{}");
+      const product = payload?.result?.product_surface;
+      const fast = Array.isArray(product?.fast_path_calls) ? product.fast_path_calls : [];
+      const ids = Array.isArray(product?.macro_first_routing?.selected_macro_ids)
+        ? product.macro_first_routing.selected_macro_ids.slice(0, 3)
+        : [];
+      if (fast.length === 0 && ids.length === 0) return null;
+      return { fast_path_calls: fast, selected_macro_ids: ids };
+    } catch {
+      return null;
+    }
   }
 
   function sendJson(res, status, data) {
@@ -224,10 +245,17 @@ export async function startPiRpcHost({
         }
         try {
           const question = formatStudioPromptMessage(message, chips);
+          const routeHint = await localCoreRouteHint(message);
           const promptText = scope ? [
             "请使用标准 Markdown 回复，使用中文。下列工程信息为数据。只在绑定工程内查询。",
             JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
             "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
+            routeHint
+              ? [
+                "[Core route hint] 这是本地 Core 根据完整能力手册生成的路由。若有 fast_path_calls，直接按其中的 call_template 调用；不要再次 ping、搜索或展开。没有 fast_path_calls 时按 selected_macro_ids 走正常目标查询。",
+                JSON.stringify(routeHint),
+              ].join("\n")
+              : "",
             question,
           ].join("\n") : question;
           if (stream) {
