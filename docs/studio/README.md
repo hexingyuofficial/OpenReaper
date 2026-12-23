@@ -37,7 +37,7 @@
 | 启动 | Lab Pi/RPC、双轨、BlackHole、右停靠通过；DeepSeek Flash 完成建轨、导入升调、MIDI、读回 | Bridge 直调用约 0.3–0.8 秒；在线只读 47–57 秒，瓶颈在网关首 token。Core 已有意图路由、快速调用和 243 项索引 |
 | 对话 | 顶部标签，＋新建，×收起，…归档/导出；归档立即隐藏，可展开列表恢复；一个常驻 Agent 的多会话跨工程延续，每轮附当前工程 | Pi 会话映射跨 RPC 重启持久化；旧工程会话按打开次序迁入全局列表；完整上下文在私有目录，跨设备不迁移 |
 | 设置 | 协议、地址、遮罩密钥、模型目录和强度；独立选择听音模型，支持实际生成和附音频测试；弹窗首次居中 | 提供商修改后重启私有 Pi；支持 Responses、Chat Completions、Gemini v1beta |
-| 音频 | Master 缓存回读通过；Lab 播放约两秒合成男声，回读与原音频相关性 0.995，截取约 0.3 秒 | Studio 听音适配已实现；当前网关未通过盲听，默认关闭；正式工程入口待验收 |
+| 音频 | Master 缓存回读通过；Item 分析优先走 REAPER 原生接口 | Studio 听音适配已实现；当前网关未通过盲听，默认关闭；正式工程入口待验收 |
 
 ## 技术选择与验收
 
@@ -55,7 +55,7 @@ Pi RPC 只加载必要工具。弹窗不能自动关闭或恢复后补发写操�
 
 ### 听音
 
-共享内存约 3.9 MiB，缓存 32 秒，按需截取最近 30 秒内最多 3 秒 WAV 和测量。MCP 返回标准音频块；Studio 按[官方格式](https://developers.openai.com/api/docs/guides/audio-understanding)内联发送，Responses 用 `input_audio.audio_url`，Gemini 用 `inlineData`。仅用户要求时外发，Pi 历史不含 WAV。普通采样队列读后删除，中断或显式幂等请求可能保留。网关 Gemini 502，Astra 报不支持音频，Files API 404，盲听未通过。
+Item 的 RMS/LUFS、峰值、静音和瞬态直接调用 REAPER 原生 `AudioAccessor`/peak 接口，由 Core 汇总。Master 最近 30 秒需要随 Studio 附带的轻量 Listen Buffer JSFX，因为 REAPER 原生 API 不提供回看 Master 输出的环形缓存。它只在内存中保留约 3.9 MiB，按需截取最多 3 秒并返回测量。听感模型接口仍保留为可选项，失败不阻断本地分析，也不写入 Pi 历史。
 
 ## 开发顺序
 
