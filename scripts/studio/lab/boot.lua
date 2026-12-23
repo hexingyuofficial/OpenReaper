@@ -108,16 +108,59 @@ local function initialize()
     end
     dofile(assert(bridge_script))
     dofile(root .. "/profile/Scripts/OpenReaper/openreaper_studio_dialog.lua")
+    local listener_enabled = cycle or os.getenv("LAB_ALLOW_TEMPLATES") == "1"
+    if listener_enabled then
+      if cycle then reaper.Undo_BeginBlock2(project) end
+      local master = reaper.GetMasterTrack(project)
+      local fx = reaper.TrackFX_AddByName(master, "JS: OpenReaper: Listen Buffer", false, -1)
+      if fx < 0 then mark("blocked", "listener_jsfx_not_found") return end
+      if cycle then
+        local track = reaper.GetTrack(project, 0)
+        if not track then mark("blocked", "audio_test_track_missing") return end
+        reaper.SetOnlyTrackSelected(track)
+        reaper.InsertMedia(run .. "/Tone-440Hz.wav", 0)
+        -- InsertMedia can leave the edit cursor at the new item's end on a
+        -- fresh profile. Seek to the known start before starting the probe so
+        -- the synthetic tone actually traverses the Master listener.
+        if reaper.SetEditCurPos2 then
+          reaper.SetEditCurPos2(project, 0, false, true)
+        else
+          reaper.SetEditCurPos(0, false, true)
+        end
+        reaper.Undo_EndBlock2(project, "OpenReaper Lab synthetic audio probe", -1)
+        -- Only the disposable generated fixture is saved; the later playback
+        -- and capture verification itself remains read-only.
+        reaper.Main_SaveProject(project, false)
+        if reaper.IsProjectDirty(project) ~= 0 then
+          mark("blocked", "synthetic_lab_fixture_save_failed")
+          return
+        end
+        reaper.OnPlayButton()
+        mark("listener", "installed-and-playing")
+      else
+        mark("listener", "installed-ready-for-user-playback")
+      end
+    end
     mark("loaded")
     if cycle then
       local function tick()
         if not reaper.file_exists(run .. "/finish") then guard(tick) return end
+        if reaper.GetPlayState() ~= 0 then reaper.OnStopButton() end
         local active, path = reaper.EnumProjects(-1, "")
+        local next_project = reaper.EnumProjects(1, "")
         local dialog = OpenReaperStudioDialog
-        if active ~= project or path ~= run .. "/Studio-LAB.RPP" or reaper.EnumProjects(1, "")
+        local status = (active == project and "active_ok" or "active_changed") ..
+          " path=" .. tostring(path) .. " next=" .. tostring(next_project) ..
+          " play=" .. tostring(reaper.GetPlayState()) ..
+          " dirty=" .. tostring(reaper.IsProjectDirty(project)) ..
+          " dialog=" .. tostring(dialog ~= nil) ..
+          " pending=" .. tostring(dialog and dialog.pending) ..
+          " input=" .. tostring(dialog and dialog.input) ..
+          " settings=" .. tostring(dialog and dialog.settings)
+        if active ~= project or path ~= run .. "/Studio-LAB.RPP" or next_project
           or reaper.GetPlayState() ~= 0 or reaper.IsProjectDirty(project) ~= 0
           or not dialog or dialog.pending or dialog.input ~= "" or dialog.settings then
-          mark("blocked", "实验窗口有变化，保留窗口。")
+          mark("blocked", "实验窗口有变化，保留窗口。 " .. status)
           return
         end
         mark("clean-exit")

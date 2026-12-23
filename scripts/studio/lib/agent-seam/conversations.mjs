@@ -21,10 +21,9 @@ export function createConversations(client, agentDir, scopeFile) {
   let indexLoaded = false;
   const indexPath = agentDir ? path.join(agentDir, "studio-conversations.json") : null;
 
-  // Pi's RPC process is short lived across Studio restarts. Keep the
-  // project/thread to Pi session mapping beside the private agent settings so
-  // reopening a project resumes the same conversation instead of creating a
-  // fresh session. This file contains paths only; credentials stay elsewhere.
+  // Pi's RPC process is short lived across Studio restarts. Each chat thread
+  // belongs to the persistent Agent, while the active project is attached to
+  // each turn separately. This file contains paths only; credentials stay elsewhere.
   async function loadIndex() {
     if (indexLoaded) return;
     indexLoaded = true;
@@ -58,9 +57,18 @@ export function createConversations(client, agentDir, scopeFile) {
   }
   async function activate(scope) {
     await loadIndex();
-    const key = scope ? scope.project + "/" + scope.thread : "legacy";
+    const key = scope ? "thread:" + scope.thread : "legacy";
     if (current !== key) {
-      const saved = files.get(key);
+      let saved = files.get(key);
+      if (!saved && scope) {
+        // Migrate the earlier project/thread key without losing the Pi JSONL
+        // history when a project-local conversation becomes a global chat.
+        const legacy = [...files].find(([entry]) => entry.endsWith("/" + scope.thread));
+        if (legacy) {
+          saved = legacy[1];
+          files.delete(legacy[0]);
+        }
+      }
       current = null;
       if (saved) await command("switch_session", { sessionPath: saved });
       else await command("new_session");

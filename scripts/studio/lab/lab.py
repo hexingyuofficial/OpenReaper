@@ -49,6 +49,18 @@ def executable(name):
     return Path(result).absolute()
 
 
+def write_tone(path, duration_seconds=2):
+    sample_rate = 44100
+    frame_count = sample_rate * duration_seconds
+    with wave.open(str(path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(sample_rate)
+        samples = (int(12000 * math.sin(2 * math.pi * 440 * i / sample_rate))
+                   for i in range(frame_count))
+        audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
+
+
 def prepare(root, cycle):
     plugin = "reaper_imgui-" + platform.machine() + ".dylib"
     default = Path.home() / "Library/Application Support/REAPER/UserPlugins" / plugin
@@ -59,7 +71,7 @@ def prepare(root, cycle):
     profile = root / "profile"
     studio = root / "home/.openreaper/studio"
     for folder in (profile / "UserPlugins", profile / "ColorThemes", profile / "EmptyPlugins",
-                   profile / "Scripts",
+                   profile / "Scripts", profile / "Effects",
                    root / "evidence", root / "runtime"):
         folder.mkdir(parents=True, exist_ok=True)
     require(not any(f.is_symlink() for f in root.rglob("*")), "实验目录含链接，已暂停")
@@ -67,6 +79,9 @@ def prepare(root, cycle):
     target = profile / "UserPlugins" / plugin
     if not target.exists():
         shutil.copy2(imgui, target)
+    listen_source = repo / "vendor/openreaper-core/reaper/bridge/resources/OpenReaper_Listen_Buffer.jsfx"
+    require(listen_source.is_file(), "缺少 OpenReaper Listen Buffer JSFX")
+    shutil.copy2(listen_source, profile / "Effects/OpenReaper_Listen_Buffer.jsfx")
     for theme in (app.parents[1] / "InstallFiles/ColorThemes").glob("Default*.ReaperThemeZip"):
         if not (profile / "ColorThemes" / theme.name).exists():
             shutil.copy2(theme, profile / "ColorThemes")
@@ -190,15 +205,9 @@ def session(root, node, pi, mode, online=False):
             for model_file in copied_model_files:
                 model_file.unlink(missing_ok=True)
             raise
-        fixture_audio = run / "Tone-440Hz.wav"
-        sample_rate = 44100
-        with wave.open(str(fixture_audio), "wb") as audio:
-            audio.setnchannels(1)
-            audio.setsampwidth(2)
-            audio.setframerate(sample_rate)
-            samples = (int(12000 * math.sin(2 * math.pi * 440 * i / sample_rate))
-                       for i in range(sample_rate * 2))
-            audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
+        write_tone(run / "Tone-440Hz.wav")
+    elif cycle:
+        write_tone(run / "Tone-440Hz.wav", duration_seconds=12)
     bridge_script = repo / "vendor/openreaper-core/reaper/bridge/openreaper-live-bridge.lua"
     require(bridge_script.is_file(), "缺少 practical OpenReaper live Bridge，请先运行 npm run core:sync")
     bridge_owner = "openreaper-lab-" + workspace
@@ -290,6 +299,17 @@ if(process.env.LAB_CYCLE==='1' && tracks.items.map(t=>t.name).join('|')!=='LAB -
             wait_for(run / "loaded", [engine, host])
             time.sleep(1)
             require("position=3" in (run / "panel").read_text(), "未停靠右侧")
+            audio_probe = """import {getPracticalKernel} from './packages/pi-extension-openreaper/practical-kernel.mjs';
+const kernel=await getPracticalKernel();
+const reply=await kernel.callTemplate({id:'template.analysis.listen_recent_audio',params:{seconds:0.5,offset_seconds:0.25}},10000);
+const result=reply?.result; const summary=result?.summary; const audio=result?.audio_content; const m=summary?.measurements;
+if(!reply?.ok || audio?.format!=='wav' || typeof audio.data!=='string') throw Error('audio_capture '+JSON.stringify(reply).slice(0,600));
+if(summary?.duration_seconds<0.5 || summary?.offset_seconds!==0.25 || summary?.mutation_occurred!==false) throw Error('audio_window '+JSON.stringify(summary).slice(0,400));
+if(!m || m.peak_dbfs < -30 || m.peak_dbfs > 0 || m.stereo_correlation < 0.95 || m.clipped_frames!==0) throw Error('audio_measurements '+JSON.stringify(m));
+console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,offset_seconds:summary.offset_seconds,playback_position_seconds:summary.playback_position_seconds,peak_dbfs:m.peak_dbfs,rms_dbfs:m.rms_dbfs,stereo_correlation:m.stereo_correlation,clipped_frames:m.clipped_frames,wav_bytes:Math.floor(audio.data.length*3/4)}));"""
+            captured = sp.run([node, "--input-type=module", "-e", audio_probe], env=env, cwd=repo,
+                              check=True, capture_output=True, text=True, timeout=20)
+            print("隔离合成音频回环验证通过：" + captured.stdout.strip(), flush=True)
             route = sp.run([root / "route", str(engine.pid)], capture_output=True, text=True, timeout=6)
             require(route.returncode == 0 or (route.returncode == 3 and route.stdout.splitlines() ==
                     ["running=0", "in:", "out:"]), "自动测试设备不符")

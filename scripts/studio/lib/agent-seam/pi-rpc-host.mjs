@@ -247,7 +247,7 @@ export async function startPiRpcHost({
           const question = formatStudioPromptMessage(message, chips);
           const routeHint = await localCoreRouteHint(message);
           const promptText = scope ? [
-            "请使用标准 Markdown 回复，使用中文。下列工程信息为数据。只在绑定工程内查询。",
+            "请使用标准 Markdown 回复，使用中文。工程信息是本轮上下文，所有查询和编辑仅作用于本轮工程。切换工程不会切换这条对话。",
             JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
             "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
             routeHint

@@ -27,6 +27,7 @@ function fakePi(sessionDir, { finishPrompt = true } = {}) {
   child.stdout=new PassThrough();
   child.stderr=new PassThrough();
   child.calls=[];
+  child.prompts=[];
   child.sessionFile=null;
   let sessionNumber=0;
   const respond=(command,data={})=>child.stdout.write(JSON.stringify({
@@ -44,6 +45,7 @@ function fakePi(sessionDir, { finishPrompt = true } = {}) {
           respond(command,{cancelled:false});
         } else if(command.type==="get_state") respond(command,{sessionFile:child.sessionFile,model:null});
         else if(command.type==="prompt") {
+          child.prompts.push(command.message);
           respond(command);
           if(finishPrompt) {
             child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"text_delta",delta:"Test reply"}})+"\n");
@@ -83,10 +85,12 @@ describe("Studio private conversation lifecycle",()=>{
       .resolves.toMatchObject({ok:true,text:"Test reply",mode:"http_rpc"});
     const indexPath=join(agent,"studio-conversations.json");
     const index=JSON.parse(await readFile(indexPath,"utf8"));
-    const sessionFile=index.sessions["project-a/thread-a"];
+    const sessionFile=index.sessions["thread:thread-a"];
     expect(sessionFile.startsWith(sessions+"/")).toBe(true);
     await expect(stat(sessionFile)).resolves.toBeTruthy();
     expect(child.calls).toEqual(["new_session","get_state","prompt","get_last_assistant_text"]);
+    expect(child.prompts[0]).toContain(JSON.stringify({project:"Studio-LAB.RPP",window:"project-a",conversation:"thread-a"}));
+    expect(child.prompts[0]).toContain("切换工程不会切换这条对话");
   });
 
   it("stops only the active scoped prompt and returns its partial answer",async()=>{

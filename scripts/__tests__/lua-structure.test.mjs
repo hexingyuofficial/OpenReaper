@@ -64,11 +64,13 @@ describe("Lua bridge structure", () => {
     ]);
 
     expect(conversations).toMatch(
-      /SetExtState\(section,\s*"project:"\s*\.\.\s*tostring\(project\),\s*book\.id,\s*false\)/,
+      /SetExtState\(section,\s*"project:"\s*\.\.\s*tostring\(project\),\s*project_id,\s*false\)/,
     );
-    expect(conversations.indexOf('tostring(project), book.id, false')).toBeLessThan(
+    expect(conversations.indexOf('tostring(project), project_id, false')).toBeLessThan(
       conversations.indexOf("function M.scope(tab)"),
     );
+    expect(conversations).toMatch(/SetExtState\(section, global_key, payload, true\)/);
+    expect(conversations).toMatch(/return \{ project = tab\.book\.project_id, name = tab\.book\.name, thread = tab\.thread, turn = guid\(\) \}/);
     expect(bridge).toMatch(/local bound = reaper\.GetExtState\("OpenReaper\.Studio", "project:" \.\. tostring\(active\)\)/);
     expect(bridge).toMatch(/if bound ~= cmd\.studio_project then/);
     expect(bridge).toMatch(/请在 Studio 面板确认这项编辑/);

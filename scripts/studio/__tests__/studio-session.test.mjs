@@ -80,13 +80,13 @@ describe("private Studio configuration", () => {
   });
 });
 
-describe("project and tab isolation", () => {
+describe("global Agent chats with per-turn project scope", () => {
   const a={project:"A",thread:"first",turn:"t1"};
   it("rejects invalid scope and keeps the project display name on one line", () => {
     expect(() => conversationScope({...a,thread:"../B"})).toThrow();
     expect(conversationScope({...a,name:"test\nfile"}).name).toBe("test file");
   });
-  it("resumes only the exact pair and cleans up scope on errors", async () => {
+  it("keeps one Pi chat across project switches and cleans up the current project scope", async () => {
     const file=join(dir,"scope");
     let n=0, sessionFile;
     const client={sendCommand: async cmd => {
@@ -97,13 +97,15 @@ describe("project and tab isolation", () => {
     const run=createConversations(client,dir,file);
     const request=async () => ({sessionFile,scope:JSON.parse(await readFile(file,"utf8"))});
     expect((await run(a,request)).sessionFile).toBe("session-1");
-    expect((await run({...a,project:"B"},request)).sessionFile).toBe("session-2");
-    expect((await run({...a,thread:"second"},request)).sessionFile).toBe("session-3");
+    const switched=await run({...a,project:"B",name:"工程 B"},request);
+    expect(switched.sessionFile).toBe("session-1");
+    expect(switched.scope).toMatchObject({project:"B",name:"工程 B",thread:"first"});
+    expect((await run({...a,thread:"second"},request)).sessionFile).toBe("session-2");
     expect((await run(a,request)).sessionFile).toBe("session-1");
     await expect(run(a,async()=>{ throw Error("offline"); })).rejects.toThrow("offline");
     await expect(stat(file)).rejects.toMatchObject({code:"ENOENT"});
   });
-  it("resumes each project conversation session across a Studio RPC restart", async () => {
+  it("resumes global chat sessions across a Studio RPC restart", async () => {
     const file=join(dir,"scope"), calls=[];
     let sessionFile, sessionNumber=0;
     const client={sendCommand: async cmd => {
@@ -114,7 +116,8 @@ describe("project and tab isolation", () => {
     }};
     const first=createConversations(client,dir,file);
     await first(a,async()=>({ok:true}));
-    await first({...a,project:"B",thread:"second"},async()=>({ok:true}));
+    await first({...a,project:"B",name:"工程 B"},async()=>({ok:true}));
+    await first({...a,thread:"second"},async()=>({ok:true}));
     const second=createConversations(client,dir,file);
     const reply=await second(a,async()=>({sessionFile}));
     expect(reply.sessionFile).toBe("session-1");
@@ -122,8 +125,23 @@ describe("project and tab isolation", () => {
       "new_session","get_state","new_session","get_state","switch_session","get_state",
     ]);
     const index=JSON.parse(await readFile(join(dir,"studio-conversations.json"),"utf8"));
-    expect(index.sessions["A/first"]).toBe("session-1");
-    expect(index.sessions["B/second"]).toBe("session-2");
+    expect(index.sessions["thread:first"]).toBe("session-1");
+    expect(index.sessions["thread:second"]).toBe("session-2");
+  });
+  it("migrates a stored project/thread Pi session to the global chat key", async () => {
+    const indexPath=join(dir,"studio-conversations.json"),calls=[];
+    await writeFile(indexPath,JSON.stringify({version:1,sessions:{"A/first":"legacy-session"}}));
+    let sessionFile;
+    const client={sendCommand:async cmd=>{
+      calls.push(cmd.type);
+      if(cmd.type==="switch_session") sessionFile=cmd.sessionPath;
+      return {success:true,data:{sessionFile}};
+    }};
+    const run=createConversations(client,dir,join(dir,"scope"));
+    await expect(run(a,async()=>({sessionFile}))).resolves.toMatchObject({sessionFile:"legacy-session"});
+    expect(calls).toEqual(["switch_session","get_state"]);
+    const index=JSON.parse(await readFile(indexPath,"utf8"));
+    expect(index.sessions).toEqual({"thread:first":"legacy-session"});
   });
   it("permits only one bounded proposal tied to the active turn", async () => {
     const file=join(dir,"scope");

@@ -26,7 +26,7 @@ function M.start()
 
   local root = {
     ctx = reaper.ImGui_CreateContext("OpenReaper Studio", reaper.ImGui_ConfigFlags_DockingEnable()),
-    books = {}, orphans = {}, config = runtime_config.read_face_config(),
+    project_bindings = {}, orphans = {}, config = runtime_config.read_face_config(),
   }
   runtime_config.consume_open_on_load_flag()
   local state = conversations.current(root)

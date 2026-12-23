@@ -1,6 +1,8 @@
--- One context and many project-local chats. No paths are sent to the model.
+-- One persistent Agent with multiple chats. Each turn carries the active
+-- project as context; project switching never selects another chat.
 local M = {}
 local section = "OpenReaper.Studio"
+local global_key = "agent:conversations"
 local function guid() return (reaper.genGuid():gsub("[{}]", "")) end
 
 local function project_key(project, path)
@@ -97,8 +99,8 @@ function M.persist(book)
     end
   end
   local payload = json.encode({ version = 1, id = book.id, selected = selected, tabs = tabs })
-  -- Persist across REAPER restarts so reopening a project restores its tabs.
-  reaper.SetExtState(section, book.key, payload, true)
+  -- Chats belong to the persistent Studio Agent, not to the active project.
+  reaper.SetExtState(section, global_key, payload, true)
 end
 
 local function restore_book(key, saved)
@@ -167,25 +169,47 @@ end
 
 function M.current(root)
   local project, path = reaper.EnumProjects(-1, "")
-  local key = project_key(project, path)
-  local book = root.books[project]
+  local project_key_value = project_key(project, path)
+  local project_id = "project_" .. project_key_value:gsub("^project:", ""):gsub("^slot:", "slot_")
+  local book = root.book
+  root.migrated_project_books = root.migrated_project_books or {}
   if not book then
-    local saved = reaper.GetExtState(section, key)
-    book = restore_book(key, saved)
-    root.books[project] = book
-    if #book.tabs == 0 then M.new(book) end
-  elseif book.key ~= key then
-    -- Save As or moving a project changes the path-derived key. Move the
-    -- current book with the open project and prevent the old path from later
-    -- claiming the same Pi threads as a separate project.
-    reaper.DeleteExtState(section, book.key, true)
-    book.key = key
-    M.persist(book)
+    book = restore_book(global_key, reaper.GetExtState(section, global_key))
+    if #book.tabs == 0 then
+      -- First launch after upgrading: adopt the active project's saved chats.
+      local legacy = restore_book(project_key_value, reaper.GetExtState(section, project_key_value))
+      if #legacy.tabs > 0 then book = legacy; book.key = global_key end
+    end
+    root.migrated_project_books[project_key_value] = true
+    root.book = book
+    if #book.tabs == 0 then M.new(book) else M.persist(book) end
+  elseif not root.migrated_project_books[project_key_value] then
+    -- Migrate other project-local chat books lazily as their projects are
+    -- opened. Keep the old data until the global save succeeds.
+    local legacy_raw = reaper.GetExtState(section, project_key_value)
+    if legacy_raw ~= "" and legacy_raw:sub(1, 1) == "{" then
+      local legacy = restore_book(project_key_value, legacy_raw)
+      local known = {}
+      for _, tab in ipairs(book.tabs) do known[tab.thread] = true end
+      local migrated = false
+      for _, tab in ipairs(legacy.tabs) do
+        if not known[tab.thread] then
+          tab.book = book
+          book.tabs[#book.tabs + 1] = tab
+          known[tab.thread] = true
+          migrated = true
+        end
+      end
+      if migrated then M.persist(book) end
+    end
+    root.migrated_project_books[project_key_value] = true
   end
-  -- Bridge commands carry book.id as their project binding. Mirror it under
-  -- the active REAPER project pointer so the Bridge can reject stale scopes
-  -- without confusing this stable id with the path-hashed persistence key.
-  reaper.SetExtState(section, "project:" .. tostring(project), book.id, false)
+  -- The bridge scope is the current project, while the chat and Pi session
+  -- remain global. The project token is opaque and contains no local path.
+  reaper.SetExtState(section, "project:" .. tostring(project), project_id, false)
+  root.project_bindings = root.project_bindings or {}
+  root.project_bindings[project] = project_id
+  book.project, book.project_id = project, project_id
   book.name = (path or ""):match("([^/\\]+)$") or "未命名工程"
   if not book.selected or book.selected < 1 or book.selected > #book.tabs or
         book.tabs[book.selected].closed or book.tabs[book.selected].archived then
@@ -211,23 +235,23 @@ function M.poll(root, ui, bridge)
       if not p then break end
       open[p], i = true, i + 1
     end
-    for p, book in pairs(root.books) do
+    root.project_bindings = root.project_bindings or {}
+    for p in pairs(root.project_bindings) do
       if not open[p] then
-        root.books[p] = nil
         reaper.DeleteExtState(section, "project:" .. tostring(p), false)
-        for _, tab in ipairs(book.tabs) do
-          if tab.pending or tab.commands_job then
-            if tab.pending then tab.pending.obsolete = true end
-            root.orphans[#root.orphans+1] = tab
-          end
-        end
+        root.project_bindings[p] = nil
+      end
+    end
+    for _, tab in ipairs(root.book and root.book.tabs or {}) do
+      local pending_project = tab.pending and tab.pending.project
+      if pending_project and not open[pending_project] and not tab.pending.obsolete then
+        tab.pending.obsolete = true
+        root.orphans[#root.orphans+1] = tab
       end
     end
   end
-  for _, book in pairs(root.books) do
-    for _, tab in ipairs(book.tabs) do
-      if tab.pending or tab.commands_job then ui.poll_jobs(tab, bridge) end
-    end
+  for _, tab in ipairs(root.book and root.book.tabs or {}) do
+    if (tab.pending and not tab.pending.obsolete) or tab.commands_job then ui.poll_jobs(tab, bridge) end
   end
   for i=#root.orphans,1,-1 do
     local tab = root.orphans[i]
@@ -237,7 +261,7 @@ function M.poll(root, ui, bridge)
 end
 
 function M.scope(tab)
-  return { project = tab.book.id, name = tab.book.name, thread = tab.thread, turn = guid() }
+  return { project = tab.book.project_id, name = tab.book.name, thread = tab.thread, turn = guid() }
 end
 
 return M
