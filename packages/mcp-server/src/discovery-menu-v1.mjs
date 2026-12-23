@@ -329,8 +329,25 @@ function matchesQuery(item, query) {
     .join("\n")
     .toLocaleLowerCase();
 
-  return haystack.includes(query.toLocaleLowerCase());
+  const normalized = query.toLocaleLowerCase();
+  if (haystack.includes(normalized)) return true;
+
+  // Agents often include a short natural language phrase (for example
+  // "create a new track") instead of the exact catalog wording. Preserve the
+  // precise substring match first, then fall back to meaningful tokens so an
+  // extra verb or adjective does not turn a valid capability search into an
+  // empty result. Stop words are ignored and a single useful token is enough
+  // to return a bounded discovery page; ranking remains the caller's job.
+  const tokens = normalized
+    .split(/[^\p{L}\p{N}_]+/u)
+    .filter((token) => token.length > 1 && !DISCOVERY_QUERY_STOP_WORDS.has(token));
+  return tokens.some((token) => haystack.includes(token));
 }
+
+const DISCOVERY_QUERY_STOP_WORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "for", "from", "in", "into", "is", "of", "on", "or", "the", "to", "with",
+  "请", "帮", "把", "将", "在", "里", "中", "当前", "工程", "一下", "一个", "新", "一下",
+]);
 
 function hasAllTags(item, tags) {
   const itemTags = new Set(Array.isArray(item.tags) ? item.tags : []);
