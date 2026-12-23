@@ -572,10 +572,65 @@ function compactExactMacroGuide(guide) {
     version,
     phase,
     tool_surface,
-    requested_expansions,
+    requested_expansions: compactRequestedExpansions(requested_expansions),
     direct_template_fallback,
     safety_boundary,
   };
+}
+
+// Exact Macro expansion is an agent manual, not a documentation dump. Keep
+// the fields needed to construct a first call and verify its result while
+// dropping long rollout, blocker, audit, and repeated policy prose. This
+// keeps a few exact expansions within a small model context budget.
+function compactRequestedExpansions(expansions) {
+  if (!expansions || typeof expansions !== "object" || Array.isArray(expansions)) return expansions;
+  return {
+    contract: expansions.contract,
+    version: expansions.version,
+    mode: expansions.mode,
+    requested_ids: expansions.requested_ids,
+    missing_ids: expansions.missing_ids,
+    items: Array.isArray(expansions.items)
+      ? expansions.items.map(compactRequestedExpansionItem)
+      : expansions.items,
+  };
+}
+
+function compactRequestedExpansionItem(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+  const manual = item.action_manual;
+  const firstTry = item.first_try_execution_guide;
+  return {
+    id: item.id,
+    implementation_status: item.implementation_status,
+    runnable: item.runnable,
+    action_manual: manual && typeof manual === "object"
+      ? pickDefined(manual, {
+        when_to_use: firstEntries(manual.when_to_use, 3),
+        input_shape: manual.input_shape,
+        examples: firstEntries(manual.examples, 2),
+        dry_run_shape: manual.dry_run_shape,
+      })
+      : manual,
+    first_try_execution_guide: firstTry && typeof firstTry === "object"
+      ? pickDefined(firstTry, {
+        accepted_modes: firstTry.accepted_modes,
+        public_fields: firstTry.public_fields,
+        inputs: firstTry.inputs,
+        preview_or_dry_run_mandatory: firstTry.preview_or_dry_run_mandatory,
+        selector_or_ref_requirements: firstTry.selector_or_ref_requirements,
+        dry_run: firstTry.dry_run,
+      })
+      : firstTry,
+  };
+}
+
+function firstEntries(value, limit) {
+  return Array.isArray(value) ? value.slice(0, limit) : value;
+}
+
+function pickDefined(source, fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
 
