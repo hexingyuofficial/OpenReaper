@@ -285,8 +285,9 @@ const INTENT_ROUTES = deepFreeze([
     term("调整压缩器", 10), term("压缩器参数", 9), term("效果参数", 8), term("插件参数", 8), term("阈值", 7), term("压缩比", 6), term("调效果", 8),
   ]),
   intent("macro.controls.set", [
+    term("set project controls", 10), term("set track controls", 10), term("set item controls", 9), term("set take controls", 9), term("set transport controls", 9),
     term("project bpm", 10), term("set bpm", 9), term("tempo", 8), term("project grid", 10), term("set grid", 9), term("snap", 8), term("track volume", 8), term("track pan", 8), term("transport", 6),
-    term("change bpm", 9), term("set tempo", 9), term("mute track", 7), term("solo transport", 6),
+    term("change bpm", 9), term("set tempo", 9), term("change track volume", 10), term("change track pan", 9), term("mute track", 7), term("solo transport", 6),
     term("项目bpm", 10), term("设置bpm", 9), term("速度", 7), term("项目网格", 10), term("设置网格", 9), term("吸附", 8), term("轨道音量", 8), term("轨道声像", 8), term("传输控制", 6), term("改bpm", 9),
   ]),
   intent("macro.automation.apply", [

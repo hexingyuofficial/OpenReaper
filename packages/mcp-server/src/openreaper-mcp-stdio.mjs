@@ -524,6 +524,7 @@ const PUBLIC_TEMPLATE_PRODUCT_SURFACE_KEYS = Object.freeze([
   "expanded_via",
   "agent_context_macro_guide",
   "macro_first_routing",
+  "fast_path_calls",
   "item_schema",
   "workflow_rhythm",
   "startup_preflight",

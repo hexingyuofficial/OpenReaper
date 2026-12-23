@@ -331,6 +331,9 @@ function matchesQuery(item, query) {
 
   const normalized = query.toLocaleLowerCase();
   if (haystack.includes(normalized)) return true;
+  // Dotted/colon ids are exact identifiers, not prose. Do not let the
+  // fallback token "macro" turn an exact missing-id lookup into a broad page.
+  if (/[.:/]/u.test(normalized)) return false;
 
   // Agents often include a short natural language phrase (for example
   // "create a new track") instead of the exact catalog wording. Preserve the

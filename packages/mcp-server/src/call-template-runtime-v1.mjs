@@ -235,6 +235,7 @@ import {
 } from "./alpha3-3-b1-agent-context-macro-guide-v1.mjs";
 import {
   enrichAlpha34BRuntimeError,
+  createAlpha34BFirstTryExecutionGuide,
 } from "./alpha3-4-b-discovery-manual-v1.mjs";
 import {
   ALPHA3_3_B1B_ITEMS_ANALYZE_REGISTRY,
@@ -2999,8 +3000,22 @@ function runtimeTemplateDiscoveryFacade({ catalogTemplates, executableTemplates,
         executableAllDiscovery,
         executableMenuDiscovery,
       });
+      const raw = discovery.list_templates(runtimeCapabilityTruthRequest(normalized.request));
+      // Natural language intent routes are deliberately macro-first. When a
+      // query maps to a known Macro, keep the response to those ranked Macro
+      // rows instead of returning every atomic template that happens to share
+      // one generic token such as "track" or "controls".
+      const routed = normalized.surface === "executable"
+        && raw?.mode === "menu"
+        && typeof normalized.request?.query === "string"
+        ? narrowExecutableQueryToIntentMacros(raw, normalized.request.query, (ids) =>
+          executableAllDiscovery.list_templates(runtimeCapabilityTruthRequest({
+            ids,
+            ...(Array.isArray(normalized.request?.fields) ? { fields: normalized.request.fields } : {}),
+          })))
+        : raw;
       return runtimeActionDiscoveryResponse(
-        discovery.list_templates(runtimeCapabilityTruthRequest(normalized.request)),
+        routed,
         normalized.surface,
         templatesById,
         productSurface,
@@ -3008,6 +3023,27 @@ function runtimeTemplateDiscoveryFacade({ catalogTemplates, executableTemplates,
       );
     },
   });
+}
+
+
+function narrowExecutableQueryToIntentMacros(response, query, resolveExact) {
+  const ids = rankAlpha3_3B1MacroIntents(query, { limit: 3 });
+  if (!ids.length || !Array.isArray(response?.items)) return response;
+  const wanted = new Set(ids);
+  let items = response.items.filter((item) => wanted.has(item.id));
+  // A low page limit can place the ranked Macro after generic token matches.
+  // Expand those exact ids from the same executable catalog so intent routing
+  // never silently loses the best match.
+  if (!items.length && typeof resolveExact === "function") {
+    const exact = resolveExact(ids);
+    if (exact?.mode === "ids" && Array.isArray(exact.items)) return exact;
+  }
+  if (!items.length) return response;
+  return {
+    ...response,
+    items,
+    page: { ...(response.page ?? {}), has_more: false, next_cursor: null },
+  };
 }
 
 function discoveryForRuntimeRequest(normalized, discoveries) {
@@ -3138,6 +3174,8 @@ function runtimeProductSurfaceMetadata(surface, productSurface = {}, guideReques
   const recommendedIds = macroFirstRouting?.query_present === true
     ? macroFirstRouting.selected_macro_ids?.slice(0, 3) ?? []
     : [];
+  const discoveryItemsById = guideRequest.discovery_items_by_id;
+  const fastPathCalls = queryFastPathCalls(guideRequest.query, discoveryItemsById);
   return {
     contract: CALL_TEMPLATE_RUNTIME_PRODUCT_SURFACE_CONTRACT,
     surface,
@@ -3154,6 +3192,7 @@ function runtimeProductSurfaceMetadata(surface, productSurface = {}, guideReques
       discovery_items_by_id: guideRequest.discovery_items_by_id ?? null,
     }),
     macro_first_routing: macroFirstRouting,
+    ...(fastPathCalls.length > 0 ? { fast_path_calls: fastPathCalls } : {}),
     item_schema: {
       fields: CALL_TEMPLATE_RUNTIME_PRODUCT_ACTION_ITEM_FIELDS,
       status_values: CALL_TEMPLATE_RUNTIME_PRODUCT_STATUS_VALUES,
@@ -3207,6 +3246,25 @@ function runtimeProductSurfaceMetadata(surface, productSurface = {}, guideReques
       }),
     } : {}),
   };
+}
+
+// A query response already has the Macro recommendation and its compact
+// discovery row. Include a Core generated call only when the exact manual says
+// that the operation is executable without live target facts. This removes the
+// otherwise redundant "search -> exact expand -> call" turn for bounded
+// read-only tasks while leaving target dependent writes on the normal path.
+function queryFastPathCalls(query, discoveryItemsById) {
+  if (typeof query !== "string" || query.trim() === "" || !(discoveryItemsById instanceof Map)) return [];
+  return rankAlpha3_3B1MacroIntents(query, { limit: 3 })
+    .map((id) => {
+      const item = discoveryItemsById.get(id);
+      const guide = createAlpha34BFirstTryExecutionGuide(id, item);
+      const call = guide?.next_calls?.find((entry) =>
+        entry?.tool === "call_template" && entry?.executable_now === true && entry.arguments?.id === id,
+      );
+      return call ? { id, call, source: "core_verified_first_try_guide" } : null;
+    })
+    .filter(Boolean);
 }
 
 function runtimeCapabilityTruthRequest(request) {
