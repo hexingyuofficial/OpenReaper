@@ -540,6 +540,17 @@ export function compactPublicTemplateDiscoveryResponse(response) {
     if (Object.hasOwn(surface, key)) productSurface[key] = surface[key];
   }
   productSurface.projection = "agent_compact_v1";
+  if (isNamesOnlyDiscovery(response)) {
+    return {
+      ...response,
+      product_surface: {
+        contract: surface.contract,
+        surface: surface.surface,
+        detail_level: "names_only",
+        projection: "agent_names_v1",
+      },
+    };
+  }
   productSurface.expanded_detail_fields = response.mode === "ids"
     ? ["agent_context_macro_guide.requested_expansions"]
     : [];
@@ -554,6 +565,12 @@ export function compactPublicTemplateDiscoveryResponse(response) {
     ...response,
     product_surface: productSurface,
   };
+}
+
+function isNamesOnlyDiscovery(response) {
+  const fields = response?.applied?.fields;
+  if (!Array.isArray(fields) || fields.length === 0) return false;
+  return fields.every((field) => ["id", "title", "pack", "entity_kind"].includes(field));
 }
 
 function compactMenuMacroGuide(guide) {
