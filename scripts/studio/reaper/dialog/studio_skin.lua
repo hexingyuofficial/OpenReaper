@@ -9,6 +9,9 @@ local M = {
   },
 }
 
+-- The legacy launch helper recognizes its original window title.
+if os.getenv("LAB_ROOT") then M.layout.title = "Open Reaper Agent" end
+
 local function read(key, fallback)
   local value = reaper.GetThemeColor(key, 0)
   if not value or value == -1 then return fallback end

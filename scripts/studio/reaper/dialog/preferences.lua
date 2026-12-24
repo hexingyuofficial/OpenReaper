@@ -40,9 +40,12 @@ local function poll(state,bridge)
     d.editor.catalog=result.catalog
     d.notice="已获取 "..#result.catalog.." 个模型，请选择要添加的模型。"
   else
+    -- The modal edits a draft, so cancelling must not change the footer.
+    state.book.quick = {value={models=result.models,provider=result.provider,
+      model=result.model,level=result.level,levels=result.levels}}
     result.page=d.page
     if d.action~="load" then
-      result.notice=result.restart and "提供商已保存，请重启 Studio 后使用。" or "已保存，下次发送生效。"
+      result.notice=result.restart and "提供商已保存，请重启 Agent 后使用。" or "已保存，下次发送生效。"
     end
     state.settings,d=result,result
   end
@@ -224,8 +227,8 @@ local function providers(ctx,d,colors)
 end
 
 local function archives(ctx,state,colors)
-  reaper.ImGui_Text(ctx,"当前工程的归档对话")
-  reaper.ImGui_TextWrapped(ctx,"归档内容和 Pi 会话都会保留。恢复后会重新出现在工程的对话标签中。")
+  reaper.ImGui_Text(ctx,"已归档对话")
+  reaper.ImGui_TextWrapped(ctx,"归档内容和 Pi 会话都会保留。恢复后会重新出现在对话标签中。")
   reaper.ImGui_Separator(ctx)
   local found=false
   for i,tab in ipairs(state.book.tabs) do
@@ -246,11 +249,88 @@ local function archives(ctx,state,colors)
   return false
 end
 
+-- Preferences are global. A change is committed only after the helper replies.
+local function change(state,bridge,choice)
+  local q=state.book.quick
+  q.job,q.error=bridge.preferences(state.config,choice)
+  q.saving=choice.action=="save" and q.job~=nil
+  if q.error then state.status=q.error end
+end
+
+function M.switching(state)
+  return state.book.quick and state.book.quick.saving
+end
+
+function M.update(state,bridge)
+  local q=state.book.quick
+  if not q then
+    state.book.quick={}
+    change(state,bridge,{action="load"})
+    return
+  end
+  if not q.job then return end
+  local result=bridge.poll(q.job)
+  if not result then return end
+  q.job,q.saving=nil,false
+  if result.ok then
+    q.value,q.error=result,nil
+  else
+    q.error=result.text or "模型设置失败，请重试。"
+    state.status=q.error
+  end
+end
+
+function M.quick_model(ctx,state,bridge,colors)
+  local q=state.book.quick
+  local v=q.value or {}
+  local active
+  for _,m in ipairs(v.models or {}) do
+    if m.provider==v.provider and m.id==v.model then active=m; break end
+  end
+  local label=active and (active.name or active.id) or "选择模型"
+  if q.job then label=q.saving and "切换中…" or "载入中…" end
+  local reasoning=active and active.reasoning
+  local w=reaper.ImGui_GetContentRegionAvail(ctx)
+  reaper.ImGui_SetNextItemWidth(ctx,math.max(42,math.min(190,w-(reasoning and 96 or 0))))
+  if reaper.ImGui_BeginCombo(ctx,"##quick-model",label) then
+    if not q.job then
+      for i,m in ipairs(v.models or {}) do
+        local name=(m.name or m.id).." · "..m.provider
+        if reaper.ImGui_Selectable(ctx,name.."##quick"..i,m==active) and m~=active then
+          change(state,bridge,{action="save",provider=m.provider,model=m.id,
+            level=m.reasoning and (v.level or "off") or "off"})
+        end
+        if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,m.id) end
+      end
+      if q.error and reaper.ImGui_Selectable(ctx,"重新读取") then change(state,bridge,{action="load"}) end
+      if reaper.ImGui_Selectable(ctx,"管理模型…") then state.open_models=true end
+    end
+    reaper.ImGui_EndCombo(ctx)
+  end
+  if reaper.ImGui_IsItemHovered(ctx) then
+    reaper.ImGui_SetTooltip(ctx,q.error or (active and active.provider.." / "..active.id or "切换对话模型"))
+  end
+  if reasoning then
+    reaper.ImGui_SameLine(ctx)
+    reaper.ImGui_SetNextItemWidth(ctx,90)
+    if reaper.ImGui_BeginCombo(ctx,"##quick-thinking","思考 "..(levels[v.level] or "关闭")) then
+      for _,level in ipairs(v.levels) do
+        if reaper.ImGui_Selectable(ctx,levels[level] or level,level==v.level) and level~=v.level and not q.job then
+          change(state,bridge,{action="save",provider=v.provider,model=v.model,level=level})
+        end
+      end
+      reaper.ImGui_EndCombo(ctx)
+    end
+  end
+end
+
 function M.draw(ctx,state,bridge)
-  if gear_button(ctx,state.palette) then
+  if gear_button(ctx,state.palette) then state.open_models=true end
+  if state.open_models and not state.book.quick.job then
+    state.open_models=nil
     state.settings={page="模型"}
     request(state,bridge,"load")
-    reaper.ImGui_OpenPopup(ctx,"Studio 设置")
+    reaper.ImGui_OpenPopup(ctx,"设置")
   end
   if not state.settings then return end
   local d=poll(state,bridge)
@@ -265,7 +345,7 @@ function M.draw(ctx,state,bridge)
   end
   reaper.ImGui_SetNextWindowSizeConstraints(ctx,560,370,1200,1000)
   reaper.ImGui_SetNextWindowSize(ctx,650,500,reaper.ImGui_Cond_Appearing())
-  if not reaper.ImGui_BeginPopupModal(ctx,"Studio 设置",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
+  if not reaper.ImGui_BeginPopupModal(ctx,"设置",nil,reaper.ImGui_WindowFlags_NoCollapse()) then
     if not d.job then state.settings=nil end
     return
   end
@@ -300,7 +380,9 @@ function M.draw(ctx,state,bridge)
     end
     if save then
       reaper.ImGui_SameLine(ctx)
-      if primary(ctx,"保存",colors) then request(state,bridge,d.editor and "provider" or "save") end
+      if primary(ctx,"保存",colors) then
+        request(state,bridge,d.editor and "provider" or "save")
+      end
     end
   end
   reaper.ImGui_EndPopup(ctx)

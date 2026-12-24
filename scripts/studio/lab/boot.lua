@@ -41,6 +41,16 @@ local function initialize()
   if reason then mark("blocked", reason) return end
   local project = reaper.EnumProjects(-1, "")
   local cycle = os.getenv("LAB_CYCLE") == "1"
+  if cycle then
+    -- The host locale must not turn UTF-8 bytes into escaped controls in history.
+    local json = dofile(root .. "/profile/Scripts/OpenReaper/studio/dialog/json.lua")
+    local sample = "例 子#1.wav\t中文提问\n\1"
+    local saved = json.encode({attachments = {sample}})
+    if not utf8.len(saved) or saved:find("[%z\1-\31]") or json.decode(saved).attachments[1] ~= sample then
+      mark("blocked", "attachment_history_encoding")
+      return
+    end
+  end
   local defer = reaper.defer
   local stopped = false
   local next_probe, last_view = 0, nil

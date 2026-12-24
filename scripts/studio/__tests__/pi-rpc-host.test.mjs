@@ -81,7 +81,9 @@ async function startHost(options={}) {
 describe("Studio private conversation lifecycle",()=>{
   it("streams a reply and persists the private Pi session mapping",async()=>{
     const {host,child,agent,sessions}=await startHost();
-    await expect(streamPrompt(host.promptUrl,{scope:scopes,message:"hello"},async()=>{}))
+    const path=join(sessions,'测试 #1.wav');
+    const file={kind:"file",label:"测试 #1.wav",data:{path,bytes:"no-file-content"}};
+    await expect(streamPrompt(host.promptUrl,{scope:scopes,message:"hello",chips:[file,file]},async()=>{}))
       .resolves.toMatchObject({ok:true,text:"Test reply",mode:"http_rpc"});
     const indexPath=join(agent,"studio-conversations.json");
     const index=JSON.parse(await readFile(indexPath,"utf8"));
@@ -91,6 +93,8 @@ describe("Studio private conversation lifecycle",()=>{
     expect(child.calls).toEqual(["new_session","get_state","prompt","get_last_assistant_text"]);
     expect(child.prompts[0]).toContain(JSON.stringify({project:"Studio-LAB.RPP",window:"project-a",conversation:"thread-a"}));
     expect(child.prompts[0]).toContain("切换工程不会切换这条对话");
+    expect(child.prompts[0].split(JSON.stringify(path))).toHaveLength(2);
+    expect(child.prompts[0]).not.toContain("no-file-content");
   });
 
   it("stops only the active scoped prompt and returns its partial answer",async()=>{

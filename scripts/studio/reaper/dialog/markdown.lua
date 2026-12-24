@@ -148,7 +148,16 @@ end
 
 local function user_bubble(ctx,entry,index,colors)
   local avail=reaper.ImGui_GetContentRegionAvail(ctx)
-  local text_width=reaper.ImGui_CalcTextSize(ctx,entry.question or "")
+  local attachment_line=""
+  if type(entry.attachments)=="table" and #entry.attachments>0 then
+    local names={}
+    for _,name in ipairs(entry.attachments) do
+      if type(name)=="string" then names[#names+1]=name end
+    end
+    if #names>0 then attachment_line="附件 · "..table.concat(names,"、") end
+  end
+  local text_width=math.max(reaper.ImGui_CalcTextSize(ctx,entry.question or ""),
+    reaper.ImGui_CalcTextSize(ctx,attachment_line))
   local bubble=math.min(avail,math.max(108,math.min(avail*0.86,text_width+22)))
   local origin=reaper.ImGui_GetCursorPosX(ctx)
   reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-bubble))
@@ -157,6 +166,12 @@ local function user_bubble(ctx,entry,index,colors)
   reaper.ImGui_PushStyleVar(ctx,reaper.ImGui_StyleVar_WindowPadding(),10,7)
   local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
   if reaper.ImGui_BeginChild(ctx,"##user-bubble"..index,bubble,0,flags) then
+    if attachment_line~="" then
+      reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Text(),colors.chip_text)
+      reaper.ImGui_TextWrapped(ctx,attachment_line)
+      reaper.ImGui_PopStyleColor(ctx)
+      reaper.ImGui_Spacing(ctx)
+    end
     reaper.ImGui_TextWrapped(ctx,entry.question or "")
     reaper.ImGui_EndChild(ctx)
   end
@@ -184,24 +199,24 @@ function M.history(ctx,state,colors)
     if i>1 then reaper.ImGui_Separator(ctx) end
     user_bubble(ctx,entry,i,colors)
     reaper.ImGui_Spacing(ctx)
-    reaper.ImGui_TextColored(ctx,colors.accent,"Studio")
     if entry.elapsed then
-      reaper.ImGui_SameLine(ctx)
       reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
     end
     if entry.text~="" then
-      reaper.ImGui_SameLine(ctx)
-      local clicked,hover=icon_button(ctx,"copy-studio"..i,"copy",colors)
-      if hover then reaper.ImGui_SetTooltip(ctx,"复制回复") end
-      if clicked then reaper.ImGui_SetClipboardText(ctx,entry.text) end
       reaper.ImGui_PushID(ctx,i)
       show(ctx,entry,colors)
       reaper.ImGui_PopID(ctx)
+      local origin=reaper.ImGui_GetCursorPosX(ctx)
+      local width=reaper.ImGui_GetContentRegionAvail(ctx)
+      reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,width-24))
+      local clicked,hover=icon_button(ctx,"copy-reply"..i,"copy",colors)
+      if hover then reaper.ImGui_SetTooltip(ctx,"复制回复") end
+      if clicked then reaper.ImGui_SetClipboardText(ctx,entry.text) end
     end
   end
   if state.pending then
     local dots=string.rep("·",1+math.floor(reaper.time_precise()*3)%3)
-    reaper.ImGui_TextColored(ctx,colors.accent,"生成中 "..dots)
+    reaper.ImGui_TextColored(ctx,colors.accent,"思考中 "..dots)
   end
   if state.status~="" then reaper.ImGui_TextWrapped(ctx,state.status) end
   if state.scroll then
@@ -220,7 +235,8 @@ function M.export(state)
   if not file then state.status="文档保存失败。" return end
   local ok=file:write("# ",state.book.name,"\n\n")
   for _,entry in ipairs(state.messages) do
-    ok=ok and file:write("## 你\n\n",entry.question,"\n\n## Studio\n\n",entry.text,"\n\n")
+    ok=ok and file:write("## 你\n\n",entry.question,
+      entry.attachments and #entry.attachments>0 and ("\n\n附件："..table.concat(entry.attachments,"、")) or "","\n\n## Agent\n\n",entry.text,"\n\n")
   end
   local closed=file:close()
   state.status=ok and closed and ("已保存到 "..path) or "文档保存失败。"

@@ -105,6 +105,32 @@ function M.attach(kind)
   return provider.attach()
 end
 
+-- The panel only references files. Never open, copy or decode their contents.
+function M.add_file(state, path)
+  if type(path) ~= "string" or #path > 4096 or not utf8.len(path) or path:find("[%z\1-\31\127]") then
+    return false, "文件路径无效。"
+  end
+  local normalized = path
+  if package.config:sub(1,1) == "\\" then normalized = path:gsub("\\", "/") end
+  local name = normalized:match("([^/]+)$")
+  if not name or not (normalized:sub(1,1) == "/" or normalized:match("^%a:/"))
+      or not reaper.file_exists(path) then
+    return false, "请添加有效的本机文件。"
+  end
+  local count = 0
+  for _, chip in ipairs(state.manual) do
+    if chip.kind == "file" then
+      if chip.data.path == path then return true end
+      count = count + 1
+    end
+  end
+  if count >= 16 then return false, "每条消息最多添加 16 个文件。" end
+  local chip = M.new_chip("file", name, { path = path })
+  state.manual[#state.manual + 1] = chip
+  state.next_scan = nil
+  return true
+end
+
 -- Follow only explicit selections. The snapshot is descriptive, never write authority.
 local function collect()
   local chips, tracks, items = {}, {}, {}
@@ -179,7 +205,7 @@ end
 
 function M.follow(state, force)
   local now = reaper.time_precise()
-  if not force and now < (state.next_scan or 0) then return true end
+  if not force and state.book and state.project == state.book.project and now < (state.next_scan or 0) then return true end
   state.next_scan = now + 0.15
   local project, current = collect()
   local changed = state.project and state.project ~= project
@@ -207,6 +233,7 @@ end
 function M.dismiss(state, index)
   local chip = state.chips[index]
   if not chip then return end
+  state.next_scan = nil
   for i, entry in ipairs(state.manual) do
     if entry == chip then table.remove(state.manual, i) return end
   end

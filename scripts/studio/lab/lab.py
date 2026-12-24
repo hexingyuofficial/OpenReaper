@@ -61,7 +61,7 @@ def write_tone(path, duration_seconds=2):
         audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
 
 
-def prepare(root, cycle):
+def prepare(root, cycle, preview=False):
     plugin = "reaper_imgui-" + platform.machine() + ".dylib"
     default = Path.home() / "Library/Application Support/REAPER/UserPlugins" / plugin
     imgui = Path(os.environ.get("LAB_IMGUI", default)).expanduser().absolute()
@@ -69,7 +69,7 @@ def prepare(root, cycle):
     require(imgui.is_file(), "未找到 ReaImGui，可用 LAB_IMGUI 指定本机 dylib 路径")
     require((repo / "packages/mcp-server/dist/tools/ping.js").is_file(), "请先 npm run build")
     profile = root / "profile"
-    studio = root / "home/.openreaper/studio"
+    studio = root / ("agent-data" if preview else "home/.openreaper/studio")
     for folder in (profile / "UserPlugins", profile / "ColorThemes", profile / "EmptyPlugins",
                    profile / "Scripts", profile / "Effects",
                    root / "evidence", root / "runtime"):
@@ -161,15 +161,18 @@ def wait_for(file, processes, timeout=30):
         time.sleep(0.2)
 
 
-def session(root, node, pi, mode, online=False):
+def session(root, node, pi, mode, online=False, preview=False):
     cycle = mode == "cycle"
     profile = root / "profile"
     run = Path(tempfile.mkdtemp(prefix="lab-", dir=root / "runtime"))
     home = run / "home"
     studio = home / ".openreaper/studio"
-    (studio / "pi/agent").mkdir(parents=True, exist_ok=True)
-    (studio / "pi/sessions").mkdir(parents=True, exist_ok=True)
-    (studio / "workspace").mkdir(parents=True, exist_ok=True)
+    studio.mkdir(parents=True, exist_ok=True)
+    # The test app keeps its own preferences and chat sessions across launches.
+    # Each REAPER instance still gets a fresh transport and runtime configuration.
+    private = root / "agent-data" if preview else studio
+    for subdir in ("pi/agent", "pi/sessions", "workspace"):
+        (private / subdir).mkdir(parents=True, exist_ok=True)
     # The practical core uses its own foundation.bridge.v1 transport. Keep
     # every session under a fresh directory so the Lab can never consume a
     # request or heartbeat from another REAPER instance.
@@ -223,13 +226,16 @@ def session(root, node, pi, mode, online=False):
                OPENREAPER_LIVE_SMOKE_ARTIFACT_ROOT=str(artifact_root),
                OPENREAPER_LIVE_SMOKE_RENDER_ROOT=str(render_root),
                LAB_BRIDGE=str(bridge_script), LAB_CYCLE="1" if cycle else "0",
-               OPENREAPER_STUDIO_PI_BIN=str(pi), OPENREAPER_STUDIO_PI_ROOT=str(studio / "pi"),
-               OPENREAPER_STUDIO_WORKSPACE=str(studio / "workspace"),
+               OPENREAPER_STUDIO_PI_BIN=str(pi), OPENREAPER_STUDIO_PI_ROOT=str(private / "pi"),
+               OPENREAPER_STUDIO_WORKSPACE=str(private / "workspace"),
                OPENREAPER_STUDIO_PI_EXTENSION=str(source / "readonly.mjs"),
                OPENREAPER_STUDIO_PI_ARGS="--no-skills --no-prompt-templates --no-themes" +
                ("" if online else " --offline"),
                LAB_ALLOW_TEMPLATES="1" if online else "0")
-    if not online:
+    if preview and mode == "launch":
+        # Keep the same scoped queries and confirmed edit proposals as offline Lab.
+        env["OPENREAPER_STUDIO_PI_ARGS"] = "--no-skills --no-prompt-templates --no-themes"
+    elif not online:
         env["PI_OFFLINE"] = "1"
     else:
         # The host accepts unscoped prompts only when this explicit Lab flag,
@@ -338,15 +344,19 @@ console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,of
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["check", "app", "launch", "cycle"])
+    parser.add_argument("--agent-preview", action="store_true",
+                        help="isolated packaged Agent with its own persistent settings")
     parser.add_argument("--online", action="store_true",
                         help="launch only: copy private model settings into the isolated Lab and allow template calls")
     args = parser.parse_args()
     require(sys.platform == "darwin", "实验启动器仅适用于 macOS")
     require(not args.online or args.mode == "launch", "--online 仅适用于 launch")
+    require(not args.agent_preview or (args.mode in ("launch", "check") and not args.online),
+            "测试包只支持独立检查和启动")
     os.umask(0o077)
     node, pi = executable("node"), executable("pi")
     cycle = args.mode == "cycle"
-    root = base / ("lab-cycle" if cycle else "lab")
+    root = (base.parent / "agent-preview-0.1.0") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
     root.mkdir(parents=True, exist_ok=True)
     require(root.resolve() == root and root.stat().st_mode & 0o077 == 0, "请检查独立目录位置与权限")
     with (root / "session.lock").open("a") as lock:
@@ -354,11 +364,11 @@ def main():
         ps = sp.check_output(["/bin/ps", "-A", "-o", "args="], text=True)
         require(not any(str(app) in line and str(root / "profile/REAPER.ini") in line
                         for line in ps.splitlines()), "此实验实例仍在运行，保留当前窗口")
-        imgui = prepare(root, cycle)
+        imgui = prepare(root, cycle, preview=args.agent_preview)
         if args.mode == "app":
             build_launcher(root, imgui, node, pi)
         else:
-            session(root, node, pi, args.mode, online=args.online)
+            session(root, node, pi, args.mode, online=args.online, preview=args.agent_preview)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,7 @@ local function restored_tab(book, saved)
           question = tostring(message.question or ""),
           text = tostring(message.text or ""),
           elapsed = tonumber(message.elapsed),
+          attachments = type(message.attachments) == "table" and message.attachments or {},
         }
       end
     end
@@ -53,7 +54,7 @@ local function restored_tab(book, saved)
     input = "", chips = {}, status = "", last_reply = "", commands = {},
     messages = messages,
     thread = type(saved.thread) == "string" and saved.thread or guid(),
-    title = type(saved.title) == "string" and saved.title or nil,
+    title = type(saved.title) == "string" and saved.title ~= "" and saved.title or nil,
     book = book, open = saved.closed ~= true and saved.archived ~= true,
     closed = saved.closed == true or saved.archived == true,
     archived = saved.archived == true, running = true,
@@ -87,7 +88,8 @@ function M.persist(book)
           messages[#messages + 1] = {
             question = truncate_text(message.question, 1000),
             text = truncate_text(message.text, 3000),
-          elapsed = tonumber(message.elapsed),
+            elapsed = tonumber(message.elapsed),
+            attachments = type(message.attachments) == "table" and message.attachments or {},
           }
         end
       end

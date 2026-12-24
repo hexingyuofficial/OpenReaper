@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { parsePromptRequest } from "../lib/contracts/prompt.mjs";
+import { resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import {
   drainJsonlBuffer,
+  formatStudioPromptMessage,
   isAgentSettledEvent,
   PiJsonlRpcClient,
 } from "../lib/agent-seam/pi-jsonl.mjs";
@@ -14,6 +17,25 @@ describe("drainJsonlBuffer", () => {
     const second = drainJsonlBuffer("2}\n", first.buffer);
     expect(second.lines).toEqual(['{"b":2}']);
     expect(second.buffer).toBe("");
+  });
+});
+
+describe("Studio file attachment context", () => {
+  it("passes a local path as context without claiming that audio was uploaded", () => {
+    const path = resolve("混音 #1", 'rough "mix".wav');
+    const file = { kind: "file", label: "rough.wav", data: { path, content: "forbidden" } };
+    const request = parsePromptRequest({ message: "请听一下", chips: [
+      file, file, { kind: "file", label: "bad", data: { path: "relative" } },
+      { kind: "track", label: "Lead", data: { targets: [{ guid: "abc" }] } },
+    ] });
+    const prompt = formatStudioPromptMessage(request.message, request.chips);
+    const context = JSON.parse(prompt.split("\n").find(line => line.startsWith("[{")));
+    expect(context).toHaveLength(2);
+    expect(context[0]).toEqual({ kind: "file", label: file.label, path });
+    expect(context[1].selected_target_binding.refs).toEqual(["track:guid:abc"]);
+    expect(prompt).not.toContain("forbidden");
+    expect(prompt).toContain("不代表文件内容已上传或模型已听到");
+    expect(prompt).toContain("请听一下");
   });
 });
 

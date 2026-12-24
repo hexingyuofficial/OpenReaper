@@ -1,4 +1,6 @@
-/** @typedef {"time"|"track"|"item"|"midi_notes"|"region"|"marker"} ContextChipKind */
+import path from "node:path";
+
+/** @typedef {"file"|"time"|"track"|"item"|"midi_notes"|"region"|"marker"} ContextChipKind */
 
 export const CONTEXT_CHIP_KINDS = Object.freeze([
   "time",
@@ -7,6 +9,7 @@ export const CONTEXT_CHIP_KINDS = Object.freeze([
   "midi_notes",
   "region",
   "marker",
+  "file",
 ]);
 
 /**
@@ -25,6 +28,12 @@ export function normalizeContextChip(raw) {
   if (!label) {
     return null;
   }
+  if (kind === "file") {
+    const location = raw.data?.path;
+    if (typeof location !== "string" || !path.isAbsolute(location) ||
+        /[\x00-\x1f\x7f]/.test(location) || Buffer.byteLength(location) > 4096) return null;
+    return { kind, label, data: { path: location } };
+  }
   return {
     kind,
     label,
@@ -37,8 +46,13 @@ export function normalizeContextChips(list) {
     return [];
   }
   const out = [];
+  const files = new Set();
   for (const entry of list) {
     const chip = normalizeContextChip(entry);
+    if (chip?.kind === "file") {
+      if (files.has(chip.data.path)) continue;
+      files.add(chip.data.path);
+    }
     if (chip) {
       out.push(chip);
     }

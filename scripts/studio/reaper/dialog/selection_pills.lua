@@ -13,7 +13,7 @@ local function label_for(chip)
 end
 
 local function fit(ctx, text, budget)
-  text = text:gsub("%c", " ")
+  text = text:gsub("[%z\1-\31\127]", " ")
   local size = utf8.len(text)
   if not size then return "…" end
   if size <= 64 and reaper.ImGui_CalcTextSize(ctx, text) <= budget then return text end
@@ -25,6 +25,8 @@ local function fit(ctx, text, budget)
   end
   return text:sub(1, utf8.offset(text, low + 1) - 1) .. "…"
 end
+
+M.fit = fit
 
 function M.layout(ctx, chips, width)
   local h = math.ceil(reaper.ImGui_GetTextLineHeight(ctx) + 11)
@@ -49,7 +51,10 @@ end
 
 local peaks = {2,4,6,3,2}
 local function icon(dl, chip, x, y, c)
-  if chip.kind == "time" then
+  if chip.kind == "file" then
+    reaper.ImGui_DrawList_AddRect(dl, x-5, y-7, x+5, y+7, c, 1.5)
+    for i=0,1 do reaper.ImGui_DrawList_AddLine(dl,x-2,y+3*i,x+2,y+3*i,c) end
+  elseif chip.kind == "time" then
     reaper.ImGui_DrawList_AddCircle(dl, x, y, 5, c, 16, 1.4)
     reaper.ImGui_DrawList_AddLine(dl, x, y, x, y-3, c, 1.4)
     reaper.ImGui_DrawList_AddLine(dl, x, y, x+2, y+1, c, 1.4)
@@ -72,6 +77,7 @@ local function icon(dl, chip, x, y, c)
 end
 
 local function details(chip)
+  if chip.kind == "file" then return "仅发送本机路径\n" .. chip.data.path end
   local rows = {chip.label}
   local targets = chip.data.targets or {}
   if #targets > 1 then
@@ -106,7 +112,7 @@ function M.draw(ctx, state, layout, chip_mod, colors)
     if close then reaper.ImGui_DrawList_AddCircleFilled(dl, cx, cy, 8, colors.outline) end
     reaper.ImGui_DrawList_AddLine(dl, cx-3, cy-3, cx+3, cy+3, ink, 1.5)
     reaper.ImGui_DrawList_AddLine(dl, cx-3, cy+3, cx+3, cy-3, ink, 1.5)
-    if hover then reaper.ImGui_SetTooltip(ctx, close and "移除引用，保留工程选区" or details(chip)) end
+    if hover then reaper.ImGui_SetTooltip(ctx, close and (chip.kind == "file" and "移除附件" or "移除引用，保留工程选区") or details(chip)) end
     if clicked and close then chip_mod.dismiss(state, i) end
   end
 end

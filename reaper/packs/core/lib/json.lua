@@ -36,7 +36,8 @@ json.null = setmetatable({}, {
 -- ─── Encoder ────────────────────────────────────────────────────────────────
 
 local function encode_string(s)
-  local result = s:gsub('[%c"\\]', function(c)
+  -- %c depends on the host locale and can match UTF-8 continuation bytes.
+  local result = s:gsub('[%z\1-\31\127"\\]', function(c)
     if c == '"'  then return '\\"'  end
     if c == '\\' then return '\\\\' end
     if c == '\n' then return '\\n'  end
