@@ -96,6 +96,12 @@ def prepare(root, cycle, preview=False):
         if cycle:
             config.extend(["coreaudioindevnew=BlackHole 2ch", "coreaudiooutdevnew=BlackHole 2ch"])
         ini.write_text("\n".join(config) + "\n")
+    if preview:
+        # REAPER owns the width of a docked ReaImGui window. Seed only
+        # an unset right docker in the isolated preview, never a saved size.
+        settings = ini.read_text()
+        if not re.search(r"^dockheight_r=", settings, re.I | re.M):
+            ini.write_text(settings.replace("[REAPER]\n", "[REAPER]\ndockheight_r=380\n", 1))
     if cycle:
         # REAPER adds system VST3 paths when migrating a new profile. Keep
         # that scan out of the synthetic test process. Never edit the manual INI.
