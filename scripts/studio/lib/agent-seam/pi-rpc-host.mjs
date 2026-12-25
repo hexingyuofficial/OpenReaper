@@ -13,6 +13,33 @@ import { withBuiltinCommandFallback } from "./pi-command-hints.mjs";
 import { watchReaperPeer } from "../orchestration/steward.mjs";
 import { executeListTemplates } from "../../../../packages/pi-extension-openreaper/tools.mjs";
 import { normalizeContextChips } from "../contracts/context-chip.mjs";
+import { STUDIO_TURN_TIMEOUT_MS } from "./timeouts.mjs";
+
+const redactFailureText = value => String(value)
+    .replace(/\b(?:sk|AIza)[-_][A-Za-z0-9_-]{16,}\b/giu, "[密钥已隐藏]")
+    .replace(/\bBearer\s+[^\s,;]+/giu, "Bearer [密钥已隐藏]")
+    .replace(/\/Users\/[^/\s]+/gu, "~")
+    .replace(/[\r\n\t]+/gu, " ");
+
+export function describePromptFailure(error) {
+  const detail = redactFailureText(error?.message ?? error ?? "unknown failure").slice(0, 360);
+  const diagnostic = redactFailureText(error?.stack ?? detail).slice(0, 1200);
+  const code = /Responses stream ended before a terminal response event/iu.test(detail)
+    ? "MODEL_STREAM_INTERRUPTED"
+    : /timed? out|timeout/iu.test(detail)
+      ? "REQUEST_TIMEOUT"
+      : /scope|project binding|ENOENT/iu.test(detail)
+        ? "PROJECT_CONTEXT_UNAVAILABLE"
+        : "AGENT_REQUEST_FAILED";
+  const text = code === "MODEL_STREAM_INTERRUPTED"
+    ? "模型连接在回复完成前中断。没有自动重发；请确认工程状态后再试。"
+    : code === "REQUEST_TIMEOUT"
+      ? `Agent 在 ${Math.round(STUDIO_TURN_TIMEOUT_MS / 60_000)} 分钟内没有完成。没有自动重发；请先核对工程状态。`
+      : code === "PROJECT_CONTEXT_UNAVAILABLE"
+        ? "本轮的工程上下文已失效，当前操作没有确认完成。请重新发送前先核对工程状态。"
+        : "Agent 请求没有完成；没有自动重发。请检查下面的错误详情并核对工程状态。";
+  return { code, detail, diagnostic, text: `${text}\n${detail}` };
+}
 
 /**
  * Start a loopback HTTP shim in front of `pi --mode rpc` (stdio JSONL).
@@ -376,11 +403,15 @@ export async function startPiRpcHost({
             else res.writeHead(200, { "content-type": "application/json" });
             res.end(stream ? undefined : JSON.stringify(result));
           }
-        } catch {
+        } catch (error) {
           const cancelled = requestState?.cancelled === true;
+          const failureInfo = describePromptFailure(error);
+          if (!cancelled) {
+            log?.(`[Studio request failed turn=${scope?.turn ?? "unscoped"} code=${failureInfo.code}] ${failureInfo.diagnostic}`);
+          }
           const failure = cancelled
             ? { ok: false, cancelled: true, text: "回复已停止。" }
-            : { ok: false, text: "Pi 请求失败，请检查会话、模型设置和连接。" };
+            : { ok: false, code: failureInfo.code, text: failureInfo.text };
           if (res.headersSent) { emit({ type: cancelled ? "cancelled" : "error", ...failure }); res.end(); }
           else sendJson(res, 502, failure);
         } finally {

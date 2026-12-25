@@ -251,17 +251,28 @@ function M.history(ctx,state,colors)
       if clicked then reaper.ImGui_SetClipboardText(ctx,entry.text) end
     end
   end
-  if state.pending then
-    local dots=({"( .    )","(  .   )","(   .  )","(    . )"})[1+math.floor(reaper.time_precise()*4)%4]
-    local tool=state.pending.entry and state.pending.entry.tool
-    local status=tool and ("正在调用 · "..tool:gsub("^openreaper_",""):gsub("^template%.","")) or "思考中"
-    reaper.ImGui_TextColored(ctx,colors.cyan,fit(ctx,dots.."  "..status,size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
-  end
+  if state.pending then M.pending_status(ctx,state,colors) end
   if state.status~="" then reaper.ImGui_TextWrapped(ctx,state.status) end
   if state.scroll then
     if near_end or state.just_sent then reaper.ImGui_SetScrollHereY(ctx,1) end
     state.just_sent=nil
     state.scroll=false
+  end
+end
+
+function M.pending_status(ctx,state,colors)
+  local label <close> = scope.font(ctx,state.fonts,"regular",12)
+  local tool=state.pending and state.pending.entry and state.pending.entry.tool
+  if tool then
+    local status="正在调用 · "..tool:gsub("^openreaper_",""):gsub("^template%.","")
+    reaper.ImGui_TextColored(ctx,colors.cyan,fit(ctx,status,size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
+    return
+  end
+  local glyphs={"思","考","中","…"}
+  local active=1+math.floor(reaper.time_precise()*4)%#glyphs
+  for i,glyph in ipairs(glyphs) do
+    if i>1 then reaper.ImGui_SameLine(ctx,0,0) end
+    reaper.ImGui_TextColored(ctx,i==active and colors.cyan or colors.text_muted,glyph)
   end
 end
 

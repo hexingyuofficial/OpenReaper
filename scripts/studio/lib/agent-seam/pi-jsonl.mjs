@@ -1,4 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
+import { STUDIO_TURN_TIMEOUT_MS } from "./timeouts.mjs";
 
 /**
  * Split Pi RPC stdout into JSONL records (LF only; strip optional CR).
@@ -198,7 +199,7 @@ export class PiJsonlRpcClient {
     });
   }
 
-  waitForAgentSettled(timeoutMs = 300_000) {
+  waitForAgentSettled(timeoutMs = STUDIO_TURN_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const entry = {
         resolve() {
@@ -233,7 +234,7 @@ export class PiJsonlRpcClient {
    * Arm the settle waiter before sending `prompt` so a fast `agent_end`
    * (Pi 0.79) cannot arrive between the prompt response and waitForAgentSettled.
    */
-  async promptAndWait(message, { timeoutMs = 120_000, settleTimeoutMs = 300_000, images = [] } = {}) {
+  async promptAndWait(message, { timeoutMs = 120_000, settleTimeoutMs = STUDIO_TURN_TIMEOUT_MS, images = [] } = {}) {
     this.assistantFailed = false;
     const settled = this.waitForAgentSettled(settleTimeoutMs);
     try {

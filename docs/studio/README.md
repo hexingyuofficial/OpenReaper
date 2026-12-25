@@ -43,9 +43,9 @@
 
 ### 面板与响应
 
-首次停靠右侧，宽度可拖调；不移动 Mixer 或重置主题。暗色跟 Mixer，聊天用气泡、耗时和复制图标，设置用齿轮。Enter 换行（1–6 行），⌘Enter 发送。正文 16，标题 24/21/18；长名省略悬停、ASCII 等待、调用耗时可展开。
+首次停靠右侧，宽度可拖调；不移动 Mixer 或重置主题。暗色跟 Mixer，聊天用气泡、耗时和复制图标，设置用齿轮。Enter 换行（1–6 行），⌘Enter 发送。PingFang SC；正文 16、标题 24/21/18；等待 12 号字逐字高亮；长名省略悬停，耗时可展开。
 
-[发送](../../scripts/studio/reaper/dialog/agent_bridge.lua)用异步 ExecProcess；Studio 和外部 MCP 共用 practical core。按对话 ID 串行切 Pi 会话。发现先给 15 个 Macro；Core 根据原话生成意图路由和可直接执行的只读快速调用，catalog 提供 243 项 names-only 索引。只流式显示回答正文，约 80 毫秒轮询。支持标题、表格、列表、引用、围栏代码与原文复制。命令/发送超时 15/330 秒；断连、长文和取消待验。
+[发送](../../scripts/studio/reaper/dialog/agent_bridge.lua)用异步 ExecProcess；Studio 和外部 MCP 共用 practical core。按对话 ID 串行切 Pi 会话。发现先给 15 个 Macro；Core 根据原话生成意图路由和可直接执行的只读快速调用，catalog 提供 243 项 names-only 索引。只流式显示回答正文，约 80 毫秒轮询。支持标题、表格、列表、引用、围栏代码与原文复制。单轮上限 12 分钟；失败不重放。
 
 ### Agent
 

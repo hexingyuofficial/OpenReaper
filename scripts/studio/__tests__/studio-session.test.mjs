@@ -178,6 +178,8 @@ describe("global Agent chats with per-turn project scope", () => {
     expect(progress).toHaveBeenCalledWith({turn:"t1",text:"混音"});
     vi.stubGlobal("fetch",async()=>new Response('{"type":"start"}\n'));
     await expect(streamPrompt(url,payload,progress)).rejects.toThrow("final response");
+    vi.stubGlobal("fetch",async()=>new Response('{"type":"error","code":"MODEL_STREAM_INTERRUPTED","text":"流已中断"}\n'));
+    await expect(streamPrompt(url,payload,progress)).resolves.toMatchObject({ok:false,code:"MODEL_STREAM_INTERRUPTED"});
   });
   it("preserves a long streamed answer and recognizes an explicit cancellation event", async () => {
     const url="http://127.0.0.1:1/prompt", full="混音建议".repeat(5000);

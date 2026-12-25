@@ -4,10 +4,21 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { startPiRpcHost } from "../lib/agent-seam/pi-rpc-host.mjs";
+import { describePromptFailure, startPiRpcHost } from "../lib/agent-seam/pi-rpc-host.mjs";
 import { cancelPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
 
 const scopes = { project:"project-a", thread:"thread-a", turn:"turn-a", name:"Studio-LAB.RPP" };
+it("reports model-stream, expired project scope and timeout failures without leaking credentials", () => {
+  expect(describePromptFailure(new Error("OpenAI Responses stream ended before a terminal response event")))
+    .toMatchObject({ code:"MODEL_STREAM_INTERRUPTED" });
+  expect(describePromptFailure(new Error("ENOENT: no such file, open /Users/private/scope.json")))
+    .toMatchObject({ code:"PROJECT_CONTEXT_UNAVAILABLE" });
+  const result=describePromptFailure(new Error("Request failed Bearer sk" + "-secret_1234567890abcdef"));
+  expect(result.code).toBe("AGENT_REQUEST_FAILED");
+  expect(result.text).not.toContain("sk-secret");
+  expect(result.text).not.toContain("/Users/private");
+  expect(result.text).toContain("没有自动重发");
+});
 let root;
 let hosts=[];
 

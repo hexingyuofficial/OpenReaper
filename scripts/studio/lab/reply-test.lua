@@ -24,6 +24,8 @@ return function(dir)
     ImGui_EndTable = function() pop("table") end,
     ImGui_PushID = function() push("id") end,
     ImGui_PopID = function() pop("id") end,
+    ImGui_PushFont = function(_,_,size) push("font"); assert(size==12,"compact pending font") end,
+    ImGui_PopFont = function() pop("font") end,
     ImGui_PushStyleVar = function() push("var") end,
     ImGui_PopStyleVar = function(_, n) pop("var", n) end,
     ImGui_PushStyleColor = function() push("color") end,
@@ -32,6 +34,8 @@ return function(dir)
       if text == fail_at then error("injected " .. text) end
       rendered[text] = true
     end,
+    ImGui_TextColored = function(_,color,text) rendered[text]=color end,
+    ImGui_SameLine = function() end,
   }
   setmetatable(api, {__index=function(_, k)
     if k:find("Flags_") then return function() return 1 end end
@@ -58,6 +62,13 @@ return function(dir)
   for _, text in ipairs({"question", "reply", "Vocal", "code"}) do frame(text) end
   frame()
   assert(rendered.code and rendered.Vocal)
+  api.time_precise=function() return 0 end
+  local colors={cyan=2,text_muted=1}
+  markdown.pending_status({}, {pending={entry={}},fonts={regular="PingFang SC"}}, colors)
+  assert(rendered["思"]==colors.cyan and rendered["考"]==colors.text_muted and #stack==0)
+  api.time_precise=function() return 0.3 end
+  markdown.pending_status({}, {pending={entry={}},fonts={regular="PingFang SC"}}, colors)
+  assert(rendered["思"]==colors.text_muted and rendered["考"]==colors.cyan and #stack==0)
 
   -- A late reply from A cannot be applied to B or leave the global chat busy.
   local chats = env.dofile(dir .. "conversations.lua")

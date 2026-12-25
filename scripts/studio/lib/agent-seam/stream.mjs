@@ -1,5 +1,6 @@
 import { conversationScope } from "./conversations.mjs";
 import { parsePromptRequest } from "../contracts/prompt.mjs";
+import { STUDIO_HTTP_TIMEOUT_MS } from "./timeouts.mjs";
 
 export async function streamPrompt(url, raw, onProgress) {
   if (!/^http:\/\/127\.0\.0\.1:\d+\/prompt$/.test(url)) throw new Error("Studio is offline");
@@ -7,7 +8,7 @@ export async function streamPrompt(url, raw, onProgress) {
   const request = parsePromptRequest(raw);
   if (!scope || !request) throw new Error("Missing project or prompt");
   const res = await fetch(url, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(315000),
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(STUDIO_HTTP_TIMEOUT_MS),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...request, scope, stream: true }),
   });
@@ -19,7 +20,7 @@ export async function streamPrompt(url, raw, onProgress) {
     while ((split = buffer.indexOf("\n")) >= 0) {
       const event = JSON.parse(buffer.slice(0, split));
       buffer = buffer.slice(split + 1);
-      if (event.type === "error") return { ok: false, text: event.text };
+      if (event.type === "error") return { ok: false, code: event.code, text: event.text };
       if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text };
       if (event.type === "done") return { ...event, mode: "http_rpc" };
       if (event.type === "tool") {

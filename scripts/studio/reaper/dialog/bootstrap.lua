@@ -31,8 +31,8 @@ function M.start()
   -- ReaImGui 0.10 sizes fonts per push. Attach only once, before the first frame.
   if reaper.ImGui_CreateFont and reaper.ImGui_FontFlags_Bold and reaper.ImGui_Attach then
     local ok, fonts = pcall(function()
-      local regular = reaper.ImGui_CreateFont("sans-serif")
-      local bold = reaper.ImGui_CreateFont("sans-serif", reaper.ImGui_FontFlags_Bold())
+      local regular = reaper.ImGui_CreateFont("PingFang SC")
+      local bold = reaper.ImGui_CreateFont("PingFang SC", reaper.ImGui_FontFlags_Bold())
       reaper.ImGui_Attach(root.ctx,regular)
       reaper.ImGui_Attach(root.ctx,bold)
       return {regular=regular,bold=bold}

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { parsePromptRequest } from "../lib/contracts/prompt.mjs";
 import { resolve } from "node:path";
 import { PassThrough } from "node:stream";
+import { STUDIO_HTTP_TIMEOUT_MS, STUDIO_REAPER_TIMEOUT_SECONDS, STUDIO_TURN_TIMEOUT_MS } from "../lib/agent-seam/timeouts.mjs";
 import {
   drainJsonlBuffer,
   formatStudioPromptMessage,
@@ -47,6 +48,12 @@ describe("isAgentSettledEvent", () => {
     expect(isAgentSettledEvent({ type: "agent_settled" })).toBe(true);
     expect(isAgentSettledEvent({ type: "agent_start" })).toBe(false);
   });
+});
+
+it("keeps the Pi, HTTP and REAPER turn limits aligned for long tool chains", () => {
+  expect(STUDIO_TURN_TIMEOUT_MS).toBe(720_000);
+  expect(STUDIO_HTTP_TIMEOUT_MS).toBeGreaterThan(STUDIO_TURN_TIMEOUT_MS);
+  expect(STUDIO_REAPER_TIMEOUT_SECONDS).toBe(750);
 });
 
 describe("PiJsonlRpcClient settle + extension UI", () => {
