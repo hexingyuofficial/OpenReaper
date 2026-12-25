@@ -26,8 +26,19 @@ function M.start()
 
   local root = {
     ctx = reaper.ImGui_CreateContext("OpenReaper Studio", reaper.ImGui_ConfigFlags_DockingEnable()),
-    project_bindings = {}, orphans = {}, config = runtime_config.read_face_config(),
+    project_bindings = {}, config = runtime_config.read_face_config(),
   }
+  -- ReaImGui 0.10 sizes fonts per push. Attach only once, before the first frame.
+  if reaper.ImGui_CreateFont and reaper.ImGui_FontFlags_Bold and reaper.ImGui_Attach then
+    local ok, fonts = pcall(function()
+      local regular = reaper.ImGui_CreateFont("sans-serif")
+      local bold = reaper.ImGui_CreateFont("sans-serif", reaper.ImGui_FontFlags_Bold())
+      reaper.ImGui_Attach(root.ctx,regular)
+      reaper.ImGui_Attach(root.ctx,bold)
+      return {regular=regular,bold=bold}
+    end)
+    if ok then root.fonts=fonts end
+  end
   runtime_config.consume_open_on_load_flag()
   local state = conversations.current(root)
   OpenReaperStudioDialog = state
@@ -39,6 +50,7 @@ function M.start()
       OpenReaperStudioDialog = state
     end
     state.layout_initialized = root.layout_initialized
+    state.fonts = root.fonts
     ui_face.draw(state, root.ctx, context_chip, agent_bridge)
     root.layout_initialized = state.layout_initialized
   end

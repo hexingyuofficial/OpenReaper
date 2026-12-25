@@ -1,7 +1,7 @@
 import { readFile, mkdir, chmod } from "node:fs/promises";
 import path from "node:path";
 import { publishResponse } from "./read-payload.mjs";
-import { AUDIO_PROTOCOLS, MODEL_PROTOCOLS, modelBaseUrl, modelCredential, requestModel, describeAudio, audioProbe } from "../../../../packages/pi-extension-openreaper/model-protocol.mjs";
+import { minimumThinking, thinkingLevel, AUDIO_PROTOCOLS, MODEL_PROTOCOLS, modelBaseUrl, modelCredential, requestModel, describeAudio, audioProbe } from "../../../../packages/pi-extension-openreaper/model-protocol.mjs";
 
 const levels = ["off", "minimal", "low", "medium", "high"];
 const protocols = MODEL_PROTOCOLS;
@@ -93,25 +93,28 @@ export async function preferences(dir, request, privateDir) {
     }
     const models = list.map(m => {
       const prev = existing?.models?.find(old => old.id === m.id);
-      return { ...prev, id: m.id, name: m.name?.trim() || m.id, reasoning: m.reasoning === true };
+      const vision = m.vision ?? prev?.input?.includes("image") ?? /astra|gemini|gpt-4o|gpt-[56]/i.test(m.id);
+      return { ...prev, id: m.id, name: m.name?.trim() || m.id,
+        input: vision ? ["text","image"] : ["text"],
+        reasoning: m.reasoning === true || minimumThinking(m.id) === "low" };
     });
     providers[provider] = { ...existing, apiKey, baseUrl: base, api: request.api, models };
     await publishResponse(modelsPath, config);
     restart = true;
     if (!prefs.defaultProvider) {
-      Object.assign(prefs, {defaultProvider: provider, defaultModel: models[0].id, defaultThinkingLevel: "off"});
+      Object.assign(prefs, {defaultProvider: provider, defaultModel: models[0].id, defaultThinkingLevel: minimumThinking(models[0].id)});
       await publishResponse(prefsPath, prefs);
     }
   } else if (action === "save") {
     const choice = existing?.models?.find(m => m.id === model);
-    if (!choice || !levels.includes(level) || (!choice.reasoning && level !== "off")) {
+    if (!choice || !levels.includes(level) || (!choice.reasoning && minimumThinking(model) === "off" && level !== "off")) {
       return fail("请核对模型和思考强度。");
     }
     if (Object.hasOwn(request, "audio")) {
       if (request.audio && !audioChoice(providers, request.audio)) return fail("请核对听音模型和协议。");
       prefs.openreaperAudio = request.audio || null;
     }
-    Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: level});
+    Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: thinkingLevel(model, level)});
     await publishResponse(prefsPath, prefs);
   } else if (action === "test_audio") {
     const selected = audioChoice(providers, request.audio);
@@ -129,14 +132,15 @@ export async function preferences(dir, request, privateDir) {
   const entries = Object.entries(providers).map(([id, p]) => ({
     id, api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl, p.api) ?? "",
     configured: Boolean(p.apiKey), models: (p.models ?? []).map(m => ({
-      id: m.id, name: m.name || m.id, reasoning: m.reasoning === true,
+      id: m.id, name: m.name || m.id, reasoning: m.reasoning === true || minimumThinking(m.id) === "low",
+      vision: m.input?.includes("image") ?? false, minimum: minimumThinking(m.id),
       audioProtocol: AUDIO_PROTOCOLS.includes(m.api || p.api),
     })),
   }));
   const models = entries.flatMap(p => p.models.map(m => ({...m, provider: p.id})));
   const choice = models.find(m => m.provider === prefs.defaultProvider && m.id === prefs.defaultModel) ?? models[0];
   return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels,
-    level: choice?.reasoning ? prefs.defaultThinkingLevel ?? "off" : "off", restart,
+    level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
     audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false };
 }
 

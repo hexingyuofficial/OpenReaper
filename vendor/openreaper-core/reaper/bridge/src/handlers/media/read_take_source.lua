@@ -41,6 +41,18 @@ local function read_take_source(request)
     offline = filename ~= "" and not file_exists(filename) or false,
     metadata_keys = READ_B_MEDIA.metadata_keys_for_source(source, request.params.include_metadata_keys),
   }
+  local item_ok, item = call_reaper("GetMediaItemTake_Item", take)
+  if item_ok and item then
+    local function number(api, ptr, key)
+      local ok, value = call_reaper(api, ptr, key)
+      if ok and type(value) == "number" then return value end
+    end
+    summary.item_position_seconds = number("GetMediaItemInfo_Value", item, "D_POSITION")
+    summary.item_length_seconds = number("GetMediaItemInfo_Value", item, "D_LENGTH")
+    summary.loop_source = number("GetMediaItemInfo_Value", item, "B_LOOPSRC") == 1
+    summary.start_offset_seconds = number("GetMediaItemTakeInfo_Value", take, "D_STARTOFFS")
+    summary.playrate = number("GetMediaItemTakeInfo_Value", take, "D_PLAYRATE")
+  end
   if request.params.include_parent_source == true then
     local ok_parent, parent = call_reaper("GetMediaSourceParent", source)
     summary.parent_source_type = ok_parent and parent and READ_B_MEDIA.source_type(parent) or nil

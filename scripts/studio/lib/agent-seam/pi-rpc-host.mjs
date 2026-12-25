@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { conversationScope, createConversations } from "./conversations.mjs";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, lstat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import {
   PiJsonlRpcClient,
   attachJsonlReader,
@@ -11,6 +12,7 @@ import {
 import { withBuiltinCommandFallback } from "./pi-command-hints.mjs";
 import { watchReaperPeer } from "../orchestration/steward.mjs";
 import { executeListTemplates } from "../../../../packages/pi-extension-openreaper/tools.mjs";
+import { normalizeContextChips } from "../contracts/context-chip.mjs";
 
 /**
  * Start a loopback HTTP shim in front of `pi --mode rpc` (stdio JSONL).
@@ -118,6 +120,41 @@ export async function startPiRpcHost({
     res.end(JSON.stringify(data));
   }
 
+  async function visionEnabled() {
+    const dir = piEnv?.PI_CODING_AGENT_DIR;
+    if (!dir) return false;
+    try {
+      const prefs = JSON.parse(await readFile(path.join(dir, "settings.json"), "utf8"));
+      const models = JSON.parse(await readFile(path.join(dir, "models.json"), "utf8"));
+      const provider = models.providers?.[prefs.defaultProvider];
+      return provider?.models?.find(m => m.id === prefs.defaultModel)?.input?.includes("image") === true;
+    } catch { return false; }
+  }
+
+  async function promptImages(chips) {
+    const images = [];
+    let budget = 12_000_000;
+    for (const chip of chips) {
+      if (chip.kind !== "file" || images.length >= 8) continue;
+      const file = chip.data.path;
+      if (!/\.(png|jpe?g|webp)$/i.test(file)) continue;
+      try {
+        const info = await lstat(file);
+        if (!info.isFile() || info.size > Math.min(budget, 6_000_000)) continue;
+        const bytes = await readFile(file);
+        const magic = bytes.subarray(0, 8).toString("hex");
+        const mimeType = magic === "89504e470d0a1a0a" ? "image/png" :
+          magic.startsWith("ffd8ff") ? "image/jpeg" :
+          magic.startsWith("52494646") && bytes.toString("ascii",8,12) === "WEBP" ? "image/webp" : null;
+        if (!mimeType || bytes.length !== info.size) continue;
+        images.push({ type: "image", data: bytes.toString("base64"), mimeType });
+        chip.data.imageIndex = images.length;
+        budget -= bytes.length;
+      } catch { /* Deliver the path only if the image is unavailable. */ }
+    }
+    return images;
+  }
+
   async function loadPiCommands() {
     const now = Date.now();
     if (now - commandsCache.at < commandsTtlMs && commandsCache.commands.length) {
@@ -222,7 +259,9 @@ export async function startPiRpcHost({
         sendJson(res, 409, { ok: false, text: "Duplicate Studio turn." });
         return;
       }
-      const chips = Array.isArray(body?.chips) ? body.chips : [];
+      const chips = normalizeContextChips(body.chips);
+      const startedAt = performance.now();
+      const ambient = body?.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : null;
       const stream = body.stream === true;
       const requestState = scope ? { scope, cancelled: false, status: "queued" } : null;
       if (requestState) promptRequests.set(scope.turn, requestState);
@@ -244,12 +283,27 @@ export async function startPiRpcHost({
           requestState.status = "running";
         }
         try {
-          const question = formatStudioPromptMessage(message, chips);
+
+          const routeStarted = performance.now();
           const routeHint = await localCoreRouteHint(message);
+          const routeMs = Math.round(performance.now() - routeStarted);
+          const attachmentStarted = performance.now();
+          const vision = Boolean(scope && await visionEnabled());
+          const images = vision ? await promptImages(chips) : [];
+          if (scope) {
+            scope.vision = vision;
+            scope.undo = Boolean(ambient?.undo_label &&
+              /^(?:(?:请|帮我|麻烦|把|一下)\s*)*(?:撤销|撤消|撤回|undo)\s*(?:一下|上一步|上一次|刚才的)?(?:操作|修改)?[吧哈。！？!.\s]*$/iu.test(message.trim()));
+            scope.attachments = chips.filter(c => c.kind === "file").map(c => c.data.path);
+          }
+          const attachmentMs = Math.round(performance.now() - attachmentStarted);
+          const question = formatStudioPromptMessage(message, chips, ambient);
           const promptText = scope ? [
             "请使用标准 Markdown 回复，使用中文。工程信息是本轮上下文，所有查询和编辑仅作用于本轮工程。切换工程不会切换这条对话。",
             JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
-            "涉及编辑请使用 openreaper_propose_edit 提交方案，用户在面板确认前不要宣称已执行。",
+            "可用 openreaper_call_template 直接执行明确要求的局部操作。删除、覆盖或目标不明确先确认。仅预览用提案。",
+            vision ? "当前模型可读图片，按需要取视频帧。" : "当前模型仅文本，可导入媒体、做本地分析，不能看图。",
+            scope.undo ? "本轮只调用 openreaper_undo 一次，面板核对后显示结果。" : "",
             routeHint
               ? [
                 "[Core route hint] 这是本地 Core 根据完整能力手册生成的路由。若有 fast_path_calls，直接按其中的 call_template 调用；不要再次 ping、搜索或展开。没有 fast_path_calls 时按 selected_macro_ids 走正常目标查询。",
@@ -263,15 +317,54 @@ export async function startPiRpcHost({
             emit({ type: "start" });
           }
           const result = await withConversation(scope, async () => {
-            if (stream) client.onText = (text) => emit({ type: "delta", text });
-            const { promptResponse } = await client.promptAndWait(promptText);
+            let firstTokenAt = null, firstTextAt = null;
+            const tools = [], running = new Map();
+            const toolCounts = { started: 0, finished: 0 };
+            client.onText = (text) => {
+              firstTextAt ??= performance.now();
+              if (stream) emit({ type: "delta", text });
+            };
+            client.onEvent = (event) => {
+              const now = performance.now();
+              if ((event.type === "message_update" && /^(text|thinking|toolcall)_(delta|start)$/.test(event.assistantMessageEvent?.type)) ||
+                  event.type === "tool_execution_start" || (event.type === "message_end" && event.message?.role === "assistant")) {
+                firstTokenAt ??= now;
+              }
+              if (event.type === "tool_execution_start") {
+                toolCounts.started++;
+                const name = event.toolName === "openreaper_call_template" ? event.args?.id ?? event.args?.name : event.toolName;
+                const entry = { name: String(name || "tool").slice(0,100), start_ms: Math.round(now - startedAt) };
+                tools.push(entry);
+                running.set(event.toolCallId, entry);
+                if (stream) emit({type:"tool", name:entry.name});
+              }
+              if (event.type === "tool_execution_end") {
+                toolCounts.finished++;
+                const entry = running.get(event.toolCallId);
+                if (entry) {
+                  entry.ms = Math.round(now - startedAt) - entry.start_ms;
+                  entry.failed = Boolean(event.isError || event.result?.details?.isError);
+                  running.delete(event.toolCallId);
+                }
+              }
+            };
+            const { promptResponse } = await client.promptAndWait(promptText, { images });
             if (!promptResponse?.success) throw new Error("Pi rejected prompt");
             const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
             const text = lastText?.data?.text;
             if (!lastText?.success || typeof text !== "string" || !text.trim()) {
               throw new Error("Pi did not return an assistant reply");
             }
-            return { ok: true, text, mode: "pi_rpc" };
+            return { ok: true, text, mode: "pi_rpc", timing: {
+              route_ms: routeMs, route: routeHint?.selected_macro_ids ?? [], tools,
+              first_text_ms: firstTextAt === null ? null : Math.round(firstTextAt - startedAt),
+              attachment_ms: attachmentMs,
+              first_token_ms: firstTokenAt === null ? null : Math.round(firstTokenAt - startedAt),
+              total_ms: Math.round(performance.now() - startedAt),
+              image_count: images.length,
+              tool_calls_started: toolCounts.started,
+              tool_calls_finished: toolCounts.finished,
+            } };
           });
           if (requestState?.cancelled) {
             if (stream) {
@@ -292,6 +385,7 @@ export async function startPiRpcHost({
           else sendJson(res, 502, failure);
         } finally {
           client.onText = null;
+          client.onEvent = null;
           if (requestState && promptRequests.get(scope.turn) === requestState) promptRequests.delete(scope.turn);
         }
       });

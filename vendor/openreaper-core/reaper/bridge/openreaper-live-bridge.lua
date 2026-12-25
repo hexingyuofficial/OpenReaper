@@ -29768,6 +29768,18 @@ local function read_take_source(request)
     offline = filename ~= "" and not file_exists(filename) or false,
     metadata_keys = READ_B_MEDIA.metadata_keys_for_source(source, request.params.include_metadata_keys),
   }
+  local item_ok, item = call_reaper("GetMediaItemTake_Item", take)
+  if item_ok and item then
+    local function number(api, ptr, key)
+      local ok, value = call_reaper(api, ptr, key)
+      if ok and type(value) == "number" then return value end
+    end
+    summary.item_position_seconds = number("GetMediaItemInfo_Value", item, "D_POSITION")
+    summary.item_length_seconds = number("GetMediaItemInfo_Value", item, "D_LENGTH")
+    summary.loop_source = number("GetMediaItemInfo_Value", item, "B_LOOPSRC") == 1
+    summary.start_offset_seconds = number("GetMediaItemTakeInfo_Value", take, "D_STARTOFFS")
+    summary.playrate = number("GetMediaItemTakeInfo_Value", take, "D_PLAYRATE")
+  end
   if request.params.include_parent_source == true then
     local ok_parent, parent = call_reaper("GetMediaSourceParent", source)
     summary.parent_source_type = ok_parent and parent and READ_B_MEDIA.source_type(parent) or nil
@@ -43580,6 +43592,20 @@ local function dispatch_request(request, fallback_id, resume_continuation, runti
       started_at = started_at,
       details = { reason = validation_error },
     })
+  end
+  -- Studio binds a specific tab at send time. Check in REAPER, including
+  -- continuation ticks, not only when the asynchronous queue is populated.
+  local expected = request.bridge.studio_project
+  if expected ~= nil then
+    local ok, active = call_reaper("EnumProjects", -1, "")
+    local bound = ok and active and reaper.GetExtState("OpenReaper.Studio", "project:" .. tostring(active))
+    if type(expected) ~= "string" or expected == "" or bound ~= expected then
+      local mutated = resume_continuation and resume_continuation.mutations_may_have_happened == true
+      return bridge_error_envelope(request, "PROJECT_CHANGED", "Studio project changed. Return to the original project and check its state.", {
+        recoverable = false, started_at = started_at,
+        details = unknown_outcome_details(mutated, {reason = "studio_project_changed"}),
+      })
+    end
   end
   if resume_continuation ~= nil and not is_bridge_internal_continuation(resume_continuation) then
     local mutated = type(resume_continuation) == "table" and resume_continuation.mutations_may_have_happened == true

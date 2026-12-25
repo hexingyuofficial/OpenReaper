@@ -22,6 +22,10 @@ export async function streamPrompt(url, raw, onProgress) {
       if (event.type === "error") return { ok: false, text: event.text };
       if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text };
       if (event.type === "done") return { ...event, mode: "http_rpc" };
+      if (event.type === "tool") {
+        await onProgress({ text, turn:scope.turn, tool:event.name });
+        continue;
+      }
       if (event.type !== "delta" || typeof event.text !== "string") continue;
       text += event.text;
       if (Date.now() >= next) {

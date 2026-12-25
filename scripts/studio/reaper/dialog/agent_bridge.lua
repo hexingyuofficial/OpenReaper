@@ -5,12 +5,13 @@ local paths = dofile(dir .. "/paths.lua")
 local json = dofile(dir .. "/json.lua")
 local M = {}
 
-function M.build_request_json(message, chips, scope)
+function M.build_request_json(message, chips, scope, context)
   return json.encode({
     contract = "openreaper.studio.prompt_request.v1",
     message = message,
     scope = scope,
     chips = chips,
+    context = context,
   })
 end
 
@@ -58,8 +59,14 @@ function M.fetch_commands(config)
   return launch(config, M.resolve_commands_cli(config))
 end
 
-function M.send_prompt(config, message, chips, scope)
-  return launch(config, config.piBridgeScript, M.build_request_json(message, chips, scope))
+function M.send_prompt(config, message, chips, scope, context)
+  return launch(config, config.piBridgeScript, M.build_request_json(message, chips, scope, context))
+end
+
+function M.paste_clipboard_image(config)
+  local script = config.piBridgeScript and config.piBridgeScript:gsub("studio%-pi%-send%.mjs$", "studio-pi-clipboard-image.mjs")
+  if not script or script == config.piBridgeScript then return nil, "剪贴板图片暂不可用。" end
+  return launch(config, script, json.encode({ contract="openreaper.studio.clipboard_image.v1" }), false, true)
 end
 
 local function build_control_json(action, scope)
@@ -92,7 +99,7 @@ function M.poll(job)
       if bytes ~= job.previous then
         job.previous = bytes
         local ok, chunk = pcall(json.decode, bytes)
-        if ok and chunk.turn == job.turn then job.delta = chunk.text end
+        if ok and chunk.turn == job.turn then job.delta,job.tool = chunk.text,chunk.tool end
       end
     end
     if now < job.deadline then return nil end

@@ -8,6 +8,19 @@ local ops = {
   fade_out_ms = { "item", "D_FADEOUTLEN", "淡出", 0, 60000 },
 }
 
+function M.undo(job)
+  local project=reaper.EnumProjects(-1,"")
+  if job.used or not job.undo_label or project~=job.project or reaper.GetPlayState() & 4 ~= 0
+    or reaper.GetProjectStateChangeCount(project)~=job.revision
+    or reaper.Undo_CanUndo2(project)~=job.undo_label then
+    return false,"工程或撤销记录有变化，未执行撤销。"
+  end
+  job.used=true
+  if reaper.Undo_DoUndo2(project)==0 then return false,"当前无法撤销。" end
+  if reaper.Undo_CanRedo2(project)~=job.undo_label then return false,"请核对工程，撤销结果未能确认。" end
+  return true,"已撤销："..job.undo_label
+end
+
 function M.plan(job, edit)
   local op, value = ops[edit.operation], edit.value
   if not op or edit.turn~=job.turn or type(value)~="number" or value~=value or value<op[4] or value>op[5] then

@@ -58,4 +58,27 @@ return function(dir)
   for _, text in ipairs({"question", "reply", "Vocal", "code"}) do frame(text) end
   frame()
   assert(rendered.code and rendered.Vocal)
+
+  -- A late reply from A cannot be applied to B or leave the global chat busy.
+  local chats = env.dofile(dir .. "conversations.lua")
+  local ui = env.dofile(dir .. "ui_face.lua")
+  local book = {tabs={},selected=1}
+  local tab = {book=book,project="A",messages={entry},pending={project="A",entry=entry}}
+  book.tabs[1]=tab
+  local root = {book=book,check=100}
+  api.time_precise=function() return 1 end
+  api.EnumProjects=function() return "B" end
+  local sent, finished = 0, false
+  local bridge = {
+    cancel_prompt=function() sent=sent+1;return {cancel=true} end,
+    poll=function(job)
+      if job.cancel then return {ok=true,cancelled=true} end
+      if finished then return {ok=true,text="stale",mode="http_rpc",edit={operation="undo"}} end
+    end,
+  }
+  chats.poll(root,ui,bridge)
+  assert(tab.pending and tab.pending.obsolete and sent==1)
+  finished=true
+  chats.poll(root,ui,bridge)
+  assert(not tab.pending and sent==1 and entry.text:find("工程已切换",1,true))
 end

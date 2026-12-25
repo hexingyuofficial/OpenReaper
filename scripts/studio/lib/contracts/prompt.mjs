@@ -18,11 +18,12 @@ export const PROMPT_RESPONSE_CONTRACT = "openreaper.studio.prompt_response.v1";
  * @property {string} text
  */
 
-export function buildPromptRequest(message, chips) {
+export function buildPromptRequest(message, chips, context = null) {
   return {
     contract: PROMPT_REQUEST_CONTRACT,
     message: String(message ?? "").trim(),
     chips: normalizeContextChips(chips),
+    ...(context && typeof context === "object" && !Array.isArray(context) ? { context } : {}),
   };
 }
 
@@ -34,14 +35,15 @@ export function parsePromptRequest(raw) {
   if (!message) {
     return null;
   }
-  return buildPromptRequest(message, raw.chips);
+  return buildPromptRequest(message, raw.chips, raw.context);
 }
 
-export function buildPromptResponse({ ok, mode, text }) {
+export function buildPromptResponse({ ok, mode, text, timing }) {
   return {
     contract: PROMPT_RESPONSE_CONTRACT,
     ok: Boolean(ok),
     mode: String(mode ?? "unknown"),
     text: String(text ?? ""),
+    ...(timing && typeof timing === "object" ? { timing } : {}),
   };
 }

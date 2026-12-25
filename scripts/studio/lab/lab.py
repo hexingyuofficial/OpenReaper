@@ -194,7 +194,7 @@ def session(root, node, pi, mode, online=False, preview=False):
     print("实验目录", run, flush=True)
     copied_model_files = []
     if online:
-        source_agent = Path.home() / ".openreaper/studio/pi/agent"
+        source_agent = Path(os.environ.get("LAB_MODEL_DIR", Path.home() / ".openreaper/studio/pi/agent"))
         lab_agent = studio / "pi/agent"
         source_files = [(source_agent / name, lab_agent / name)
                         for name in ("models.json", "settings.json")]
@@ -237,9 +237,12 @@ def session(root, node, pi, mode, online=False, preview=False):
                OPENREAPER_STUDIO_PI_EXTENSION=str(source / "readonly.mjs"),
                OPENREAPER_STUDIO_PI_ARGS="--no-skills --no-prompt-templates --no-themes" +
                ("" if online else " --offline"),
-               LAB_ALLOW_TEMPLATES="1" if online else "0")
+               LAB_ALLOW_TEMPLATES="1" if online or preview else "0")
+    ffmpeg = shutil.which("ffmpeg") or shutil.which(str(Path.home() / ".local/bin/ffmpeg"))
+    if ffmpeg:
+        env["OPENREAPER_FFMPEG"] = ffmpeg
     if preview and mode == "launch":
-        # Keep the same scoped queries and confirmed edit proposals as offline Lab.
+        # Preview uses the full toolset, always bound to a Studio turn.
         env["OPENREAPER_STUDIO_PI_ARGS"] = "--no-skills --no-prompt-templates --no-themes"
     elif not online:
         env["PI_OFFLINE"] = "1"
@@ -285,7 +288,8 @@ const {default:register}=await import('./scripts/studio/lab/readonly.mjs');
 const names=[];
 await register({registerTool(tool){names.push(tool.name)}});
 if(!names.includes('openreaper_get_state') || !names.includes('openreaper_propose_edit') ||
-   names.includes('openreaper_call_template')) throw Error('tool scope');"""
+   names.includes('openreaper_call_template') !== (process.env.LAB_ALLOW_TEMPLATES==='1') ||
+   names.includes('openreaper_capture_video_frames') !== (process.env.LAB_ALLOW_TEMPLATES==='1')) throw Error('tool scope');"""
             sp.run([node, "--input-type=module", "-e", probe], env=env, cwd=repo, check=True, timeout=15)
             print("独立 practical transport 及工具注册检查通过。未启动 REAPER 或调用模型。")
             return
@@ -362,7 +366,7 @@ def main():
     os.umask(0o077)
     node, pi = executable("node"), executable("pi")
     cycle = args.mode == "cycle"
-    root = (base.parent / "agent-preview-0.1.0") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
+    root = (base.parent / "agent-preview-0.1.1") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
     root.mkdir(parents=True, exist_ok=True)
     require(root.resolve() == root and root.stat().st_mode & 0o077 == 0, "请检查独立目录位置与权限")
     with (root / "session.lock").open("a") as lock:

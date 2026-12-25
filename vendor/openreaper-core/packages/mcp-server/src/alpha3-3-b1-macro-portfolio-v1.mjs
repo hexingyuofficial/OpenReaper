@@ -175,6 +175,8 @@ export function canonicalizeAlpha3_3B1MacroDiscoveryItem(item, canonicalId) {
   const executorId = alpha3_3B1ExecutorSourceId(canonicalId);
   const canonical = replaceStrings(cloneJson(item), executorId, canonicalId);
   canonical.id = canonicalId;
+  // Older macro producers publish input_schema; discovery projects inputSchema.
+  if (!canonical.inputSchema && canonical.input_schema) canonical.inputSchema = canonical.input_schema;
 
   if (canonicalId === "macro.midi.apply") {
     canonical.title = "Apply bounded MIDI changes";

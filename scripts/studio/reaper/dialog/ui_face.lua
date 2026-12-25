@@ -7,6 +7,7 @@ local function load_sibling(name)
 end
 
 local studio_skin = load_sibling("studio_skin")
+local chips_api = load_sibling("context_chip")
 local pills = load_sibling("selection_pills")
 local chats = load_sibling("conversations")
 local markdown = load_sibling("markdown")
@@ -87,7 +88,7 @@ local function welcome(ctx, state, colors, height)
   for i, h in ipairs(waveform) do
     local xx = center + (i-8)*4
     local yy = y + top + 18
-    reaper.ImGui_DrawList_AddRectFilled(dl, xx-1.25, yy-h, xx+1.25, yy+h, colors.accent, 1.25)
+    reaper.ImGui_DrawList_AddRectFilled(dl, xx-1.25, yy-h, xx+1.25, yy+h, i<8 and colors.cyan or colors.lilac, 1.25)
   end
   reaper.ImGui_Dummy(ctx, 1, top + 42)
   local function centered(text, color)
@@ -96,6 +97,7 @@ local function welcome(ctx, state, colors, height)
   end
   local selected = false
   for _,chip in ipairs(state.chips) do if chip.kind~="file" then selected=true;break end end
+  centered(math.floor(reaper.time_precise()*2)%9==0 and "( - . - )" or "( ^ . ^ )",colors.cyan)
   centered(selected and "从选区开始" or "从工程开始", colors.text)
   if height < 8*line + 60 then return end
   centered(selected and "已引用下方选区" or "选中轨道或片段即可引用", colors.text_muted)
@@ -124,28 +126,37 @@ local function accept_dropped_files(ctx,state,chip_mod)
   end
 end
 
-local function composer(ctx, state, chip_mod, agent_bridge, colors)
+local function composer(ctx, state, chip_mod, agent_bridge, colors, input_height)
   M.draw_attach_menu(state, ctx, chip_mod)
   reaper.ImGui_SameLine(ctx)
   local side = size_or(reaper.ImGui_GetFrameHeight(ctx),24)
-  reaper.ImGui_SetNextItemWidth(ctx, -side-6)
   local enter
   do
     local input_style <close> = scope.style(ctx)
     input_style:color(reaper.ImGui_Col_Text(), colors.field_text)
     input_style:color(reaper.ImGui_Col_TextDisabled(), colors.hint)
-    local changed, text = reaper.ImGui_InputTextWithHint(ctx, "##studio_prompt", "输入消息或 / 命令", state.input)
+    local changed, text = reaper.ImGui_InputTextMultiline(ctx,"##studio_prompt",state.input,-side-6,input_height)
     if changed then state.input = text end
+    local active = reaper.ImGui_IsItemActive(ctx) or reaper.ImGui_IsItemDeactivated(ctx)
+    local shortcut = (reaper.ImGui_GetKeyMods(ctx) & reaper.ImGui_Mod_Ctrl()) ~= 0
+    enter = active and shortcut and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
+    if active and shortcut and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_V(),false) and not state.clipboard_job then
+      state.clipboard_job = agent_bridge.paste_clipboard_image(state.config)
+    end
+    if not active and state.input=="" then
+      local x,y = reaper.ImGui_GetItemRectMin(ctx)
+      local w = size_or(reaper.ImGui_GetItemRectSize(ctx),0)
+      local help = w>=206 and "Enter 换行 · ⌘Enter 发送" or "⌘Enter 发送"
+      reaper.ImGui_DrawList_AddText(reaper.ImGui_GetWindowDrawList(ctx),x+6,y+4,colors.hint,help)
+    end
     accept_dropped_files(ctx,state,chip_mod)
-    enter = (reaper.ImGui_IsItemActive(ctx) or reaper.ImGui_IsItemDeactivated(ctx))
-      and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
   end
   reaper.ImGui_SameLine(ctx)
   local has_file = false
   for _,chip in ipairs(state.manual) do
     if chip.kind=="file" then has_file=true; break end
   end
-  local ready = not state.pending and not settings.switching(state) and (state.input:find("%S") or has_file)
+  local ready = not state.clipboard_job and not state.pending and not settings.switching(state) and (state.input:find("%S") or has_file)
   local send = reaper.ImGui_InvisibleButton(ctx, state.pending and "##stop" or "##send", side, side)
   local x, y = reaper.ImGui_GetItemRectMin(ctx)
   local cx, cy = x + side/2, y + side/2
@@ -160,7 +171,7 @@ local function composer(ctx, state, chip_mod, agent_bridge, colors)
     reaper.ImGui_DrawList_AddLine(dl, cx-5, cy, cx, cy-5, ink, 1.8)
     reaper.ImGui_DrawList_AddLine(dl, cx+5, cy, cx, cy-5, ink, 1.8)
   end
-  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "停止回复" or "发送") end
+  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "停止回复" or "发送 · ⌘Enter（Enter 换行）") end
   if state.pending and send and not state.pending.cancel_job then
     local job,err=agent_bridge.cancel_prompt(state.config,state.pending.scope)
     if job then state.pending.cancel_job=job;state.status="正在停止回复…"
@@ -227,7 +238,7 @@ local function header(ctx,state,bridge,colors)
     local title=pills.fit(ctx,question,math.max(1,unit-close_w-10))
     reaper.ImGui_DrawList_AddText(dl,tx+7,ty+math.floor((h-size_or(reaper.ImGui_GetTextLineHeight(ctx),16))/2),
       current and colors.text or colors.text_muted,title)
-    if hover then reaper.ImGui_SetTooltip(ctx,short(question,80).." · 右键重命名") end
+    if hover then reaper.ImGui_SetTooltip(ctx,question.." · 右键重命名") end
     if reaper.ImGui_BeginPopupContextItem(ctx,"rename-tab"..i) then
       local popup <close> = scope.on_exit(ctx,reaper.ImGui_EndPopup)
       if reaper.ImGui_IsWindowAppearing(ctx) then tab.rename_value=question end
@@ -348,7 +359,9 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   local layout_height = size_or(layout.height,0)
   local pill_height = math.min(layout_height,3*(size_or(layout.h,16)+6))
   local frame_height = math.max(1,size_or(reaper.ImGui_GetFrameHeight(ctx),24))
-  local box_height = pill_height + 2*frame_height + 6 + 2*padding + 2
+  local _,breaks=state.input:gsub("\n","")
+  local input_height=frame_height+math.min(5,breaks)*line
+  local box_height = pill_height + frame_height + input_height + 6 + 2*padding + 2
   local reserve = box_height + 8
   if show_palette then reserve = reserve + line + 114 end
   local height = math.max(line,available-reserve)
@@ -390,7 +403,7 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
       else
         pills.draw(ctx,state,layout,chip_mod,skin.colors)
       end
-      composer(ctx,state,chip_mod,agent_bridge,skin.colors)
+      composer(ctx,state,chip_mod,agent_bridge,skin.colors,input_height)
     end)
     if composer_visible then accept_dropped_files(ctx,state,chip_mod) end
   end
@@ -410,9 +423,24 @@ function M.poll_jobs(state, agent_bridge)
     state.commands = commands.commands or {}
     state.commands_status = commands.message or commands.text or ""
   end
+  local clip = state.clipboard_job and agent_bridge.poll(state.clipboard_job)
+  if clip then
+    state.clipboard_job=nil
+    local warning=clip.text
+    for _,file in ipairs(clip.files or {}) do
+      local ok,err=chips_api.add_file(state,file.path,file)
+      if not ok then warning=err end
+    end
+    if warning or clip.files then state.status=warning or "" end
+  end
   local job = state.pending
   if not job then return end
-  if job.project ~= state.project then job.obsolete = true end
+  if not job.obsolete and job.project ~= reaper.EnumProjects(-1,"") then
+    job.obsolete = true
+    if not job.cancel_job and not job.cancel_requested then
+      job.cancel_job = agent_bridge.cancel_prompt(state.config, job.scope)
+    end
+  end
   local cancelled=job.cancel_job and agent_bridge.poll(job.cancel_job)
   if cancelled then
     job.cancel_job=nil
@@ -425,11 +453,17 @@ function M.poll_jobs(state, agent_bridge)
   local result = job.finished_result or agent_bridge.poll(job)
   if result then job.finished_result=result end
   if job.delta and job.entry and not job.obsolete then
-    job.entry.text, state.scroll = job.delta,true
+    job.entry.text, job.entry.tool, state.scroll = job.delta,job.tool,true
   end
   if not result or job.cancel_job then return end
   state.pending = nil
-  if job.obsolete then return end
+  if job.obsolete then
+    job.entry.tool,job.entry.text=nil,"工程已切换，本轮已停止。请核对原工程的操作结果。"
+    chats.persist(state.book)
+    return
+  end
+  job.entry.tools = result.timing and result.timing.tools
+  job.entry.tool=nil
   job.entry.elapsed = math.max(0,reaper.time_precise()-(job.started or reaper.time_precise()))
   local function restore_draft()
     if state.input~="" or state.project~=reaper.EnumProjects(-1,"") then return end
@@ -455,7 +489,10 @@ function M.poll_jobs(state, agent_bridge)
     job.entry.text, state.scroll = result.text,true
     job.delta=nil
     state.status = ""
-    if result.edit then
+    if result.edit and result.edit.operation=="undo" and result.edit.turn==job.turn then
+      local ok,notice=edits.undo(job)
+      job.entry.text,state.last_reply=notice,notice
+    elseif result.edit then
       local plan,err=edits.plan(job,result.edit)
       state.plan,state.status=plan,err or ""
     end
@@ -526,9 +563,12 @@ function M.submit_prompt(state, agent_bridge)
   end
   if message=="" and #attachments==0 then state.status="请先输入消息或添加附件。" return end
   if message=="" then message="请检查我附上的文件。" end
-  local job, err = agent_bridge.send_prompt(state.config, message, chips, scope)
+  local ambient=chips_api.ambient(state.project)
+  local job, err = agent_bridge.send_prompt(state.config, message, chips, scope, ambient)
   if not job then state.status = err return end
   job.project, job.message, job.turn, job.scope = state.project, message, scope.turn, scope
+  job.undo_label=ambient.undo_label
+  job.revision=reaper.GetProjectStateChangeCount(state.project)
   job.started = reaper.time_precise()
   job.snapshot = chips
   job.entry = {question=message,text="",attachments=attachments}
@@ -549,7 +589,7 @@ end
 function M.draw_attach_menu(state, ctx, chip_mod)
   local button_size=size_or(reaper.ImGui_GetFrameHeight(ctx),24)
   if reaper.ImGui_Button(ctx, "+##attach", button_size) then
-    local ok,path=reaper.GetUserFileNameForRead("","添加本机文件（仅引用路径）","")
+    local ok,path=reaper.GetUserFileNameForRead("","添加本机文件","")
     if ok then
       local _,err=chip_mod.add_file(state,path)
       state.status=err or ""

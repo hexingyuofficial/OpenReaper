@@ -45,6 +45,7 @@ local function restored_tab(book, saved)
           question = tostring(message.question or ""),
           text = tostring(message.text or ""),
           elapsed = tonumber(message.elapsed),
+          tools = type(message.tools) == "table" and message.tools or nil,
           attachments = type(message.attachments) == "table" and message.attachments or {},
         }
       end
@@ -89,6 +90,7 @@ function M.persist(book)
             question = truncate_text(message.question, 1000),
             text = truncate_text(message.text, 3000),
             elapsed = tonumber(message.elapsed),
+            tools = type(message.tools) == "table" and message.tools or nil,
             attachments = type(message.attachments) == "table" and message.attachments or {},
           }
         end
@@ -244,21 +246,11 @@ function M.poll(root, ui, bridge)
         root.project_bindings[p] = nil
       end
     end
-    for _, tab in ipairs(root.book and root.book.tabs or {}) do
-      local pending_project = tab.pending and tab.pending.project
-      if pending_project and not open[pending_project] and not tab.pending.obsolete then
-        tab.pending.obsolete = true
-        root.orphans[#root.orphans+1] = tab
-      end
-    end
   end
+  -- Tabs are global now. Always drain the old turn, even after its project
+  -- has become inactive, or the composer can stay locked indefinitely.
   for _, tab in ipairs(root.book and root.book.tabs or {}) do
-    if (tab.pending and not tab.pending.obsolete) or tab.commands_job then ui.poll_jobs(tab, bridge) end
-  end
-  for i=#root.orphans,1,-1 do
-    local tab = root.orphans[i]
-    ui.poll_jobs(tab, bridge)
-    if not tab.pending and not tab.commands_job then table.remove(root.orphans,i) end
+    if tab.pending or tab.commands_job or tab.clipboard_job then ui.poll_jobs(tab, bridge) end
   end
 end
 

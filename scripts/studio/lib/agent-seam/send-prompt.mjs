@@ -24,14 +24,14 @@ export async function sendStudioPrompt(rawPayload, studioState, env = process.en
     });
   }
 
-  const { message, chips } = request;
+  const { message, chips, context } = request;
 
-  const httpResult = await tryHttpRpcTransport({ message, chips }, env);
+  const httpResult = await tryHttpRpcTransport({ message, chips, context }, env);
   if (httpResult?.ok) {
     return httpResult;
   }
   if (httpResult && !httpResult.ok && env.OPENREAPER_STUDIO_PI_RPC_URL?.trim()) {
-    const mock = mockTransport({ message, chips }, studioState, { explicitFallback: true });
+    const mock = mockTransport({ message, chips, context }, studioState, { explicitFallback: true });
     return {
       ...httpResult,
       mode: "pi_rpc_fallback_mock",
@@ -42,7 +42,7 @@ export async function sendStudioPrompt(rawPayload, studioState, env = process.en
   const hasRpcConfigured =
     Boolean(env.OPENREAPER_STUDIO_PI_RPC_URL?.trim()) ||
     Boolean(studioState?.pi?.rpcPromptUrl?.trim());
-  return mockTransport({ message, chips }, studioState, {
+  return mockTransport({ message, chips, context }, studioState, {
     explicitFallback: !hasRpcConfigured,
   });
 }

@@ -12,6 +12,7 @@ export const PI_EXTENSION_RUNTIME_FILES = Object.freeze([
   "kernel.mjs",
   "practical-kernel.mjs",
   "model-protocol.mjs",
+  "media-frames.mjs",
   "listen.mjs",
   "index.ts",
 ]);

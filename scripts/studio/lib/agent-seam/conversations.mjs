@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
+import { thinkingLevel } from "../../../../packages/pi-extension-openreaper/model-protocol.mjs";
+
 const validId = (s) => typeof s === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(s);
 
 export function conversationScope(raw) {
@@ -89,9 +91,10 @@ export function createConversations(client, agentDir, scopeFile) {
         if (state.model?.id !== prefs.defaultModel || state.model?.provider !== prefs.defaultProvider) {
           await command("set_model", { provider: prefs.defaultProvider, modelId: prefs.defaultModel });
         }
-        if (prefs.defaultThinkingLevel && (state.thinkingLevel !== prefs.defaultThinkingLevel ||
-            state.model?.id !== prefs.defaultModel)) {
-          await command("set_thinking_level", { level: prefs.defaultThinkingLevel });
+        const level = thinkingLevel(prefs.defaultModel, prefs.defaultThinkingLevel);
+        if (state.thinkingLevel !== level ||
+            state.model?.id !== prefs.defaultModel) {
+          await command("set_thinking_level", { level });
         }
       }
     }

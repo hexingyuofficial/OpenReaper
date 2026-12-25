@@ -3,6 +3,7 @@ local entry = debug.getinfo(1, "S").source:match("^@(.+)$")
 local dir = entry and entry:match("^(.*)/")
 local scope = dofile(dir .. "/ui_scope.lua")
 local size_or = scope.size
+local fit = dofile(dir .. "/selection_pills.lua").fit
 local conversations = dir and dofile(dir .. "/conversations.lua") or nil
 local levels = { off="关闭", minimal="最低", low="低", medium="中", high="高", xhigh="很高", max="最高" }
 local protocols = {
@@ -102,19 +103,20 @@ local function general(ctx,d,colors,state,bridge)
       if reaper.ImGui_Selectable(ctx,m.provider.." / "..m.id.."##"..i,d.model==m.id and d.provider==m.provider) then
         d.model,d.provider,d.notice=m.id,m.provider,nil
         if not m.reasoning then d.level="off" end
+        if m.minimum=="low" and (d.level=="off" or d.level=="minimal") then d.level="low" end
       end
     end
   end
   local thinking=false
   for _,m in ipairs(d.models) do
-    if d.model==m.id and d.provider==m.provider then thinking=m.reasoning end
+    if d.model==m.id and d.provider==m.provider then thinking=m.reasoning; d.minimum=m.minimum end
   end
   reaper.ImGui_Text(ctx,"思考强度")
   reaper.ImGui_SetNextItemWidth(ctx,-1)
   if reaper.ImGui_BeginCombo(ctx,"##thinking",levels[d.level] or d.level) then
     local combo <close> = scope.on_exit(ctx,reaper.ImGui_EndCombo)
     for _,v in ipairs(d.levels) do
-      if (thinking or v=="off") and reaper.ImGui_Selectable(ctx,levels[v] or v,d.level==v) then d.level,d.notice=v,nil end
+      if (thinking or v=="off") and not (d.minimum=="low" and (v=="off" or v=="minimal")) and reaper.ImGui_Selectable(ctx,levels[v] or v,d.level==v) then d.level,d.notice=v,nil end
     end
   end
   reaper.ImGui_TextColored(ctx,colors.text_muted,"实际支持的强度由所选模型决定。")
@@ -183,7 +185,7 @@ local function editor(ctx,d,state,bridge,colors)
   for i,m in ipairs(e.models) do
     reaper.ImGui_PushID(ctx,i)
     local model_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
-    local w=math.max(80,(size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)-106)/2)
+    local w=math.max(80,(size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)-174)/2)
     reaper.ImGui_SetNextItemWidth(ctx,w)
     local _,id=reaper.ImGui_InputTextWithHint(ctx,"##id","模型 ID",m.id)
     m.id=id
@@ -194,6 +196,9 @@ local function editor(ctx,d,state,bridge,colors)
     reaper.ImGui_SameLine(ctx)
     local _,thinking=reaper.ImGui_Checkbox(ctx,"思考",m.reasoning)
     m.reasoning=thinking
+    reaper.ImGui_SameLine(ctx)
+    if m.vision==nil then m.vision=id:lower():find("astra")~=nil or id:lower():find("gemini")~=nil or id:lower():find("gpt%-[456]")~=nil end
+    _,m.vision=reaper.ImGui_Checkbox(ctx,"视觉",m.vision)
     reaper.ImGui_SameLine(ctx)
     if reaper.ImGui_Button(ctx,"×") then remove=i end
   end
@@ -215,7 +220,7 @@ local function providers(ctx,d,colors)
       reaper.ImGui_SameLine(ctx,size_or(reaper.ImGui_GetWindowSize(ctx),0)-76)
       if reaper.ImGui_Button(ctx,"编辑",56) then
         local models={}
-        for j,m in ipairs(p.models) do models[j]={id=m.id,name=m.name,reasoning=m.reasoning} end
+        for j,m in ipairs(p.models) do models[j]={id=m.id,name=m.name,reasoning=m.reasoning,vision=m.vision} end
         d.editor={id=p.id,api=p.api,baseUrl=p.baseUrl,configured=p.configured,key="",models=models}
         d.notice,d.error=nil,nil
       end
@@ -292,7 +297,9 @@ function M.quick_model(ctx,state,bridge,colors)
   if q.job then label=q.saving and "切换中…" or "载入中…" end
   local reasoning=active and active.reasoning
   local w=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
-  reaper.ImGui_SetNextItemWidth(ctx,math.max(42,math.min(190,w-(reasoning and 96 or 0))))
+  local width=math.max(42,math.min(190,w-(reasoning and 96 or 0)))
+  label=fit(ctx,label,math.max(1,width-36))
+  reaper.ImGui_SetNextItemWidth(ctx,width)
   if reaper.ImGui_BeginCombo(ctx,"##quick-model",label) then
     local combo <close> = scope.on_exit(ctx,reaper.ImGui_EndCombo)
     if not q.job then
@@ -317,7 +324,7 @@ function M.quick_model(ctx,state,bridge,colors)
     if reaper.ImGui_BeginCombo(ctx,"##quick-thinking","思考 "..(levels[v.level] or "关闭")) then
       local combo <close> = scope.on_exit(ctx,reaper.ImGui_EndCombo)
       for _,level in ipairs(v.levels) do
-        if reaper.ImGui_Selectable(ctx,levels[level] or level,level==v.level) and level~=v.level and not q.job then
+        if not (active.minimum=="low" and (level=="off" or level=="minimal")) and reaper.ImGui_Selectable(ctx,levels[level] or level,level==v.level) and level~=v.level and not q.job then
           change(state,bridge,{action="save",provider=v.provider,model=v.model,level=level})
         end
       end

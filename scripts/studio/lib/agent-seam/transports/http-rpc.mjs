@@ -4,7 +4,7 @@ import { buildPromptResponse } from "../../contracts/prompt.mjs";
  * Optional HTTP transport for agent prompts (experiments / future bridge).
  * Set OPENREAPER_STUDIO_PI_RPC_URL to enable.
  */
-export async function tryHttpRpcTransport({ message, chips }, env) {
+export async function tryHttpRpcTransport({ message, chips, context }, env) {
   const rpcUrl = env.OPENREAPER_STUDIO_PI_RPC_URL?.trim();
   if (!rpcUrl) {
     return null;
@@ -13,7 +13,7 @@ export async function tryHttpRpcTransport({ message, chips }, env) {
     const response = await fetch(rpcUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, chips, source: "openreaper-studio" }),
+      body: JSON.stringify({ message, chips, context, source: "openreaper-studio" }),
     });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -23,6 +23,7 @@ export async function tryHttpRpcTransport({ message, chips }, env) {
       ok: true,
       mode: "http_rpc",
       text: String(body?.text ?? body?.reply ?? JSON.stringify(body)),
+      timing: body?.timing,
     });
   } catch (error) {
     return buildPromptResponse({

@@ -4,6 +4,7 @@ local M = {}
 local dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
 local scope = dofile(dir .. "/ui_scope.lua")
 local size_or = scope.size
+local fit = dofile(dir .. "/selection_pills.lua").fit
 
 local function cells(line)
   if not line or not line:find("|",1,true) then return end
@@ -49,7 +50,8 @@ function M.blocks(text)
       end
       blocks[#blocks+1]={"table",rows}
       i=i-1
-    elseif line:match("^#+%s") then blocks[#blocks+1]={"heading",line:gsub("^#+%s+","")}
+    elseif line:match("^#+%s") then blocks[#blocks+1]={"heading",(line:gsub("^#+%s+","")),#line:match("^#+")}
+    elseif line:match("^%s*%d+[.)]%s") then blocks[#blocks+1]={"bullet",line}
     elseif line:match("^%s*[-+*]%s") then blocks[#blocks+1]={"bullet",line:gsub("^%s*[-+*]%s+","• ")}
     elseif line:match("^>%s*") then blocks[#blocks+1]={"quote",line:gsub("^>%s*","│ ")}
     elseif line:match("^%s*%-%-%-+%s*$") then blocks[#blocks+1]={"rule",""}
@@ -91,7 +93,7 @@ local function grid(ctx,rows,c)
   end
 end
 
-local function show(ctx,message,colors)
+local function show(ctx,message,colors,fonts)
   if message.parsed~=message.text then
     message.blocks,message.parsed=M.blocks(message.text),message.text
   end
@@ -113,9 +115,16 @@ local function show(ctx,message,colors)
         reaper.ImGui_TextWrapped(ctx,line)
       end)
     else
-      local color=kind=="heading" and colors.accent or (kind=="quote" and colors.text_muted or colors.text)
-      rich(ctx,line,color,colors)
-      if kind=="heading" then reaper.ImGui_Separator(ctx) end
+      local heading=kind=="heading"
+      local emphasis=line:match("^%*%*.-%*%*$")
+      local size=heading and (block[3]==1 and 24 or block[3]==2 and 21 or 18) or 16
+      local face <close> = scope.font(ctx,fonts,(heading or emphasis) and "bold" or "regular",size)
+      if heading and index>1 then reaper.ImGui_Spacing(ctx) end
+      if kind=="bullet" or kind=="quote" then
+        reaper.ImGui_SetCursorPosX(ctx,size_or(reaper.ImGui_GetCursorPosX(ctx),0)+10)
+      end
+      rich(ctx,line,kind=="quote" and colors.cyan or colors.text,colors)
+      if heading then reaper.ImGui_Spacing(ctx) end
     end
   end
 end
@@ -164,7 +173,7 @@ local function user_bubble(ctx,entry,index,colors)
   local question_width=size_or(reaper.ImGui_CalcTextSize(ctx,entry.question or ""),0)
   local attachment_width=size_or(reaper.ImGui_CalcTextSize(ctx,attachment_line),0)
   local text_width=math.max(question_width,attachment_width)
-  local bubble=math.min(avail,math.max(108,math.min(avail*0.86,text_width+22)))
+  local bubble=math.min(avail,math.max(30,math.min(avail*0.86,text_width+22)))
   local origin=size_or(reaper.ImGui_GetCursorPosX(ctx),0)
   reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-bubble))
   do
@@ -177,7 +186,8 @@ local function user_bubble(ctx,entry,index,colors)
       if attachment_line~="" then
         local attachment_style <close> = scope.style(ctx)
         attachment_style:color(reaper.ImGui_Col_Text(),colors.chip_text)
-        reaper.ImGui_TextWrapped(ctx,attachment_line)
+        reaper.ImGui_TextWrapped(ctx,fit(ctx,attachment_line,math.max(1,bubble-22)))
+        if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,attachment_line) end
         reaper.ImGui_Spacing(ctx)
       end
       reaper.ImGui_TextWrapped(ctx,entry.question or "")
@@ -200,6 +210,9 @@ end
 M.icon_button=icon_button
 
 function M.history(ctx,state,colors)
+  local body <close> = scope.font(ctx,state.fonts,"regular",16)
+  local spacing <close> = scope.style(ctx)
+  spacing:var(reaper.ImGui_StyleVar_ItemSpacing(),7,8)
   local scroll_max=size_or(reaper.ImGui_GetScrollMaxY(ctx),0)
   local scroll_y=size_or(reaper.ImGui_GetScrollY(ctx),0)
   local near_end=scroll_max-scroll_y<32
@@ -208,13 +221,27 @@ function M.history(ctx,state,colors)
     user_bubble(ctx,entry,i,colors)
     reaper.ImGui_Spacing(ctx)
     if entry.elapsed then
-      reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
+      local label <close> = scope.font(ctx,state.fonts,"regular",13)
+      local tools=entry.tools or {}
+      if #tools==0 then
+        reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
+      elseif reaper.ImGui_SmallButton(ctx,duration(entry.elapsed).." · "..#tools.." 次调用 "..(entry.expanded and "−" or "+").."##steps"..i) then
+        entry.expanded=not entry.expanded
+      end
+      if entry.expanded then
+        for _,tool in ipairs(tools) do
+          local name=(tool.name or ""):gsub("^openreaper_",""):gsub("^template%.","")
+          reaper.ImGui_TextColored(ctx,tool.failed and colors.lilac or colors.cyan,
+            fit(ctx,name.." · "..(tool.ms or 0).." ms"..(tool.failed and " · 未完成" or ""),size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
+          if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,tool.name) end
+        end
+      end
     end
     if entry.text~="" then
       do
         reaper.ImGui_PushID(ctx,i)
         local message_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
-        show(ctx,entry,colors)
+        show(ctx,entry,colors,state.fonts)
       end
       local origin=size_or(reaper.ImGui_GetCursorPosX(ctx),0)
       local width=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
@@ -225,8 +252,10 @@ function M.history(ctx,state,colors)
     end
   end
   if state.pending then
-    local dots=string.rep("·",1+math.floor(reaper.time_precise()*3)%3)
-    reaper.ImGui_TextColored(ctx,colors.accent,"思考中 "..dots)
+    local dots=({"( .    )","(  .   )","(   .  )","(    . )"})[1+math.floor(reaper.time_precise()*4)%4]
+    local tool=state.pending.entry and state.pending.entry.tool
+    local status=tool and ("正在调用 · "..tool:gsub("^openreaper_",""):gsub("^template%.","")) or "思考中"
+    reaper.ImGui_TextColored(ctx,colors.cyan,fit(ctx,dots.."  "..status,size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
   end
   if state.status~="" then reaper.ImGui_TextWrapped(ctx,state.status) end
   if state.scroll then

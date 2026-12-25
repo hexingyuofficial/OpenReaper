@@ -1,5 +1,9 @@
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { fileURLToPath } from "node:url";
+
+export const studioProject = new AsyncLocalStorage();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const defaultCoreRoot = path.resolve(here, "..", "..", "vendor", "openreaper-core");
@@ -57,6 +61,7 @@ async function loadModules(env = process.env) {
 async function createRuntime(env = process.env) {
   const modules = await loadModules(env);
   const liveBridge = modules.liveBridge.createLiveBridgeExecutorFromEnv(env, {
+    studioProject: () => studioProject.getStore(),
     bridgeScriptPath: env.OPENREAPER_LIVE_BRIDGE_SCRIPT_PATH
       ?? path.join(coreRoot(env), "reaper", "bridge", "openreaper-live-bridge.lua"),
   });
@@ -144,36 +149,70 @@ function createKernelFacade(state, env) {
     async listTemplates(request = {}, maybeRequest = {}) {
       if (request && typeof request.list === "function") request = maybeRequest;
       const response = await listAllTemplates(runtime, request);
+      if (response.ok === false) return response;
       const compacted = typeof modules.stdio.compactPublicTemplateDiscoveryResponse === "function"
         ? modules.stdio.compactPublicTemplateDiscoveryResponse(response)
         : response;
       return {
         ok: true,
         result: {
-          templates: compacted.items ?? [],
+          templates: (compacted.items ?? []).map(item => {
+            const { id, title, summary, pack, risk, inputSchema, examples, required_refs, needs_confirmation,
+              capability_truth: truth } = item;
+            if (request.fields) return item;
+            const row = { id, title, summary, pack, risk };
+            if (!request.ids?.length) return row;
+            return { ...row, inputSchema, examples, required_refs, needs_confirmation,
+              example_call: truth?.example_call_shape?.request ?? item.example_input,
+              blocker: truth?.known_blocker ?? undefined };
+          }),
           count: compacted.items?.length ?? 0,
           page: compacted.page,
-          product_surface: compacted.product_surface,
+          product_surface: {
+            fast_path_calls: compacted.product_surface?.fast_path_calls,
+            macro_first_routing: compacted.product_surface?.macro_first_routing,
+            requested_expansions: compacted.product_surface?.requested_expansions,
+          },
           source: "openreaper-core",
         },
       };
     },
-    async listRecipes() {
-      return {
-        ok: true,
-        contract: "list_recipes.runtime.v1",
-        recipes: [],
-        warnings: [{ code: "RECIPES_USE_CORE_RUNTIME", message: "Recipe execution is provided by the OpenReaper core runtime." }],
-      };
+    async listRecipes(request = {}) {
+      const root = coreRoot(env);
+      const { loadUserRecipeCatalog } = await import(path.join(root, "packages/core/src/user-recipe-authoring-v1.mjs"));
+      const { createAlpha345OfficialExecutableRecipeRevisions } = await import(path.join(root,
+        "packages/mcp-server/src/alpha3-45-official-executable-recipes-v1.mjs"));
+      const guides = loadUserRecipeCatalog({ repoRoot: root }).list();
+      const revisions = createAlpha345OfficialExecutableRecipeRevisions().map(({draft}) => ({
+        ...draft, steps: draft.stages.map(({id, dependency, inputs, checkpoint}) => ({
+          id, template_id: dependency.id, inputs, checkpoint,
+        })),
+      }));
+      const expanded = request.ids?.length > 0;
+      const query = request.query?.toLowerCase();
+      const rows = [...guides, ...revisions].filter(r =>
+        (!expanded || request.ids.includes(r.id)) && (!request.pack || r.pack === request.pack) &&
+        (!query || [r.id, r.title, r.summary, ...(r.tags ?? [])].join(" ").toLowerCase().includes(query)));
+      const offset = Math.max(0, Number.parseInt(request.cursor, 10) || 0);
+      const limit = Math.max(1, Math.min(100, request.limit || 25));
+      const recipes = rows.slice(offset, offset + limit).map(({id, title, pack, summary, risk, inputs,
+        workflow_card, steps, recovery, assertions}) => ({
+        id, title, pack, summary, risk,
+        ...(expanded ? {inputs, workflow_card, steps, recovery, assertions} : {}),
+      }));
+      return { ok: true, contract: "list_recipes.runtime.v1", execution: "agent_steps",
+        recipes, total: rows.length, next_cursor: offset + limit < rows.length ? String(offset + limit) : null };
     },
     async callTemplate(input = {}, timeoutMs) {
       try {
-        const requested = input.name ?? input.id;
+        const requested = input.id || input.name;
         const canonical = LEGACY_TEMPLATE_ALIASES[requested] ?? requested;
+        const params = input.params ?? input.input ?? {};
         const request = {
           id: canonical,
           name: canonical,
-          input: input.params ?? input.input ?? {},
+          input: canonical === "template.items.read_item_summary"
+            ? { include_take_summary: true, ...params } : params,
           refs: normalizeRefs(input.refs ?? {}),
           budget: input.budget,
           context: input.context,
@@ -228,8 +267,12 @@ function normalizeRefs(refs) {
 }
 
 function normalizeRefValue(value, key) {
-  if (typeof value !== "string") return value;
-  const kind = key.replace(/_ref$/u, "") || inferRefKind(value);
+  if (typeof value !== "string") {
+    if (typeof value?.ref !== "string" || value.identity != null) return value;
+    const canonical = normalizeRefValue(value.ref, key);
+    return canonical?.identity ? { ...canonical, ...value, ref: canonical.ref } : value;
+  }
+  const kind = inferRefKind(value) === "object" ? key.replace(/_refs?$/u, "") : inferRefKind(value);
   // Studio chips historically showed `guid:...`; accept that compact form
   // while sending the core's canonical `track:guid:...` / `item:guid:...`.
   const compactGuid = value.match(/^guid:(.+)$/u);
@@ -259,9 +302,19 @@ async function listAllTemplates(runtime, request = {}) {
   const requestedLimit = Number.isInteger(request.limit) && request.limit > 0
     ? Math.min(request.limit, 100)
     : 25;
-  const menuFields = request.fields ?? (request.surface === "catalog"
+  const menuFields = exactIds ? ["id", "title", "risk", "inputSchema", "examples"] : request.surface === "catalog"
     ? undefined
-    : ["id", "title", "summary", "pack", "risk"]);
+    : ["id", "title", "summary", "pack", "risk"];
+  // Unrecognized projection names should not prevent discovery.
+  const list = (query) => {
+    try {
+      return runtime.list_templates(query);
+    } catch (error) {
+      if (!request.fields || !error.message?.startsWith("Unknown field(s):")) throw error;
+      return runtime.list_templates({ ...query, fields: exactIds
+        ? [...menuFields, "capability_truth"] : menuFields });
+    }
+  };
   const first = {
     // Agents should see the executable Macro menu first. Keep its rows small;
     // exact ids still return full schemas, and catalog is the explicit atomic
@@ -270,19 +323,19 @@ async function listAllTemplates(runtime, request = {}) {
     query: request.query,
     pack: request.pack,
     ids: request.ids,
-    fields: menuFields,
+    fields: request.fields?.length ? request.fields : menuFields,
     tags: request.tags,
     lifecycle: request.lifecycle,
     risk: request.risk,
     entity_kind: request.entity_kind,
     ...(exactIds ? {} : { limit: requestedLimit }),
   };
-  if (exactIds) return runtime.list_templates(first);
+  if (exactIds) return list(first);
   const items = [];
-  let cursor = null;
+  let cursor = request.cursor ?? null;
   let page;
   do {
-    page = runtime.list_templates({ ...first, cursor });
+    page = list({ ...first, cursor });
     if (!page?.ok && page?.ok !== undefined) return page;
     items.push(...(page?.items ?? []));
     cursor = page?.page?.next_cursor ?? null;

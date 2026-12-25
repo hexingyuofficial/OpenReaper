@@ -32,7 +32,7 @@ export function normalizeContextChip(raw) {
     const location = raw.data?.path;
     if (typeof location !== "string" || !path.isAbsolute(location) ||
         /[\x00-\x1f\x7f]/.test(location) || Buffer.byteLength(location) > 4096) return null;
-    return { kind, label, data: { path: location } };
+    return { kind, label, data: { path: location, ...(raw.data?.temporary === true ? { temporary: true } : {}) } };
   }
   return {
     kind,

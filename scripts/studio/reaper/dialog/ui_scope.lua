@@ -7,6 +7,12 @@ function M.on_exit(ctx, finish)
   return setmetatable({ctx=ctx, finish=finish}, guard)
 end
 
+function M.font(ctx, fonts, kind, size)
+  if not fonts or not fonts[kind] then return nil end
+  reaper.ImGui_PushFont(ctx, fonts[kind], size)
+  return M.on_exit(ctx, reaper.ImGui_PopFont)
+end
+
 function M.child(ctx, name, width, height, flags, draw)
   -- Unlike Dear ImGui in C++, ReaImGui already calls EndChild when clipped.
   if not reaper.ImGui_BeginChild(ctx, name, width, height, flags) then return false end

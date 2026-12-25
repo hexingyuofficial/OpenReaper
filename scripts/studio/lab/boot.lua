@@ -130,6 +130,9 @@ local function initialize()
       local fx = reaper.TrackFX_AddByName(master, "JS: OpenReaper: Listen Buffer", false, -1)
       if fx < 0 then mark("blocked", "listener_jsfx_not_found") return end
       if cycle then
+        local face = assert(OpenReaperStudioDialog)
+        face.messages={{question="试一下",elapsed=3,tools={{name="template.project.read_summary",ms=51}},
+          text="# 工程\n## 独立检查\n- 列表\n> 选区\n|轨道|值|\n|---|---|\n|A|2|\n```lua\nexample\n```"}}
         local track = reaper.GetTrack(project, 0)
         if not track then mark("blocked", "audio_test_track_missing") return end
         reaper.SetOnlyTrackSelected(track)
@@ -160,6 +163,7 @@ local function initialize()
     if cycle then
       local function tick()
         if not reaper.file_exists(run .. "/finish") then guard(tick) return end
+        if OpenReaperStudioDialog and OpenReaperStudioDialog.render_fault then mark("blocked","render_fault") return end
         if reaper.GetPlayState() ~= 0 then reaper.OnStopButton() end
         local active, path = reaper.EnumProjects(-1, "")
         local next_project = reaper.EnumProjects(1, "")

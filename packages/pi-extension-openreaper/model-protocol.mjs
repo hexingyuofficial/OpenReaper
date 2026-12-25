@@ -2,6 +2,15 @@
 export const MODEL_PROTOCOLS = ["openai-completions", "openai-responses", "google-generative-ai"];
 export const AUDIO_PROTOCOLS = [...MODEL_PROTOCOLS];
 
+// Responses Astra rejects none/minimal; honor higher explicit levels.
+export function minimumThinking(id) {
+  return /(?:^|[./_-])astra(?:$|[./_-])/i.test(id) ? "low" : "off";
+}
+
+export function thinkingLevel(id, level = "off") {
+  return minimumThinking(id) === "low" && ["off", "none", "minimal"].includes(level) ? "low" : level;
+}
+
 export function modelBaseUrl(value, api) {
   let url;
   try { url = new URL(value); } catch { return null; }
@@ -48,7 +57,7 @@ export async function requestModel({ api, baseUrl, apiKey, model, headers, quest
     requestHeaders.Authorization = `Bearer ${apiKey}`;
     if (api === "openai-responses") {
       endpoint = `${base}/responses`;
-      body = { model, input: audio ? [{ role: "user", content: [
+      body = { model, ...(minimumThinking(model) === "low" ? { reasoning: { effort: "low" } } : {}), input: audio ? [{ role: "user", content: [
         { type: "input_audio", audio_url: `data:audio/wav;base64,${audio}` },
         { type: "input_text", text: prompt },
       ] }] : prompt, store: false, max_output_tokens: 2048 };

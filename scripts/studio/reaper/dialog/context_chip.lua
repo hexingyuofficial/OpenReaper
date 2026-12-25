@@ -38,7 +38,7 @@ local PROVIDERS = {
       local play_pos = reaper.GetPlayPosition()
       local count = reaper.CountProjectMarkers(0)
       for i = 0, count - 1 do
-        local _, is_region, start_pos, end_pos, name, index = reaper.EnumProjectMarkers(0, i)
+        local _, is_region, start_pos, end_pos, name, index = reaper.EnumProjectMarkers(i)
         if is_region and play_pos >= start_pos and play_pos <= end_pos then
           return M.new_chip(
             "region",
@@ -60,7 +60,7 @@ local PROVIDERS = {
       local best_name = ""
       local best_pos = 0.0
       for i = 0, count - 1 do
-        local _, is_region, pos, _, name, index = reaper.EnumProjectMarkers(0, i)
+        local _, is_region, pos, _, name, index = reaper.EnumProjectMarkers(i)
         if not is_region then
           local dist = math.abs(pos - play_pos)
           if dist < best_dist then
@@ -106,7 +106,8 @@ function M.attach(kind)
 end
 
 -- The panel only references files. Never open, copy or decode their contents.
-function M.add_file(state, path)
+function M.add_file(state, path, options)
+  options = options or {}
   if type(path) ~= "string" or #path > 4096 or not utf8.len(path) or path:find("[%z\1-\31\127]") then
     return false, "文件路径无效。"
   end
@@ -125,10 +126,50 @@ function M.add_file(state, path)
     end
   end
   if count >= 16 then return false, "每条消息最多添加 16 个文件。" end
-  local chip = M.new_chip("file", name, { path = path })
+  local chip = M.new_chip("file", options.label or name, { path = path, temporary = options.temporary == true })
   state.manual[#state.manual + 1] = chip
   state.next_scan = nil
   return true
+end
+
+function M.ambient(project)
+  project = project or reaper.EnumProjects(-1, "")
+  local cursor = reaper.GetCursorPositionEx and reaper.GetCursorPositionEx(project) or reaper.GetCursorPosition()
+  local play_state = reaper.GetPlayStateEx and reaper.GetPlayStateEx(project) or reaper.GetPlayState()
+  local context = { edit_cursor_seconds = cursor, play_state = play_state, undo_label = reaper.Undo_CanUndo2(project) }
+  local left, right = reaper.GetSet_LoopTimeRange2(project,false,false,0,0,false)
+  local function overlaps(a,b) return right>left and a<=right and b>=left end
+  if (play_state & 3) ~= 0 then context.playback_seconds = reaper.GetPlayPosition() end
+  local marker_rows, regions = {}, {}
+  local region_count = 0
+  local count = reaper.CountProjectMarkers(project)
+  for i = 0, count - 1 do
+    local _, is_region, pos, finish, name, index
+    if reaper.EnumProjectMarkers3 then
+      _, is_region, pos, finish, name, index = reaper.EnumProjectMarkers3(project, i)
+    else
+      _, is_region, pos, finish, name, index = reaper.EnumProjectMarkers(i)
+    end
+    if is_region then
+      local at_cursor = cursor >= pos and cursor <= finish
+      local at_play = context.playback_seconds and context.playback_seconds >= pos and context.playback_seconds <= finish
+      if (at_cursor or at_play or overlaps(pos,finish)) and region_count < 4 then
+        regions[#regions + 1] = { index = index, name = name, start_seconds = pos, end_seconds = finish }
+        region_count = region_count + 1
+      end
+    else
+      marker_rows[#marker_rows + 1] = { index = index, name = name, seconds = pos,
+        distance = math.min(overlaps(pos,pos) and 0.001 or math.huge, math.abs(pos - cursor), context.playback_seconds and math.abs(pos - context.playback_seconds) or math.huge) }
+    end
+  end
+  table.sort(marker_rows, function(a, b) return a.distance < b.distance end)
+  context.markers = {}
+  for i = 1, math.min(6, #marker_rows) do
+    local marker = marker_rows[i]
+    context.markers[i] = { index = marker.index, name = marker.name, seconds = marker.seconds }
+  end
+  context.regions = regions
+  return context
 end
 
 -- Follow only explicit selections. The snapshot is descriptive, never write authority.
@@ -157,7 +198,15 @@ local function collect()
     local item = reaper.GetSelectedMediaItem(project, i)
     local take = reaper.GetActiveTake(item)
     local _, guid = reaper.GetSetMediaItemInfo_String(item, "GUID", "", false)
+    local source = take and reaper.GetMediaItemTake_Source(take)
+    local source_type = source and reaper.GetMediaSourceType(source, "") or ""
+    local _,take_guid
+    if take then _,take_guid=reaper.GetSetMediaItemTakeInfo_String(take,"GUID","",false) end
     items[#items + 1] = {
+      source_type=source_type, take_guid=take_guid,
+      take_pitch_semitones=take and reaper.GetMediaItemTakeInfo_Value(take,"D_PITCH") or nil,
+      start_offset_seconds=take and reaper.GetMediaItemTakeInfo_Value(take,"D_STARTOFFS"),
+      playrate=take and reaper.GetMediaItemTakeInfo_Value(take,"D_PLAYRATE"),
       guid = guid, name = take and reaper.GetTakeName(take) or "空片段",
       midi = take and reaper.TakeIsMIDI(take) or false,
       position = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
@@ -167,7 +216,7 @@ local function collect()
   end
   if #items > 0 then
     local item = items[1]
-    local prefix = item.midi and "MIDI · " or "Item · "
+    local prefix = item.midi and "MIDI · " or (item.source_type=="VIDEO" and "视频 · " or "Item · ")
     add("item", #items == 1 and (prefix .. item.name) or (#items .. " 个片段"), { targets = items })
   end
   local time = PROVIDERS.time.attach()
@@ -210,7 +259,7 @@ function M.follow(state, force)
   local project, current = collect()
   local changed = state.project and state.project ~= project
   if changed then
-    state.manual, state.excluded, state.last_reply, state.last_message = {}, {}, "", nil
+    state.manual, state.excluded, state.last_reply, state.last_message, state.plan = {}, {}, "", nil, nil
     state.status = "已切换工程，请核对引用。"
   end
   state.project = project
@@ -235,7 +284,11 @@ function M.dismiss(state, index)
   if not chip then return end
   state.next_scan = nil
   for i, entry in ipairs(state.manual) do
-    if entry == chip then table.remove(state.manual, i) return end
+    if entry == chip then
+      if chip.kind == "file" and chip.data.temporary then os.remove(chip.data.path) end
+      table.remove(state.manual, i)
+      return
+    end
   end
   state.excluded[chip.kind] = signature(chip)
 end

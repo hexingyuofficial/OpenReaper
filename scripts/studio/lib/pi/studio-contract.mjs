@@ -5,6 +5,8 @@ import path from "node:path";
 import { repoRootFromStudio } from "../paths.mjs";
 
 const previousAgentHashes = new Set([
+  "8470a5206d471c29271d29e82f05a40a002eff62f1f8dab81422895e02dde124",
+  "2771dcba91ff24af3fb18754944aadb4c617b4741ee9d1ac7344b40f6277f79b",
   "84efde4cb22a6a6ae763db4219e63093cb414c6e30ccb281998a5c8b9ca65c5f",
   "b49a435f259008a19bf24cc2111694587d02a8b700984caf0631bed432c1f847",
 ]);

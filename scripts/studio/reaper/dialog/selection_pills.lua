@@ -8,7 +8,7 @@ local function label_for(chip)
   local targets = chip.data.targets or {}
   if chip.kind == "item" and #targets == 1 then
     local name = targets[1].name
-    if name and name ~= "" then return name end
+    if name and name ~= "" then return (targets[1].source_type=="VIDEO" and "视频 · " or "")..name end
     return targets[1].midi and "MIDI 片段" or "音频片段"
   end
   if chip.kind == "time" then return ("%.2f–%.2f s"):format(chip.data.start, chip.data["end"]) end
@@ -82,7 +82,7 @@ local function icon(dl, chip, x, y, c)
 end
 
 local function details(chip)
-  if chip.kind == "file" then return "仅发送本机路径\n" .. chip.data.path end
+  if chip.kind == "file" then return "视觉模型可读取图片和视频帧\n" .. chip.data.path end
   local rows = {chip.label}
   local targets = chip.data.targets or {}
   if #targets > 1 then

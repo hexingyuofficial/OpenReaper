@@ -7,8 +7,8 @@ import tempfile
 import sys
 
 repo = Path(__file__).resolve().parents[3]
-title = "Open Reaper agent 0.1.0"
-out = repo / "dist" / "Open-Reaper-agent-0.1.0-macOS-arm64.zip"
+title = "Open Reaper agent 0.1.1"
+out = repo / "dist" / "Open-Reaper-agent-0.1.1-macOS-arm64.zip"
 
 
 def build():
@@ -39,14 +39,14 @@ def build():
         (dest / "先读我.txt").write_text(
             title + " · Apple Silicon 测试版\n"
             "解压后把整个文件夹放在本机，双击同名 .command。保持终端窗口打开。\n"
-            "需要 /Applications/REAPER.app、ReaImGui、Node.js 24+ 和系统 Python 3.9+（命令行工具）。"
-            "建议使用 Pi 0.84.4。未找到 Pi 时，首次运行通过 npm 在本文件夹安装。\n"
+            "需要 /Applications/REAPER.app、ReaImGui 0.10、Node.js 24+ 和系统 Python 3.9+（命令行工具）。"
+            "需要 Pi 0.84.4。缺少或版本不符时，首次运行通过 npm 在本文件夹安装。\n"
             "首次在右上齿轮添加提供商、地址、密钥和模型，保存后退出测试实例再打开。"
             "左下可换模型。先试问：工程里有哪些轨道？\n"
-            "仅使用独立测试工程和素材副本。不要打开工作工程或切换到其它工程。"
-            "拖入文件或点击输入框＋添加，发送时模型会收到本机路径，不会上传文件内容。\n"
-            "测试版支持查询工程、确认后应用选区编辑。未开放自动导入和直接调用媒体模板。听音接口保留，默认关闭。\n"
-            "独立设置与历史在 ~/.openreaper/labs/agent-preview-0.1.0；不覆盖旧版 OpenReaper。\n",
+            "仅使用独立测试工程和素材副本。Enter 换行，⌘Enter 发送。"
+            "拖放、粘贴或＋添加附件。发送时附本机路径；视觉模型还会收到支持的图片和按需截取的视频帧。\n"
+            "可直接让助手执行导入、剪辑等操作。看视频需选择视觉模型并安装 FFmpeg（brew install ffmpeg）。听音默认关闭。\n"
+            "独立设置与历史在 ~/.openreaper/labs/agent-preview-0.1.1；不覆盖旧版 OpenReaper。\n",
             encoding="utf-8")
         archive = Path(tmp) / out.name
         sp.run(["/usr/bin/zip", "-qry", str(archive), title], cwd=tmp, check=True,

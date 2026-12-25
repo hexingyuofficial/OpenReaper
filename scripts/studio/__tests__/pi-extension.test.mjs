@@ -11,6 +11,7 @@ import {
 } from "../../../packages/pi-extension-openreaper/openreaper-extension.mjs";
 import {
   denyAudioAssetFileMutation,
+  sourceTime,
   executeCallTemplate,
   executeGetState,
   executeListTemplates,
@@ -51,12 +52,13 @@ describe("OpenReaper Pi extension tools", () => {
         TOOL_NAMES.listRecipes,
         TOOL_NAMES.listTemplates,
         TOOL_NAMES.ping,
+        TOOL_NAMES.videoFrames,
       ].sort(),
     );
     expect(OPENREAPER_PING_TOOL_NAME).toBe("openreaper_ping");
   });
 
-  it("exposes template execution in scoped online Lab only", async () => {
+  it("keeps the offline Lab read-only and registers the full preview", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "or-lab-tools-"));
     const runtime = path.join(dir, "runtime", "lab-test");
     await mkdir(runtime, { recursive: true });
@@ -68,7 +70,8 @@ describe("OpenReaper Pi extension tools", () => {
     try {
       const register = async () => {
         const tools = [];
-        await createOpenReaperExtension({ registerTool: (tool) => tools.push(tool.name) });
+        const { default: lab } = await import("../lab/readonly.mjs");
+        await lab({ registerTool: (tool) => tools.push(tool.name) });
         return tools;
       };
       expect(await register()).not.toContain(TOOL_NAMES.callTemplate);
@@ -78,8 +81,7 @@ describe("OpenReaper Pi extension tools", () => {
       vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "1");
       expect(await register()).toContain(TOOL_NAMES.callTemplate);
 
-      vi.stubEnv("LAB_RUN", path.join(dir, "outside", "lab-test"));
-      expect(await register()).not.toContain(TOOL_NAMES.callTemplate);
+      expect(await register()).toContain(TOOL_NAMES.videoFrames);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -158,7 +160,43 @@ describe("OpenReaper Pi extension tools", () => {
     expect(payload.result.templates.some((t) => t.id === "macro.media.place_assets")).toBe(true);
   });
 
+  it("expands the complete core menu and all recipe steps without live edits", async () => {
+    const { getPracticalKernel } = await import("../../../packages/pi-extension-openreaper/practical-kernel.mjs");
+    const { CALL_TEMPLATE_RUNTIME_CURRENT_PRODUCT_LIVE_TEMPLATE_IDS: ids } =
+      await import("../../../vendor/openreaper-core/packages/mcp-server/src/call-template-runtime-v1.mjs");
+    const kernel = await getPracticalKernel();
+    const menu = (await kernel.listTemplates()).result.templates;
+    expect(menu).toHaveLength(15);
+    const all = [...ids, ...menu.map(t => t.id)];
+    const expanded = new Map();
+    for (let i = 0; i < all.length; i += 10) {
+      const page = await kernel.listTemplates({ ids: all.slice(i, i + 10) });
+      for (const item of page.result.templates) expanded.set(item.id, item);
+    }
+    expect([...expanded.keys()].sort()).toEqual(all.sort());
+    expect([...expanded.values()].filter(t => !t.inputSchema).map(t => t.id)).toEqual([]);
+    const pitch = await kernel.listTemplates({
+      ids: ["template.items.set_take_pitch"], fields: ["refs", "outputSummaryShape"],
+    });
+    expect(pitch.result.templates[0].required_refs[0].name).toBe("item_ref");
+    const recipes = (await kernel.listRecipes()).recipes;
+    const guides = (await kernel.listRecipes({ ids: recipes.map(r => r.id) })).recipes;
+    expect(guides).toHaveLength(21);
+    for (const guide of guides) expect(guide.steps.length).toBeGreaterThan(0);
+  }, 60000);
+
+  it("maps a trimmed, sped-up looping video to source time and excludes the item end", () => {
+    const source = { item_position_seconds: 20, item_length_seconds: 4, start_offset_seconds: 1,
+      playrate: 2, length_seconds: 4, loop_source: true };
+    expect(sourceTime(source, 20.5)).toBe(2);
+    expect(sourceTime(source, 22)).toBe(1);
+    expect(() => sourceTime(source, 24)).toThrow(/范围/);
+    expect(() => sourceTime(source, 19)).toThrow(/范围/);
+  });
+
   it("refuses rename/move of original audio asset files", async () => {
+    expect(denyAudioAssetFileMutation({ params: {}, input: { move_file: true } })?.error.code)
+      .toBe("PERMISSION_DENIED");
     expect(
       denyAudioAssetFileMutation({
         name: "media_import",
@@ -174,7 +212,7 @@ describe("OpenReaper Pi extension tools", () => {
     expect(payload.error.code).toBe("PERMISSION_DENIED");
   });
 
-  it("keeps project scope in Studio while allowing template calls only in an isolated Lab run", async () => {
+  it("binds Studio calls to the active project and only allows missing scope in the isolated Lab", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "or-lab-scope-"));
     const runtime = path.join(dir, "runtime", "lab-test");
     const scopeFile = path.join(dir, "scope.json");
@@ -205,30 +243,32 @@ describe("OpenReaper Pi extension tools", () => {
     try {
       await writeFile(scopeFile, JSON.stringify({ project: "project-a", turn: "turn-a" }));
       const request = { name: "track_create", params: { name: "Lab track" } };
-      const denied = JSON.parse((await executeCallTemplate("1", request)).content[0].text);
-      expect(denied.ok).toBe(false);
-      expect(sent).toHaveLength(0);
 
-      vi.stubEnv("LAB_ALLOW_TEMPLATES", "1");
-      vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "1");
       const scoped = JSON.parse((await executeCallTemplate("2", request)).content[0].text);
       expect(scoped.ok).toBe(true);
       expect(sent[0]).toMatchObject({ kind: "template" });
-      expect(sent[0].options?.studioProject).toBeUndefined();
+      expect(sent[0].options?.studioProject).toBe("project-a");
 
       const state = JSON.parse((await executeGetState("2", { scope: "project" })).content[0].text);
       expect(state.ok).toBe(true);
-      expect(sent[1]).toMatchObject({ kind: "get_state", options: {} });
+      expect(sent[1]).toMatchObject({ kind: "get_state", options: {studioProject:"project-a"} });
 
       await rm(scopeFile);
+      expect(JSON.parse((await executeCallTemplate("missing", request)).content[0].text).ok).toBe(false);
+      vi.stubEnv("LAB_ALLOW_TEMPLATES", "1");
+      vi.stubEnv("OPENREAPER_STUDIO_LAB_UNSCOPED", "1");
       const unscoped = JSON.parse((await executeCallTemplate("3", request)).content[0].text);
       expect(unscoped.ok).toBe(true);
       expect(sent[2].options?.studioProject).toBeUndefined();
 
+      await writeFile(scopeFile, JSON.stringify({ project: "project-b", turn: "turn-b" }));
+      await executeCallTemplate("bound-lab", request);
+      expect(sent[3].options?.studioProject).toBe("project-b");
+      await rm(scopeFile);
       vi.stubEnv("LAB_RUN", path.join(dir, "outside", "lab-test"));
       const outside = JSON.parse((await executeCallTemplate("4", request)).content[0].text);
       expect(outside.ok).toBe(false);
-      expect(sent).toHaveLength(3);
+      expect(sent).toHaveLength(4);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

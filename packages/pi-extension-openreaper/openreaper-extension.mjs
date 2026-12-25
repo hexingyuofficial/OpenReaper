@@ -16,8 +16,9 @@ import {
   executeListTemplates,
   executeListRecipes,
   executeCallTemplate,
+  executeCaptureVideoFrames,
   proposeEdit,
-  labTemplatesEnabled,
+  requestUndo,
 } from "./tools.mjs";
 
 export { TOOL_NAMES };
@@ -145,26 +146,31 @@ export async function createOpenReaperExtension(pi) {
     name: TOOL_NAMES.getState,
     label: "OpenReaper Get State",
     description:
-      "Read one scope: selection, project, tracks, regions, or artifact. Use include only as [\"fx\"] with tracks. artifact also needs artifact_ref and may use view summary or payload. Do not use include items or view with other scopes. Fails if Bridge is down.",
+      "Read one scope: selection, project, tracks, items, regions, or artifact. Use include only as [\"fx\"] with tracks. artifact also needs artifact_ref and may use view summary or payload. Do not use include items or view with other scopes. Fails if Bridge is down.",
     parameters: s.getState,
     execute: executeGetState,
   });
   pi.registerTool({
     name: TOOL_NAMES.listTemplates,
     label: "OpenReaper List Templates",
-    description: "List registered OpenReaper templates (in-process registry; no Bridge round-trip).",
+    description: "Exact ids return schemas, required refs and examples. Default menu: Macros. Search atomic templates with surface:catalog. No Bridge round-trip.",
     parameters: s.list,
     execute: executeListTemplates,
   });
   pi.registerTool({
     name: TOOL_NAMES.listRecipes,
     label: "OpenReaper List Recipes",
-    description: "List OpenReaper recipes from disk (agent-readable guides, not executed by the server).",
+    description: "List workflow guides. Pass ids for steps; execute each with call_template and verify the result.",
     parameters: s.list,
     execute: executeListRecipes,
   });
   const hasStudioScope = Boolean(process.env.OPENREAPER_STUDIO_SCOPE_FILE);
   if (hasStudioScope) {
+    pi.registerTool({
+      name: TOOL_NAMES.undo, label: "撤销上一步",
+      description: "Explicit undo only. Request one native REAPER undo. The panel will verify and report the actual result.",
+      parameters: EMPTY_OBJECT_SCHEMA, execute: requestUndo,
+    });
     pi.registerTool({
       name: "openreaper_propose_edit",
       label: "Studio 选区编辑方案",
@@ -179,16 +185,29 @@ export async function createOpenReaperExtension(pi) {
       execute: proposeEdit,
     });
   }
-  if (!hasStudioScope || labTemplatesEnabled()) {
-    pi.registerTool({
-      name: TOOL_NAMES.callTemplate,
-      label: "OpenReaper Call Template",
-      description:
-        "Run a registered OpenReaper template against the current REAPER project. Will not rename or move original audio asset files. template.analysis.listen_recent_audio captures recent Master audio and sends it to the configured audio model; listening_question is the question to ask. Only use on the user's request to listen. Audio service errors do not mean the REAPER Bridge is down.",
-      parameters: s.callTemplate,
-      execute: executeCallTemplate,
-    });
-  }
+  pi.registerTool({
+    name: TOOL_NAMES.callTemplate,
+    label: "OpenReaper Call Template",
+    description:
+      "Run any registered OpenReaper Core template against the current REAPER project. Templates include reads, imports, editing, MIDI, FX, routing, automation, analysis, and rendering; use the exact id and schema from openreaper_list_templates. Studio binds calls to the current project. Original source audio files are never renamed, moved, or deleted. Use template.analysis.listen_recent_audio only when the user asks to hear recent Master audio. Audio service errors do not mean the REAPER Bridge is down.",
+    parameters: s.callTemplate,
+    execute: executeCallTemplate,
+  });
+  pi.registerTool({
+    name: TOOL_NAMES.videoFrames,
+    label: "OpenReaper Video Frames",
+    description: "Vision only. Read 1–4 JPEG frames in memory. Use take_ref from the selected clip or read_item_summary with project seconds, or attachment_path from this message with source seconds. Requires FFmpeg.",
+    parameters: {
+      type: "object", additionalProperties: false,
+      properties: {
+        attachment_path: { type:"string", maxLength:4096 },
+        time_base: { type:"string", enum:["timeline","source"] },
+        take_ref: { type: "string", description:"Use empty string for attachments.", maxLength: 512 },
+        times_seconds: { type: "array", items: { type: "number", minimum: 0, maximum: 86400 }, minItems: 1, maxItems: 4 },
+      },
+    },
+    execute: executeCaptureVideoFrames,
+  });
 }
 
 export default createOpenReaperExtension;

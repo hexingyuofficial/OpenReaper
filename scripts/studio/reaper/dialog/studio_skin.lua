@@ -101,6 +101,7 @@ function M.refresh()
   M.colors = {
     window_bg = paper, child_bg = paper, frame_bg = field,
     text = ink, text_muted = readable(mix(paper, ink, 0.65), paper, 4.5),
+    cyan = readable(0x72d9c7ff,paper,4.5), lilac = readable(0xb9abffff,paper,4.5),
     accent = accent, on_accent = readable(paper, accent, 4.5),
     field_text = readable(ink, field, 4.5), hint = readable(mix(field, ink, 0.64), field, 4.5),
     chip = chip, chip_hover = hover, chip_text = readable(ink, chip, 4.5),
