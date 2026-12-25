@@ -1,6 +1,10 @@
 -- Preserve the exact source for copying and export. No HTML or links are executed.
 local M = {}
 
+local dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
+local scope = dofile(dir .. "/ui_scope.lua")
+local size_or = scope.size
+
 local function cells(line)
   if not line or not line:find("|",1,true) then return end
   local values={}
@@ -59,22 +63,24 @@ local function rich(ctx,line,color,colors)
   if line=="" then reaper.ImGui_Spacing(ctx) return end
   if line:match("^%*%*.-%*%*$") or line:match("^`[^`]+`$") then color=colors.accent end
   line=line:gsub("%*%*(.-)%*%*","%1"):gsub("`([^`]+)`","%1")
-  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Text(),color)
+  local style <close> = scope.style(ctx)
+  style:color(reaper.ImGui_Col_Text(),color)
   reaper.ImGui_TextWrapped(ctx,line)
-  reaper.ImGui_PopStyleColor(ctx)
 end
 
 local function grid(ctx,rows,c)
   local flags=reaper.ImGui_TableFlags_BordersInnerH() | reaper.ImGui_TableFlags_RowBg()
     | reaper.ImGui_TableFlags_SizingStretchSame() | reaper.ImGui_TableFlags_NoSavedSettings()
   local cols=#rows[1]
-  local width=reaper.ImGui_GetContentRegionAvail(ctx)
+  local width=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
   local inner=math.max(width,cols*92)
   if inner>width then flags=flags | reaper.ImGui_TableFlags_ScrollX() end
-  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_TableRowBgAlt(),c.muted_fill)
-  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_TableBorderLight(),c.border)
+  local style <close> = scope.style(ctx)
+  style:color(reaper.ImGui_Col_TableRowBgAlt(),c.muted_fill)
+  style:color(reaper.ImGui_Col_TableBorderLight(),c.border)
   local h=inner>width and math.min(230,48+#rows*48) or 0
   if reaper.ImGui_BeginTable(ctx,"##grid",cols,flags,0,h,inner) then
+    local grid_scope <close> = scope.on_exit(ctx,reaper.ImGui_EndTable)
     for i,row in ipairs(rows) do
       reaper.ImGui_TableNextRow(ctx)
       for j=1,cols do
@@ -82,9 +88,7 @@ local function grid(ctx,rows,c)
         rich(ctx,row[j] or "",i==1 and c.accent or c.text,c)
       end
     end
-    reaper.ImGui_EndTable(ctx)
   end
-  reaper.ImGui_PopStyleColor(ctx,2)
 end
 
 local function show(ctx,message,colors)
@@ -94,27 +98,25 @@ local function show(ctx,message,colors)
   for index,block in ipairs(message.blocks) do
     local kind,line=block[1],block[2]
     reaper.ImGui_PushID(ctx,index)
+    local block_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
     if kind=="rule" then reaper.ImGui_Separator(ctx)
     elseif kind=="table" then grid(ctx,line,colors)
     elseif kind=="code" then
-      reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ChildBg(),colors.frame_bg)
+      local style <close> = scope.style(ctx)
+      style:color(reaper.ImGui_Col_ChildBg(),colors.frame_bg)
       local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
-      local visible = reaper.ImGui_BeginChild(ctx,"##code",0,0,flags)
-      if visible then
+      scope.child(ctx,"##code",0,0,flags,function()
         reaper.ImGui_TextColored(ctx,colors.text_muted,block[3])
         reaper.ImGui_SameLine(ctx)
         if reaper.ImGui_SmallButton(ctx,"复制代码") then reaper.ImGui_SetClipboardText(ctx,line) end
         reaper.ImGui_Separator(ctx)
         reaper.ImGui_TextWrapped(ctx,line)
-      end
-      reaper.ImGui_EndChild(ctx)
-      reaper.ImGui_PopStyleColor(ctx)
+      end)
     else
       local color=kind=="heading" and colors.accent or (kind=="quote" and colors.text_muted or colors.text)
       rich(ctx,line,color,colors)
       if kind=="heading" then reaper.ImGui_Separator(ctx) end
     end
-    reaper.ImGui_PopID(ctx)
   end
 end
 
@@ -148,7 +150,7 @@ local function icon_button(ctx,id,kind,colors)
 end
 
 local function user_bubble(ctx,entry,index,colors)
-  local avail=reaper.ImGui_GetContentRegionAvail(ctx)
+  local avail=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
   local attachment_line=""
   if type(entry.attachments)=="table" and #entry.attachments>0 then
     local names={}
@@ -157,28 +159,30 @@ local function user_bubble(ctx,entry,index,colors)
     end
     if #names>0 then attachment_line="附件 · "..table.concat(names,"、") end
   end
-  local text_width=math.max(reaper.ImGui_CalcTextSize(ctx,entry.question or ""),
-    reaper.ImGui_CalcTextSize(ctx,attachment_line))
+  -- CalcTextSize can return width, height, nil, nil. Never expand its
+  -- optional results into a variadic comparison such as math.max.
+  local question_width=size_or(reaper.ImGui_CalcTextSize(ctx,entry.question or ""),0)
+  local attachment_width=size_or(reaper.ImGui_CalcTextSize(ctx,attachment_line),0)
+  local text_width=math.max(question_width,attachment_width)
   local bubble=math.min(avail,math.max(108,math.min(avail*0.86,text_width+22)))
-  local origin=reaper.ImGui_GetCursorPosX(ctx)
+  local origin=size_or(reaper.ImGui_GetCursorPosX(ctx),0)
   reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-bubble))
-  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ChildBg(),colors.chip)
-  reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Border(),colors.border)
-  reaper.ImGui_PushStyleVar(ctx,reaper.ImGui_StyleVar_WindowPadding(),10,7)
-  local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
-  local visible = reaper.ImGui_BeginChild(ctx,"##user-bubble"..index,bubble,0,flags)
-  if visible then
-    if attachment_line~="" then
-      reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Text(),colors.chip_text)
-      reaper.ImGui_TextWrapped(ctx,attachment_line)
-      reaper.ImGui_PopStyleColor(ctx)
-      reaper.ImGui_Spacing(ctx)
-    end
-    reaper.ImGui_TextWrapped(ctx,entry.question or "")
+  do
+    local style <close> = scope.style(ctx)
+    style:color(reaper.ImGui_Col_ChildBg(),colors.chip)
+    style:color(reaper.ImGui_Col_Border(),colors.border)
+    style:var(reaper.ImGui_StyleVar_WindowPadding(),10,7)
+    local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
+    scope.child(ctx,"##user-bubble"..index,bubble,0,flags,function()
+      if attachment_line~="" then
+        local attachment_style <close> = scope.style(ctx)
+        attachment_style:color(reaper.ImGui_Col_Text(),colors.chip_text)
+        reaper.ImGui_TextWrapped(ctx,attachment_line)
+        reaper.ImGui_Spacing(ctx)
+      end
+      reaper.ImGui_TextWrapped(ctx,entry.question or "")
+    end)
   end
-  reaper.ImGui_EndChild(ctx)
-  reaper.ImGui_PopStyleVar(ctx)
-  reaper.ImGui_PopStyleColor(ctx,2)
   reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-24))
   local clicked,hover=icon_button(ctx,"copy-user"..index,"copy",colors)
   if hover then reaper.ImGui_SetTooltip(ctx,"复制消息") end
@@ -196,7 +200,9 @@ end
 M.icon_button=icon_button
 
 function M.history(ctx,state,colors)
-  local near_end=reaper.ImGui_GetScrollMaxY(ctx)-reaper.ImGui_GetScrollY(ctx)<32
+  local scroll_max=size_or(reaper.ImGui_GetScrollMaxY(ctx),0)
+  local scroll_y=size_or(reaper.ImGui_GetScrollY(ctx),0)
+  local near_end=scroll_max-scroll_y<32
   for i,entry in ipairs(state.messages) do
     if i>1 then reaper.ImGui_Separator(ctx) end
     user_bubble(ctx,entry,i,colors)
@@ -205,11 +211,13 @@ function M.history(ctx,state,colors)
       reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
     end
     if entry.text~="" then
-      reaper.ImGui_PushID(ctx,i)
-      show(ctx,entry,colors)
-      reaper.ImGui_PopID(ctx)
-      local origin=reaper.ImGui_GetCursorPosX(ctx)
-      local width=reaper.ImGui_GetContentRegionAvail(ctx)
+      do
+        reaper.ImGui_PushID(ctx,i)
+        local message_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
+        show(ctx,entry,colors)
+      end
+      local origin=size_or(reaper.ImGui_GetCursorPosX(ctx),0)
+      local width=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
       reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,width-24))
       local clicked,hover=icon_button(ctx,"copy-reply"..i,"copy",colors)
       if hover then reaper.ImGui_SetTooltip(ctx,"复制回复") end

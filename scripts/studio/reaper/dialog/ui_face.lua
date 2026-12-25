@@ -13,6 +13,8 @@ local markdown = load_sibling("markdown")
 local settings = load_sibling("preferences")
 local edits = load_sibling("selection_edit")
 
+local scope = load_sibling("ui_scope")
+local size_or = scope.size
 local M = {}
 
 function M.slash_query(input)
@@ -72,8 +74,8 @@ end
 
 local waveform = { 2, 4, 8, 4, 6, 13, 18, 10, 4, 7, 14, 8, 5, 3, 2 }
 local function welcome(ctx, state, colors, height)
-  local width = reaper.ImGui_GetContentRegionAvail(ctx)
-  local line = reaper.ImGui_GetTextLineHeight(ctx)
+  local width = size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
+  local line = math.max(1,size_or(reaper.ImGui_GetTextLineHeight(ctx),16))
   if height < 6*line or width < 148 then
     reaper.ImGui_TextWrapped(ctx, "选中轨道或片段，然后直接提问。")
     return
@@ -89,7 +91,7 @@ local function welcome(ctx, state, colors, height)
   end
   reaper.ImGui_Dummy(ctx, 1, top + 42)
   local function centered(text, color)
-    reaper.ImGui_SetCursorPosX(ctx, math.max(0, (width-reaper.ImGui_CalcTextSize(ctx,text))/2))
+    reaper.ImGui_SetCursorPosX(ctx, math.max(0, (width-size_or(reaper.ImGui_CalcTextSize(ctx,text),0))/2))
     reaper.ImGui_TextColored(ctx, color, text)
   end
   local selected = false
@@ -99,7 +101,7 @@ local function welcome(ctx, state, colors, height)
   centered(selected and "已引用下方选区" or "选中轨道或片段即可引用", colors.text_muted)
   reaper.ImGui_Spacing(ctx)
   local question = selected and "我选中了什么？" or "工程里有哪些轨道？"
-  local w = reaper.ImGui_CalcTextSize(ctx,question) + 26
+  local w = size_or(reaper.ImGui_CalcTextSize(ctx,question),0) + 26
   if w < width and state.input == "" then
     reaper.ImGui_SetCursorPosX(ctx, (width-w)/2)
     if reaper.ImGui_Button(ctx,question,w) then state.input = question end
@@ -108,9 +110,11 @@ end
 
 local function accept_dropped_files(ctx,state,chip_mod)
   if not reaper.ImGui_BeginDragDropTarget(ctx) then return end
+  local target <close> = scope.on_exit(ctx,reaper.ImGui_EndDragDropTarget)
   local accepted,count = reaper.ImGui_AcceptDragDropPayloadFiles(ctx)
   if accepted then
     local warning
+    count=math.max(0,size_or(count,0))
     for i=0,math.min(count,16)-1 do
       local valid,path = reaper.ImGui_GetDragDropPayloadFile(ctx,i)
       local ok,err = chip_mod.add_file(state,valid and path)
@@ -118,22 +122,24 @@ local function accept_dropped_files(ctx,state,chip_mod)
     end
     state.status = warning or (count>16 and "只添加前 16 个文件。" or "")
   end
-  reaper.ImGui_EndDragDropTarget(ctx)
 end
 
 local function composer(ctx, state, chip_mod, agent_bridge, colors)
   M.draw_attach_menu(state, ctx, chip_mod)
   reaper.ImGui_SameLine(ctx)
-  local side = reaper.ImGui_GetFrameHeight(ctx)
+  local side = size_or(reaper.ImGui_GetFrameHeight(ctx),24)
   reaper.ImGui_SetNextItemWidth(ctx, -side-6)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), colors.field_text)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TextDisabled(), colors.hint)
-  local changed, text = reaper.ImGui_InputTextWithHint(ctx, "##studio_prompt", "输入消息或 / 命令", state.input)
-  if changed then state.input = text end
-  accept_dropped_files(ctx,state,chip_mod)
-  local enter = (reaper.ImGui_IsItemActive(ctx) or reaper.ImGui_IsItemDeactivated(ctx))
-    and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
-  reaper.ImGui_PopStyleColor(ctx, 2)
+  local enter
+  do
+    local input_style <close> = scope.style(ctx)
+    input_style:color(reaper.ImGui_Col_Text(), colors.field_text)
+    input_style:color(reaper.ImGui_Col_TextDisabled(), colors.hint)
+    local changed, text = reaper.ImGui_InputTextWithHint(ctx, "##studio_prompt", "输入消息或 / 命令", state.input)
+    if changed then state.input = text end
+    accept_dropped_files(ctx,state,chip_mod)
+    enter = (reaper.ImGui_IsItemActive(ctx) or reaper.ImGui_IsItemDeactivated(ctx))
+      and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
+  end
   reaper.ImGui_SameLine(ctx)
   local has_file = false
   for _,chip in ipairs(state.manual) do
@@ -173,8 +179,8 @@ end
 
 local function header(ctx,state,bridge,colors)
   local book = state.book
-  local w = reaper.ImGui_GetContentRegionAvail(ctx)
-  local left = reaper.ImGui_GetCursorPosX(ctx)
+  local w = size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
+  local left = size_or(reaper.ImGui_GetCursorPosX(ctx),0)
   reaper.ImGui_AlignTextToFramePadding(ctx)
   reaper.ImGui_TextColored(ctx,colors.text_muted,pills.fit(ctx,book.name,math.max(1,w-42)))
   if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,book.name) end
@@ -198,7 +204,7 @@ local function header(ctx,state,bridge,colors)
   local unit=math.min(148,math.max(1,math.floor((area+3)/slots)-3))
   local dl=reaper.ImGui_GetWindowDrawList(ctx)
   local x,y=reaper.ImGui_GetCursorScreenPos(ctx)
-  local h=math.max(26,reaper.ImGui_GetFrameHeight(ctx))
+  local h=math.max(26,size_or(reaper.ImGui_GetFrameHeight(ctx),26))
   reaper.ImGui_DrawList_AddRectFilled(dl,x,y,x+w,y+h,colors.muted_fill,6)
   for j=first,first+slots-1 do
     local i=visible[j]
@@ -219,10 +225,11 @@ local function header(ctx,state,bridge,colors)
       reaper.ImGui_DrawList_AddLine(dl,tx+6,ty+1,tx+unit-6,ty+1,colors.accent,2)
     end
     local title=pills.fit(ctx,question,math.max(1,unit-close_w-10))
-    reaper.ImGui_DrawList_AddText(dl,tx+7,ty+math.floor((h-reaper.ImGui_GetTextLineHeight(ctx))/2),
+    reaper.ImGui_DrawList_AddText(dl,tx+7,ty+math.floor((h-size_or(reaper.ImGui_GetTextLineHeight(ctx),16))/2),
       current and colors.text or colors.text_muted,title)
     if hover then reaper.ImGui_SetTooltip(ctx,short(question,80).." · 右键重命名") end
     if reaper.ImGui_BeginPopupContextItem(ctx,"rename-tab"..i) then
+      local popup <close> = scope.on_exit(ctx,reaper.ImGui_EndPopup)
       if reaper.ImGui_IsWindowAppearing(ctx) then tab.rename_value=question end
       local changed,value=reaper.ImGui_InputTextWithHint(ctx,"##rename-tab"..i,"对话名称",tab.rename_value)
       if changed then tab.rename_value=value end
@@ -233,7 +240,6 @@ local function header(ctx,state,bridge,colors)
         chats.persist(book)
         reaper.ImGui_CloseCurrentPopup(ctx)
       end
-      reaper.ImGui_EndPopup(ctx)
     end
     reaper.ImGui_SameLine(ctx,0,0)
     if reaper.ImGui_InvisibleButton(ctx,"##close"..i,math.max(1,close_w),h) then
@@ -257,6 +263,7 @@ local function header(ctx,state,bridge,colors)
   reaper.ImGui_SameLine(ctx)
   if reaper.ImGui_Button(ctx,"…##history",30) then reaper.ImGui_OpenPopup(ctx,"对话历史") end
   if reaper.ImGui_BeginPopup(ctx,"对话历史") then
+    local popup <close> = scope.on_exit(ctx,reaper.ImGui_EndPopup)
     local listed,archived=false,false
     for i,tab in ipairs(book.tabs) do
       if not tab.archived then
@@ -266,9 +273,9 @@ local function header(ctx,state,bridge,colors)
         if reaper.ImGui_Selectable(ctx,i.." · "..label.."##history"..i,i==book.selected) then book.selected,tab.closed,tab.open=i,false,true; chats.persist(book) end
         reaper.ImGui_SameLine(ctx)
         if tab.pending then reaper.ImGui_BeginDisabled(ctx) end
+        local disabled <close> = tab.pending and scope.on_exit(ctx,reaper.ImGui_EndDisabled)
         local clicked,hover=markdown.icon_button(ctx,"archive-history"..i,"archive",colors)
         if hover then reaper.ImGui_SetTooltip(ctx,"归档") end
-        if tab.pending then reaper.ImGui_EndDisabled(ctx) end
         if clicked and not tab.pending and chats.archive(book,tab.thread) then
           reaper.ImGui_CloseCurrentPopup(ctx)
         end
@@ -293,102 +300,100 @@ local function header(ctx,state,bridge,colors)
       end
     end
     if not state.pending and #state.messages>0 and reaper.ImGui_Selectable(ctx,"导出 Markdown") then markdown.export(state) end
-    reaper.ImGui_EndPopup(ctx)
   end
 end
 
 function M.draw(state, ctx, chip_mod, agent_bridge)
-  chip_mod.follow(state)
-  M.poll_jobs(state, agent_bridge)
   local skin = studio_skin
+  local style <close> = scope.style(ctx)
+  skin.push_window_style(style)
+  state.palette = skin.colors
+  prepare_window(state, ctx, skin.layout)
+  local flags = reaper.ImGui_WindowFlags_NoCollapse() | reaper.ImGui_WindowFlags_NoFocusOnAppearing()
+  local visible, open = reaper.ImGui_Begin(ctx, skin.layout.title, true, flags)
+  state.open = open
+  if not visible then return end
+  local window <close> = scope.on_exit(ctx,reaper.ImGui_End)
+  if state.render_fault then
+    reaper.ImGui_TextWrapped(ctx,"对话暂时无法显示。重试只会刷新面板，不会重新发送消息。")
+    if reaper.ImGui_Button(ctx,"重试面板") then state.render_fault=nil end
+    return
+  end
+
+  state.dock_id = reaper.ImGui_GetWindowDockID(ctx)
+  local window_width,window_height = reaper.ImGui_GetWindowSize(ctx)
+  state.width,state.height = size_or(window_width,0),size_or(window_height,0)
+  if state.initial_dock and state.dock_id == state.initial_dock then
+    reaper.SetExtState("OpenReaper.Studio", os.getenv("LAB_ROOT") and "agent_sidebar_v1" or "sidebar_v1", "1", true)
+    state.initial_dock = nil
+  end
+
+  chip_mod.follow(state)
   local slash_query = M.slash_query(state.input)
   local show_palette = slash_query ~= nil
   if not show_palette then state.commands_attempted = false end
   if show_palette and not state.commands_attempted and not state.commands_job and #state.commands == 0 then
     M.refresh_commands(state, agent_bridge)
   end
-  local count = skin.push_window_style(ctx)
-  state.palette = skin.colors
-  prepare_window(state, ctx, skin.layout)
-  local flags = reaper.ImGui_WindowFlags_NoCollapse() | reaper.ImGui_WindowFlags_NoFocusOnAppearing()
-  local visible, open = reaper.ImGui_Begin(ctx, skin.layout.title, true, flags)
-  state.open = open
-  if not visible then skin.pop_window_style(ctx, count) return end
-
-  state.dock_id = reaper.ImGui_GetWindowDockID(ctx)
-  state.width, state.height = reaper.ImGui_GetWindowSize(ctx)
-  if state.initial_dock and state.dock_id == state.initial_dock then
-    reaper.SetExtState("OpenReaper.Studio", os.getenv("LAB_ROOT") and "agent_sidebar_v1" or "sidebar_v1", "1", true)
-    state.initial_dock = nil
-  end
-
   settings.update(state,agent_bridge)
   header(ctx,state,agent_bridge,skin.colors)
-  if state.book.tabs[state.book.selected]~=state then
-    skin.pop_window_style(ctx,count)
-    reaper.ImGui_End(ctx)
-    return
-  end
-  reaper.ImGui_PushID(ctx,state.thread)
-  local width, available = reaper.ImGui_GetContentRegionAvail(ctx)
+  if state.book.tabs[state.book.selected]~=state then return end
+
+  local width,available = reaper.ImGui_GetContentRegionAvail(ctx)
+  width,available = size_or(width,0),size_or(available,0)
   local padding = 9
-  local layout = pills.layout(ctx, state.chips, math.max(1, width - padding*2 - 2))
-  state.pill_rows = layout.rows
-  local line = reaper.ImGui_GetTextLineHeight(ctx)
-  local pill_height = math.min(layout.height, 3*(layout.h+6))
-  local box_height = pill_height + 2*reaper.ImGui_GetFrameHeight(ctx) + 6 + 2*padding + 2
+  local layout = pills.layout(ctx,state.chips,math.max(1,width-padding*2-2))
+  state.pill_rows = size_or(layout.rows,0)
+  local line = math.max(1,size_or(reaper.ImGui_GetTextLineHeight(ctx),16))
+  local layout_height = size_or(layout.height,0)
+  local pill_height = math.min(layout_height,3*(size_or(layout.h,16)+6))
+  local frame_height = math.max(1,size_or(reaper.ImGui_GetFrameHeight(ctx),24))
+  local box_height = pill_height + 2*frame_height + 6 + 2*padding + 2
   local reserve = box_height + 8
   if show_palette then reserve = reserve + line + 114 end
-  local height = math.max(line, available - reserve)
-  -- Keep conversation text away from the child edges.  The outer window
-  -- padding is intentionally compact for a dock, so give the reading area
-  -- its own small horizontal margin instead of letting wrapped lines touch
-  -- the border at narrow widths.
-  local reply_padding = 16
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), reply_padding, 8)
-  local reply_visible = reaper.ImGui_BeginChild(ctx, "##studio_reply", 0, height)
-  if reply_visible then
-    if #state.messages==0 and state.status=="" and not show_palette then welcome(ctx,state,skin.colors,height) end
-    markdown.history(ctx,state,skin.colors)
-    if state.plan then
-      reaper.ImGui_TextWrapped(ctx,state.plan.summary)
-      if reaper.ImGui_Button(ctx,"确认应用") then
-        local _,notice=edits.apply(state.plan)
-        state.status, state.plan = notice,nil
-        state.messages[#state.messages].text=state.messages[#state.messages].text.."\n\n> "..notice
-        state.status=""
+  local height = math.max(line,available-reserve)
+  reaper.ImGui_PushID(ctx,state.thread)
+  local thread_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
+  do
+    -- Leave a reading margin even in the compact right dock.
+    local reply_style <close> = scope.style(ctx)
+    reply_style:var(reaper.ImGui_StyleVar_WindowPadding(),16,8)
+    local reply_visible = scope.child(ctx,"##studio_reply",0,height,nil,function()
+      if #state.messages==0 and state.status=="" and not show_palette then welcome(ctx,state,skin.colors,height) end
+      markdown.history(ctx,state,skin.colors)
+      if state.plan then
+        reaper.ImGui_TextWrapped(ctx,state.plan.summary)
+        if reaper.ImGui_Button(ctx,"确认应用") then
+          local _,notice=edits.apply(state.plan)
+          state.status,state.plan=notice,nil
+          state.messages[#state.messages].text=state.messages[#state.messages].text.."\n\n> "..notice
+          state.status=""
+        end
+        reaper.ImGui_SameLine(ctx)
+        if reaper.ImGui_Button(ctx,"取消") then state.plan=nil;state.status="已取消。" end
       end
-      reaper.ImGui_SameLine(ctx)
-      if reaper.ImGui_Button(ctx,"取消") then state.plan=nil;state.status="已取消。" end
-    end
+    end)
+    if reply_visible then accept_dropped_files(ctx,state,chip_mod) end
   end
-  reaper.ImGui_EndChild(ctx)
-  if reply_visible then accept_dropped_files(ctx,state,chip_mod) end
-  reaper.ImGui_PopStyleVar(ctx)
-  if show_palette then M.draw_slash_palette(state, ctx, slash_query, skin) end
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ChildBg(), skin.colors.frame_bg)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), padding, padding)
-  local composer_visible = reaper.ImGui_BeginChild(ctx, "##composer", 0, box_height, reaper.ImGui_ChildFlags_Borders())
-  if composer_visible then
-    if layout.height > pill_height then
-      local attachments_visible = reaper.ImGui_BeginChild(ctx,"##attachments",0,pill_height-6)
-      if attachments_visible then
-        local narrow=pills.layout(ctx,state.chips,math.max(1,reaper.ImGui_GetContentRegionAvail(ctx)-18))
-        pills.draw(ctx,state,narrow,chip_mod,skin.colors)
+  if show_palette then M.draw_slash_palette(state,ctx,slash_query,skin) end
+  do
+    local composer_style <close> = scope.style(ctx)
+    composer_style:color(reaper.ImGui_Col_ChildBg(),skin.colors.frame_bg)
+    composer_style:var(reaper.ImGui_StyleVar_WindowPadding(),padding,padding)
+    local composer_visible = scope.child(ctx,"##composer",0,box_height,reaper.ImGui_ChildFlags_Borders(),function()
+      if layout_height > pill_height then
+        scope.child(ctx,"##attachments",0,pill_height-6,nil,function()
+          local narrow_width=size_or(reaper.ImGui_GetContentRegionAvail(ctx),1)-18
+          local narrow=pills.layout(ctx,state.chips,math.max(1,narrow_width))
+          pills.draw(ctx,state,narrow,chip_mod,skin.colors)
+        end)
+      else
+        pills.draw(ctx,state,layout,chip_mod,skin.colors)
       end
-      reaper.ImGui_EndChild(ctx)
-    else
-      pills.draw(ctx,state,layout,chip_mod,skin.colors)
-    end
-    composer(ctx, state, chip_mod, agent_bridge, skin.colors)
+      composer(ctx,state,chip_mod,agent_bridge,skin.colors)
+    end)
+    if composer_visible then accept_dropped_files(ctx,state,chip_mod) end
   end
-  reaper.ImGui_EndChild(ctx)
-  if composer_visible then accept_dropped_files(ctx,state,chip_mod) end
-  reaper.ImGui_PopStyleVar(ctx)
-  reaper.ImGui_PopStyleColor(ctx)
-  reaper.ImGui_PopID(ctx)
-  skin.pop_window_style(ctx, count)
-  reaper.ImGui_End(ctx)
 end
 
 function M.refresh_commands(state, agent_bridge)
@@ -477,8 +482,7 @@ function M.draw_slash_palette(state, ctx, slash_query, skin)
     reaper.ImGui_Text(ctx, "— " .. state.commands_status)
   end
   local filtered = M.filter_commands(state.commands, slash_query)
-  local visible = reaper.ImGui_BeginChild(ctx, "##slash_palette", 0, 96, 1)
-  if visible then
+  scope.child(ctx,"##slash_palette",0,96,1,function()
     if #filtered == 0 then
       reaper.ImGui_TextColored(ctx, skin.colors.text_muted, "输入关键词筛选命令")
     else
@@ -487,20 +491,19 @@ function M.draw_slash_palette(state, ctx, slash_query, skin)
         local cmd = filtered[i]
         local label = "/" .. (cmd.name or "?")
         local desc = cmd.description or ""
-        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), skin.colors.palette_row)
-        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), skin.colors.palette_row_hover)
+        local row_style <close> = scope.style(ctx)
+        row_style:color(reaper.ImGui_Col_Header(), skin.colors.palette_row)
+        row_style:color(reaper.ImGui_Col_HeaderHovered(), skin.colors.palette_row_hover)
         if reaper.ImGui_Selectable(ctx, label .. "  " .. desc .. "##slash" .. tostring(i)) then
           state.input = "/" .. (cmd.name or "")
           state.status = ""
         end
-        reaper.ImGui_PopStyleColor(ctx, 2)
       end
       if #filtered > max_rows then
         reaper.ImGui_TextColored(ctx, skin.colors.text_muted, string.format("+%d more…", #filtered - max_rows))
       end
     end
-  end
-  reaper.ImGui_EndChild(ctx)
+  end)
 end
 
 function M.submit_prompt(state, agent_bridge)
@@ -544,7 +547,7 @@ function M.submit_prompt(state, agent_bridge)
 end
 
 function M.draw_attach_menu(state, ctx, chip_mod)
-  local button_size=reaper.ImGui_GetFrameHeight(ctx)
+  local button_size=size_or(reaper.ImGui_GetFrameHeight(ctx),24)
   if reaper.ImGui_Button(ctx, "+##attach", button_size) then
     local ok,path=reaper.GetUserFileNameForRead("","添加本机文件（仅引用路径）","")
     if ok then
@@ -554,6 +557,7 @@ function M.draw_attach_menu(state, ctx, chip_mod)
   end
   if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx, "添加文件 · 右键添加工程引用") end
   if reaper.ImGui_BeginPopupContextItem(ctx,"studio_attach_ctx") then
+    local popup <close> = scope.on_exit(ctx,reaper.ImGui_EndPopup)
     if next(state.excluded) and reaper.ImGui_Selectable(ctx, "恢复选区引用") then
       state.excluded = {}
     end
@@ -568,7 +572,6 @@ function M.draw_attach_menu(state, ctx, chip_mod)
         end
       end
     end
-    reaper.ImGui_EndPopup(ctx)
   end
 end
 

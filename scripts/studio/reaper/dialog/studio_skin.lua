@@ -120,24 +120,16 @@ local styles = {
   ScrollbarBg="window_bg", ScrollbarGrab="border", ScrollbarGrabHovered="text_muted",
   ScrollbarGrabActive="accent", TextSelectedBg="chip_hover",
 }
-function M.push_window_style(ctx)
+function M.push_window_style(style)
   local colors = M.refresh()
-  local n = 0
   for id, key in pairs(styles) do
-    reaper.ImGui_PushStyleColor(ctx, reaper["ImGui_Col_" .. id](), colors[key])
-    n = n + 1
+    style:color(reaper["ImGui_Col_" .. id](), colors[key])
   end
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), 12, 12)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding(), 8, 6)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing(), 6, 6)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 10)
-  return n
-end
-
-function M.pop_window_style(ctx, n)
-  reaper.ImGui_PopStyleVar(ctx, 5)
-  reaper.ImGui_PopStyleColor(ctx, n)
+  style:var(reaper.ImGui_StyleVar_WindowPadding(), 12, 12)
+  style:var(reaper.ImGui_StyleVar_FramePadding(), 8, 6)
+  style:var(reaper.ImGui_StyleVar_FrameRounding(), 7)
+  style:var(reaper.ImGui_StyleVar_ItemSpacing(), 6, 6)
+  style:var(reaper.ImGui_StyleVar_ChildRounding(), 10)
 end
 
 return M

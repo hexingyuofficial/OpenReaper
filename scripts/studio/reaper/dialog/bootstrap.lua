@@ -32,18 +32,35 @@ function M.start()
   local state = conversations.current(root)
   OpenReaperStudioDialog = state
 
+  local function frame()
+    if not state.render_fault then
+      conversations.poll(root, ui_face, agent_bridge)
+      state = conversations.current(root)
+      OpenReaperStudioDialog = state
+    end
+    state.layout_initialized = root.layout_initialized
+    ui_face.draw(state, root.ctx, context_chip, agent_bridge)
+    root.layout_initialized = state.layout_initialized
+  end
+
   local function loop()
     if not state.open then
       state.running = false
       OpenReaperStudioDialog = nil
       return
     end
-    conversations.poll(root, ui_face, agent_bridge)
-    state = conversations.current(root)
-    OpenReaperStudioDialog = state
-    state.layout_initialized = root.layout_initialized
-    ui_face.draw(state, root.ctx, context_chip, agent_bridge)
-    root.layout_initialized = state.layout_initialized
+    local ok, err = xpcall(frame, debug.traceback)
+    if not ok then
+      -- Redraw once on the next tick. Never replay a prompt or an edit.
+      if root.last_loop_error then state.render_fault = true end
+      local detail = tostring(err)
+      if detail ~= root.last_loop_error and reaper.ShowConsoleMsg then
+        pcall(reaper.ShowConsoleMsg, "[OpenReaper Agent] UI frame failed:\n" .. detail .. "\n")
+      end
+      root.last_loop_error = detail
+    else
+      root.last_loop_error = nil
+    end
     reaper.defer(loop)
   end
 

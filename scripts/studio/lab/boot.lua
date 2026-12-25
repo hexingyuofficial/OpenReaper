@@ -42,6 +42,11 @@ local function initialize()
   local project = reaper.EnumProjects(-1, "")
   local cycle = os.getenv("LAB_CYCLE") == "1"
   if cycle then
+    local lab = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
+    local ok, err = xpcall(function()
+      dofile(lab .. "/reply-test.lua")(root .. "/profile/Scripts/OpenReaper/studio/dialog/")
+    end, debug.traceback)
+    if not ok then mark("blocked", "reply_render: " .. tostring(err):sub(1,2000)) return end
     -- The host locale must not turn UTF-8 bytes into escaped controls in history.
     local json = dofile(root .. "/profile/Scripts/OpenReaper/studio/dialog/json.lua")
     local sample = "例 子#1.wav\t中文提问\n\1"
@@ -95,11 +100,11 @@ local function initialize()
         mark("blocked", "project_or_session_changed")
         return
       end
-      local ok, err = pcall(probe)
-      if ok then ok, err = pcall(fn) end
+      local ok, err = xpcall(probe, debug.traceback)
+      if ok then ok, err = xpcall(fn, debug.traceback) end
       if not ok then
         stopped = true
-        mark("blocked", "Lua: " .. tostring(err):sub(1,400))
+        mark("blocked", "Lua: " .. tostring(err):sub(1,2000))
       end
     end)
   end

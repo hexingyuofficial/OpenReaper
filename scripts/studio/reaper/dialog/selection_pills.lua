@@ -1,6 +1,9 @@
 -- Size by rendered glyphs so wide names and Chinese text wrap like the host.
 local M = {}
 local gap = 6
+local dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
+local size_or = dofile(dir .. "/ui_scope.lua").size
+
 local function label_for(chip)
   local targets = chip.data.targets or {}
   if chip.kind == "item" and #targets == 1 then
@@ -14,14 +17,15 @@ end
 
 local function fit(ctx, text, budget)
   text = text:gsub("[%z\1-\31\127]", " ")
+  budget = size_or(budget,0)
   local size = utf8.len(text)
   if not size then return "…" end
-  if size <= 64 and reaper.ImGui_CalcTextSize(ctx, text) <= budget then return text end
+  if size <= 64 and size_or(reaper.ImGui_CalcTextSize(ctx, text),0) <= budget then return text end
   local low, high = 0, math.min(64, size)
   while low < high do
     local mid = math.ceil((low + high) / 2)
     local candidate = text:sub(1, utf8.offset(text, mid + 1) - 1) .. "…"
-    if reaper.ImGui_CalcTextSize(ctx, candidate) <= budget then low = mid else high = mid - 1 end
+    if size_or(reaper.ImGui_CalcTextSize(ctx, candidate),0) <= budget then low = mid else high = mid - 1 end
   end
   return text:sub(1, utf8.offset(text, low + 1) - 1) .. "…"
 end
@@ -29,14 +33,15 @@ end
 M.fit = fit
 
 function M.layout(ctx, chips, width)
-  local h = math.ceil(reaper.ImGui_GetTextLineHeight(ctx) + 11)
+  local h = math.ceil(size_or(reaper.ImGui_GetTextLineHeight(ctx),16) + 11)
+  width = math.max(1,size_or(width,1))
   local limit = width
   if #chips > 1 and width >= 2 * (2 * h + 35) + gap then limit = math.floor((width - gap) / 2) end
   local result = { rows = 0, height = 0, h = h }
   local used = 0
   for i, chip in ipairs(chips) do
     local label = fit(ctx, label_for(chip) or chip.label, math.max(0, limit - 2 * h))
-    local w = math.max(1, math.min(limit, math.ceil(reaper.ImGui_CalcTextSize(ctx, label) + 2 * h)))
+    local w = math.max(1, math.min(limit, math.ceil(size_or(reaper.ImGui_CalcTextSize(ctx, label),0) + 2 * h)))
     local join = used > 0 and used + gap + w <= width
     if not join then
       result.rows = result.rows + 1
@@ -100,13 +105,13 @@ function M.draw(ctx, state, layout, chip_mod, colors)
     local x, y = reaper.ImGui_GetItemRectMin(ctx)
     local r, cy = x + spec.width, y + h/2
     local hover = reaper.ImGui_IsItemHovered(ctx)
-    local close = hover and reaper.ImGui_GetMousePos(ctx) >= r - h
+    local close = hover and size_or(reaper.ImGui_GetMousePos(ctx),-math.huge) >= r - h
     local ink = hover and colors.chip_hover_text or colors.chip_text
     reaper.ImGui_DrawList_AddRectFilled(dl, x, y, r, y+h, hover and colors.chip_hover or colors.chip, h/2)
     reaper.ImGui_DrawList_AddRect(dl, x, y, r, y+h, colors.outline, h/2)
     if spec.width >= 2*h then
       icon(dl, chip, x+h/2+1, cy, ink)
-      reaper.ImGui_DrawList_AddText(dl, x+h, math.floor(cy-reaper.ImGui_GetTextLineHeight(ctx)/2), ink, spec.label)
+      reaper.ImGui_DrawList_AddText(dl, x+h, math.floor(cy-size_or(reaper.ImGui_GetTextLineHeight(ctx),16)/2), ink, spec.label)
     end
     local cx = r-h/2
     if close then reaper.ImGui_DrawList_AddCircleFilled(dl, cx, cy, 8, colors.outline) end

@@ -90,23 +90,18 @@ describe("Lua bridge structure", () => {
     expect(preferences).toMatch(/##studio-settings/);
   });
 
-  it("always ends ImGui child windows even when a child is clipped", async () => {
-    const files = await Promise.all([
-      "scripts/studio/reaper/dialog/markdown.lua",
-      "scripts/studio/reaper/dialog/ui_face.lua",
-      "scripts/studio/reaper/dialog/preferences.lua",
-    ].map(readRepoFile));
-
-    for (const source of files) {
-      const stack = [];
-      for (const line of source.split("\n")) {
-        const begin = line.match(/^(\s*)local\s+\w+\s*=\s*reaper\.ImGui_BeginChild\(/);
-        const end = line.match(/^(\s*)reaper\.ImGui_EndChild\(/);
-        expect(line).not.toMatch(/if\s+not?\s*reaper\.ImGui_BeginChild\(/);
-        if (begin) stack.push(begin[1].length);
-        if (end) expect(stack.pop()).toBe(end[1].length);
-      }
-      expect(stack).toEqual([]);
+  it("keeps ReaImGui child ownership in one place and avoids expanding optional sizes", async () => {
+    const dir = "scripts/studio/reaper/dialog";
+    const sources = await Promise.all(
+      ["markdown", "ui_face", "preferences", "selection_pills"].map((name) =>
+        readRepoFile(`${dir}/${name}.lua`),
+      ),
+    );
+    for (const source of sources) {
+      // ReaImGui closes a clipped child itself. The Lab exercises both paths.
+      expect(source).not.toMatch(/reaper\.ImGui_(?:Begin|End)Child\b/);
+      // A trailing Lua call can expand to width, height, nil, nil.
+      expect(source).not.toMatch(/math\.(?:min|max)\([^;\n]*,\s*reaper\.ImGui_\w+\([^()]*\)\s*\)/);
     }
   });
 
