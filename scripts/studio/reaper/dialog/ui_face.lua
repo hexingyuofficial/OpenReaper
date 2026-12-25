@@ -73,6 +73,67 @@ local function prepare_window(state, ctx, layout)
   reaper.ImGui_SetNextWindowSize(ctx, layout.width, layout.height, reaper.ImGui_Cond_FirstUseEver())
 end
 
+function M.poll_permissions(state,agent_bridge)
+  local now=reaper.time_precise()
+  if state.permission_reply_job then
+    local result=agent_bridge.poll(state.permission_reply_job)
+    if result then
+      state.permission_reply_job=nil
+      state.permission_prompt=nil
+      state.permission_popup_id=nil
+      state.permission_next_poll=now+0.5
+      if not result.ok then state.status=result.text or "权限选择未送达。" end
+    end
+    return
+  end
+  if state.permission_poll_job then
+    local result=agent_bridge.poll(state.permission_poll_job)
+    if result then
+      state.permission_poll_job=nil
+      if result.ok and type(result.pending)=="table" then
+        if state.permission_prompt and state.permission_prompt.id~=result.pending.id then state.permission_popup_id=nil end
+        state.permission_prompt=result.pending
+      elseif result.ok then
+        state.permission_prompt=nil
+        state.permission_popup_id=nil
+      end
+      state.permission_next_poll=now+0.5
+    end
+    return
+  end
+  if now<(state.permission_next_poll or 0) then return end
+  state.permission_next_poll=now+0.5
+  state.permission_poll_job=agent_bridge.permission(state.config,{action="poll"})
+end
+
+function M.draw_permission(ctx,state,agent_bridge,colors)
+  local pending=state.permission_prompt
+  if not pending or type(pending.id)~="string" then return end
+  if state.permission_popup_id~=pending.id then
+    state.permission_popup_id=pending.id
+    reaper.ImGui_OpenPopup(ctx,"Agent 权限请求##"..pending.id)
+  end
+  local viewport=reaper.ImGui_GetMainViewport and reaper.ImGui_GetMainViewport(ctx)
+  if viewport then
+    local cx,cy=reaper.ImGui_Viewport_GetCenter(viewport)
+    reaper.ImGui_SetNextWindowPos(ctx,cx,cy,reaper.ImGui_Cond_Appearing(),0.5,0.5)
+  end
+  reaper.ImGui_SetNextWindowSizeConstraints(ctx,360,150,760,520)
+  if not reaper.ImGui_BeginPopupModal(ctx,"Agent 权限请求##"..pending.id,nil,reaper.ImGui_WindowFlags_NoCollapse()) then return end
+  local popup <close> = scope.on_exit(ctx,reaper.ImGui_EndPopup)
+  reaper.ImGui_Text(ctx,pending.title or "允许 Agent 调用工具？")
+  reaper.ImGui_Separator(ctx)
+  reaper.ImGui_TextWrapped(ctx,pending.message or "Agent 请求调用一个工具。")
+  reaper.ImGui_Spacing(ctx)
+  if reaper.ImGui_Button(ctx,"拒绝",100) then
+    state.permission_reply_job=agent_bridge.permission(state.config,{action="respond",id=pending.id,confirmed=false})
+  end
+  reaper.ImGui_SameLine(ctx)
+  if reaper.ImGui_Button(ctx,"允许本次",120) then
+    state.permission_reply_job=agent_bridge.permission(state.config,{action="respond",id=pending.id,confirmed=true})
+  end
+end
+
 local waveform = { 2, 4, 8, 4, 6, 13, 18, 10, 4, 7, 14, 8, 5, 3, 2 }
 local function welcome(ctx, state, colors, height)
   local width = size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
@@ -135,18 +196,32 @@ local function composer(ctx, state, chip_mod, agent_bridge, colors, input_height
     local input_style <close> = scope.style(ctx)
     input_style:color(reaper.ImGui_Col_Text(), colors.field_text)
     input_style:color(reaper.ImGui_Col_TextDisabled(), colors.hint)
-    local changed, text = reaper.ImGui_InputTextMultiline(ctx,"##studio_prompt",state.input,-side-6,input_height)
-    if changed then state.input = text end
+    local flags = reaper.ImGui_InputTextFlags_NoHorizontalScroll
+      and reaper.ImGui_InputTextFlags_NoHorizontalScroll() or 0
+    local enter_key = reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
+    local mods = reaper.ImGui_GetKeyMods(ctx)
+    local ctrl = (mods & reaper.ImGui_Mod_Ctrl()) ~= 0
+    local shift = (mods & reaper.ImGui_Mod_Shift()) ~= 0
+    local was_active = state.input_active == true
+    local submit_key = was_active and enter_key and not shift
+    if submit_key then
+      if reaper.ImGui_InputTextFlags_EnterReturnsTrue then
+        flags = flags | reaper.ImGui_InputTextFlags_EnterReturnsTrue()
+      end
+    end
+    local submitted, text = reaper.ImGui_InputTextMultiline(ctx,"##studio_prompt",state.input,-side-6,input_height,flags)
+    state.input = text
     local active = reaper.ImGui_IsItemActive(ctx) or reaper.ImGui_IsItemDeactivated(ctx)
-    local shortcut = (reaper.ImGui_GetKeyMods(ctx) & reaper.ImGui_Mod_Ctrl()) ~= 0
-    enter = active and shortcut and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_Enter(),false)
-    if active and shortcut and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_V(),false) and not state.clipboard_job then
+    state.input_active = reaper.ImGui_IsItemActive(ctx)
+    -- Let the widget distinguish a real submit from an IME composition commit.
+    enter = submit_key and submitted and active
+    if active and ctrl and reaper.ImGui_IsKeyPressed(ctx,reaper.ImGui_Key_V(),false) and not state.clipboard_job then
       state.clipboard_job = agent_bridge.paste_clipboard_image(state.config)
     end
     if not active and state.input=="" then
       local x,y = reaper.ImGui_GetItemRectMin(ctx)
       local w = size_or(reaper.ImGui_GetItemRectSize(ctx),0)
-      local help = w>=206 and "Enter 换行 · ⌘Enter 发送" or "⌘Enter 发送"
+      local help = w>=206 and "Enter 发送 · Shift+Enter 换行" or "Enter 发送"
       reaper.ImGui_DrawList_AddText(reaper.ImGui_GetWindowDrawList(ctx),x+6,y+4,colors.hint,help)
     end
     accept_dropped_files(ctx,state,chip_mod)
@@ -171,7 +246,7 @@ local function composer(ctx, state, chip_mod, agent_bridge, colors, input_height
     reaper.ImGui_DrawList_AddLine(dl, cx-5, cy, cx, cy-5, ink, 1.8)
     reaper.ImGui_DrawList_AddLine(dl, cx+5, cy, cx, cy-5, ink, 1.8)
   end
-  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "停止回复" or "发送 · ⌘Enter（Enter 换行）") end
+  if hover then reaper.ImGui_SetTooltip(ctx, state.pending and "停止回复" or "发送 · Enter（Shift+Enter 换行）") end
   if state.pending and send and not state.pending.cancel_job then
     local job,err=agent_bridge.cancel_prompt(state.config,state.pending.scope)
     if job then state.pending.cancel_job=job;state.status="正在停止回复…"
@@ -188,13 +263,27 @@ local function short(text,n)
   return cut and (text:sub(1,cut-1).."…") or text
 end
 
+function M.input_height(ctx,text,width,frame_height,line_height)
+  text=type(text)=="string" and text or ""
+  width=math.max(1,size_or(width,1))
+  line_height=math.max(1,size_or(line_height,16))
+  frame_height=math.max(line_height,size_or(frame_height,line_height))
+  -- ReaImGui's first optional numeric arguments are output refs; wrap width is
+  -- the sixth argument. Passing width third silently measured a single line.
+  local _,measured=reaper.ImGui_CalcTextSize(ctx,text~="" and text or " ",0,0,false,width)
+  measured=size_or(measured,line_height)
+  local visual=math.max(1,math.ceil(measured/line_height))
+  local _,explicit=text:gsub("\n","")
+  local rows=math.max(visual,explicit+1)
+  return frame_height+math.min(5,rows-1)*line_height
+end
+
 local function header(ctx,state,bridge,colors)
   local book = state.book
   local w = size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
   local left = size_or(reaper.ImGui_GetCursorPosX(ctx),0)
   reaper.ImGui_AlignTextToFramePadding(ctx)
-  reaper.ImGui_TextColored(ctx,colors.text_muted,pills.fit(ctx,book.name,math.max(1,w-42)))
-  if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,book.name) end
+  reaper.ImGui_TextColored(ctx,colors.text_muted,"OpenReaper Agent")
   reaper.ImGui_SameLine(ctx,left+math.max(1,w-30))
   settings.draw(ctx,state,bridge)
   if book.notice then
@@ -325,6 +414,9 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   state.open = open
   if not visible then return end
   local window <close> = scope.on_exit(ctx,reaper.ImGui_End)
+  -- Use the same CJK-capable face throughout the window, including the
+  -- composer and settings controls, so text never jumps between font fallbacks.
+  local base_font <close> = scope.font(ctx,state.fonts,"regular",15)
   if state.render_fault then
     reaper.ImGui_TextWrapped(ctx,"对话暂时无法显示。重试只会刷新面板，不会重新发送消息。")
     if reaper.ImGui_Button(ctx,"重试面板") then state.render_fault=nil end
@@ -349,6 +441,7 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   settings.update(state,agent_bridge)
   header(ctx,state,agent_bridge,skin.colors)
   if state.book.tabs[state.book.selected]~=state then return end
+  M.draw_permission(ctx,state.permissions or state,agent_bridge,skin.colors)
 
   local width,available = reaper.ImGui_GetContentRegionAvail(ctx)
   width,available = size_or(width,0),size_or(available,0)
@@ -359,8 +452,10 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   local layout_height = size_or(layout.height,0)
   local pill_height = math.min(layout_height,3*(size_or(layout.h,16)+6))
   local frame_height = math.max(1,size_or(reaper.ImGui_GetFrameHeight(ctx),24))
-  local _,breaks=state.input:gsub("\n","")
-  local input_height=frame_height+math.min(5,breaks)*line
+  -- Account for child padding, both buttons and SameLine spacing. This is the
+  -- actual width left by InputTextMultiline's negative-width reservation.
+  local input_width=math.max(1,width-2*padding-frame_height*2-14)
+  local input_height=M.input_height(ctx,state.input,input_width,frame_height,line)
   local box_height = pill_height + frame_height + input_height + 6 + 2*padding + 2
   local reserve = box_height + 8
   if show_palette then reserve = reserve + line + 114 end
@@ -416,6 +511,26 @@ function M.refresh_commands(state, agent_bridge)
   state.commands_status = err or "正在加载命令…"
 end
 
+local function merge_steps(previous,incoming)
+  local old={}
+  for _,step in ipairs(type(previous)=="table" and previous or {}) do
+    if type(step)=="table" and type(step.id)=="string" then old[step.id]=step end
+  end
+  local merged={}
+  for i,step in ipairs(type(incoming)=="table" and incoming or {}) do
+    if type(step)=="table" and (step.kind=="thinking" or step.kind=="tool" or step.kind=="text") then
+      local prior=type(step.id)=="string" and old[step.id]
+      merged[i]={id=step.id,kind=step.kind,name=type(step.name)=="string" and step.name:sub(1,100) or nil,
+        start_ms=tonumber(step.start_ms),duration_ms=tonumber(step.duration_ms),
+        text=step.kind=="text" and type(step.text)=="string" and step.text or nil,
+        complete=step.complete==true,failed=step.failed==true,expanded=prior and prior.expanded==true or false}
+    end
+  end
+  return merged
+end
+
+M.merge_steps=merge_steps
+
 function M.poll_jobs(state, agent_bridge)
   local commands = state.commands_job and agent_bridge.poll(state.commands_job)
   if commands then
@@ -452,8 +567,10 @@ function M.poll_jobs(state, agent_bridge)
   end
   local result = job.finished_result or agent_bridge.poll(job)
   if result then job.finished_result=result end
-  if job.delta and job.entry and not job.obsolete then
-    job.entry.text, job.entry.tool, state.scroll = job.delta,job.tool,true
+  if job.entry and not job.obsolete then
+    if job.delta then job.entry.text, state.scroll = job.delta,true end
+    if type(job.steps)=="table" then job.entry.steps=merge_steps(job.entry.steps,job.steps) end
+    job.entry.tool=job.tool
   end
   if not result or job.cancel_job then return end
   state.pending = nil
@@ -463,6 +580,7 @@ function M.poll_jobs(state, agent_bridge)
     return
   end
   job.entry.tools = result.timing and result.timing.tools
+  if type(result.steps)=="table" then job.entry.steps=merge_steps(job.entry.steps,result.steps) end
   job.entry.tool=nil
   job.entry.elapsed = math.max(0,reaper.time_precise()-(job.started or reaper.time_precise()))
   local function restore_draft()
@@ -571,7 +689,7 @@ function M.submit_prompt(state, agent_bridge)
   job.revision=reaper.GetProjectStateChangeCount(state.project)
   job.started = reaper.time_precise()
   job.snapshot = chips
-  job.entry = {question=message,text="",attachments=attachments}
+  job.entry = {question=message,text="",attachments=attachments,steps={}}
   if not state.title or state.title=="" then state.title=message end
   state.messages[#state.messages+1] = job.entry
   chats.persist(state.book)

@@ -36,6 +36,26 @@ local function truncate_text(value, limit)
   return value
 end
 
+local function saved_steps(steps)
+  if type(steps)~="table" then return nil end
+  local rows,first,text_budget={},math.max(1,#steps-79),3000
+  for i=first,#steps do
+    local step=steps[i]
+    if type(step)=="table" and (step.kind=="thinking" or step.kind=="tool" or step.kind=="text") then
+      local text
+      if step.kind=="text" and text_budget>0 then
+        text=truncate_text(step.text,text_budget)
+        text_budget=math.max(0,text_budget-#text)
+      end
+      rows[#rows+1]={id=truncate_text(step.id,48),kind=step.kind,
+        name=step.kind=="tool" and truncate_text(step.name,100) or nil,
+        text=step.kind=="text" and text or nil,
+        duration_ms=tonumber(step.duration_ms),complete=step.complete==true,failed=step.failed==true}
+    end
+  end
+  return #rows>0 and rows or nil
+end
+
 local function restored_tab(book, saved)
   local messages = {}
   if type(saved.messages) == "table" then
@@ -46,6 +66,7 @@ local function restored_tab(book, saved)
           text = tostring(message.text or ""),
           elapsed = tonumber(message.elapsed),
           tools = type(message.tools) == "table" and message.tools or nil,
+          steps = saved_steps(message.steps),
           attachments = type(message.attachments) == "table" and message.attachments or {},
         }
       end
@@ -91,6 +112,7 @@ function M.persist(book)
             text = truncate_text(message.text, 3000),
             elapsed = tonumber(message.elapsed),
             tools = type(message.tools) == "table" and message.tools or nil,
+            steps = saved_steps(message.steps),
             attachments = type(message.attachments) == "table" and message.attachments or {},
           }
         end
@@ -226,6 +248,8 @@ function M.current(root)
   end
   local tab = book.tabs[book.selected] or M.new(book)
   tab.config, tab.ctx = root.config, root.ctx
+  root.permissions = root.permissions or { config = root.config }
+  tab.permissions = root.permissions
   return tab
 end
 
@@ -247,6 +271,8 @@ function M.poll(root, ui, bridge)
       end
     end
   end
+  root.permissions = root.permissions or { config = root.config }
+  ui.poll_permissions(root.permissions, bridge)
   -- Tabs are global now. Always drain the old turn, even after its project
   -- has become inactive, or the composer can stay locked indefinitely.
   for _, tab in ipairs(root.book and root.book.tabs or {}) do

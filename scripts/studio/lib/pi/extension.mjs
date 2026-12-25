@@ -15,6 +15,13 @@ export const PI_EXTENSION_RUNTIME_FILES = Object.freeze([
   "media-frames.mjs",
   "listen.mjs",
   "index.ts",
+  "web-extension.mjs",
+  "vendor/pi-lite-web/LICENSE",
+  "vendor/pi-lite-web/NOTICE",
+  "vendor/pi-lite-web/config.ts",
+  "vendor/pi-lite-web/fetch.ts",
+  "vendor/pi-lite-web/mcp.ts",
+  "vendor/pi-lite-web/search.ts",
 ]);
 
 export function studioPiExtensionPackageDir(repoRoot = repoRootFromStudio()) {
@@ -36,7 +43,8 @@ export function studioPiAgentExtensionsDir(agentDir) {
 /**
  * Pi argv for native OpenReaper tools.
  *
- * `--no-builtin-tools` keeps extension tools; `--no-tools` would drop them.
+ * Keep Pi's built-in coding tools available. The OpenReaper extension applies
+ * the selected full/workspace/ask policy at runtime.
  * `--no-extensions` + explicit `--extension` loads only this package (no
  * personal ~/.pi discovery, no duplicate register from agentDir copy).
  */
@@ -47,20 +55,16 @@ export function resolveStudioPiExtensionFlags({
   const override = env.OPENREAPER_STUDIO_PI_EXTENSION?.trim();
   const entry = override ? path.resolve(override) : studioPiExtensionEntryPath(repoRoot);
   const exists = Boolean(entry) && existsSync(entry);
-  const keepBuiltins = env.OPENREAPER_STUDIO_PI_KEEP_BUILTIN_TOOLS === "1";
   const args = [];
   if (exists) {
-    if (!keepBuiltins) {
-      args.push("--no-builtin-tools");
-    }
     args.push("--no-extensions", "--extension", entry);
   }
   return {
     entry,
     exists,
     args,
-    noBuiltinTools: exists && !keepBuiltins,
-    keepBuiltins,
+    noBuiltinTools: false,
+    keepBuiltins: exists,
   };
 }
 
@@ -85,7 +89,9 @@ export async function installStudioPiExtension({
   for (const name of PI_EXTENSION_RUNTIME_FILES) {
     const src = path.join(pkg, name);
     if (existsSync(src)) {
-      await copyFile(src, path.join(destDir, name));
+      const dest = path.join(destDir, name);
+      await mkdir(path.dirname(dest), { recursive: true });
+      await copyFile(src, dest);
     }
   }
   if (existsSync(discovery)) {

@@ -1,7 +1,7 @@
 /**
  * Native OpenReaper Studio tools for private Pi (`registerTool`).
  *
- * Loaded with `pi --no-builtin-tools --no-extensions --extension <this file>`.
+ * Loaded with `pi --no-extensions --extension <this file>`.
  * Talks to the REAPER Bridge via the kernel file queue — not MCP stdio,
  * not mcp.json.
  *
@@ -20,6 +20,9 @@ import {
   proposeEdit,
   requestUndo,
 } from "./tools.mjs";
+import { readFile, realpath } from "node:fs/promises";
+import path from "node:path";
+import { registerStudioWebTools } from "./web-extension.mjs";
 
 export { TOOL_NAMES };
 export const OPENREAPER_PING_TOOL_NAME = TOOL_NAMES.ping;
@@ -208,6 +211,65 @@ export async function createOpenReaperExtension(pi) {
     },
     execute: executeCaptureVideoFrames,
   });
+  registerStudioWebTools(pi);
+
+  // Pi built-ins intentionally run as the current macOS user. Studio exposes
+  // three explicit policies; workspace mode is a path gate plus no shell,
+  // while ask mode routes each tool call through the REAPER panel's approval UI.
+  if (typeof pi.on === "function" && typeof pi.getAllTools === "function" && typeof pi.setActiveTools === "function") {
+    const agentDir = process.env.PI_CODING_AGENT_DIR;
+    const workspaceRoot = await realpath(process.cwd()).catch(() => path.resolve(process.cwd()));
+    const fileTools = new Set(["read", "edit", "write", "grep", "find", "ls"]);
+    const safeWorkspacePath = async (raw) => {
+    if (typeof raw !== "string" || !raw.trim()) return false;
+    const target = path.resolve(workspaceRoot, raw);
+    if (target !== workspaceRoot && !target.startsWith(workspaceRoot + path.sep)) return false;
+    let probe = target;
+    while (true) {
+      try {
+        const actual = await realpath(probe);
+        return actual === workspaceRoot || actual.startsWith(workspaceRoot + path.sep);
+      } catch (error) {
+        if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") return false;
+        const parent = path.dirname(probe);
+        if (parent === probe) return false;
+        probe = parent;
+      }
+    }
+    };
+    const getMode = async () => {
+    if (!agentDir) return "full";
+    try {
+      const settings = JSON.parse(await readFile(path.join(agentDir, "settings.json"), "utf8"));
+      return ["full", "workspace", "ask"].includes(settings.openreaperPermissionMode)
+        ? settings.openreaperPermissionMode : "full";
+    } catch { return "full"; }
+    };
+    const activateTools = async () => {
+    const all = pi.getAllTools().map((tool) => tool.name);
+    const mode = await getMode();
+    pi.setActiveTools(mode === "workspace" ? all.filter((name) => name !== "bash") : all);
+    };
+    pi.on("session_start", activateTools);
+    pi.on("turn_start", activateTools);
+    pi.on("tool_call", async (event, ctx) => {
+    const mode = await getMode();
+    if (mode === "full") return;
+    if (mode === "workspace") {
+      if (event.toolName === "bash") return { block: true, reason: "工作区模式禁用 Shell；如需完整本机访问，请在设置切换权限模式。" };
+      if (fileTools.has(event.toolName)) {
+        const target = event.input?.path;
+        if (target !== undefined && !(await safeWorkspacePath(target))) {
+          return { block: true, reason: "工作区模式只允许访问 Studio 工作区内的文件。" };
+        }
+      }
+      return;
+    }
+    const detail = JSON.stringify(event.input ?? {}).slice(0, 420);
+    const allowed = await ctx.ui.confirm("允许 Agent 调用工具？", `${event.toolName}\n${detail}`);
+    if (!allowed) return { block: true, reason: "用户拒绝了这次工具调用。" };
+    });
+  }
 }
 
 export default createOpenReaperExtension;

@@ -1,0 +1,5 @@
+pi-lite-web vendored from https://github.com/jinhuang712/pi-lite-web
+Upstream version: 0.2.0
+Upstream commit: a3db9c6f33165f8db7fce3e25bf428f761d7759e
+License: MIT (see LICENSE)
+Local changes: Studio registers only search/fetch, bounds output, and marks retrieved web text as untrusted reference data.

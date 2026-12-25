@@ -20,6 +20,8 @@ local function request(state, bridge, action)
     data.audio = d.audio or false
   elseif action=="test_audio" then
     data.audio = d.audio
+  elseif action=="permission" then
+    data.permissionMode = d.permissionMode or "full"
   elseif d.editor then
     local e=d.editor
     data.provider, data.baseUrl, data.api = e.id,e.baseUrl,e.api
@@ -136,6 +138,39 @@ local function general(ctx,d,colors,state,bridge)
   end
   reaper.ImGui_TextWrapped(ctx,"请选择支持音频输入的模型。仅在你要求听音时发送片段，聊天模型可单独选择。")
   if d.audio and reaper.ImGui_Button(ctx,"测试听音连接") then request(state,bridge,"test_audio") end
+end
+
+local permission_modes = {
+  {id="full", label="完全访问", description="允许 Agent 使用 Shell，并按当前 macOS 用户权限读写本机文件。没有系统沙箱。"},
+  {id="workspace", label="工作区访问", description="允许读写 Studio 工作区、联网搜索和操作 REAPER；禁用 Shell，并阻止工作区外的文件访问。"},
+  {id="ask", label="每次询问", description="每次调用工具前在面板确认。你拒绝后本次调用会停止。"},
+}
+
+local function permission_page(ctx,d,colors)
+  reaper.ImGui_Text(ctx,"Agent 权限")
+  reaper.ImGui_TextColored(ctx,colors.text_muted,"权限会在下一轮对话开始时生效。")
+  reaper.ImGui_Separator(ctx)
+  local current=d.permissionMode or "full"
+  local label="完全访问"
+  for _,mode in ipairs(permission_modes) do if current==mode.id then label=mode.label end end
+  reaper.ImGui_Text(ctx,"访问模式")
+  reaper.ImGui_SetNextItemWidth(ctx,-1)
+  if reaper.ImGui_BeginCombo(ctx,"##permission-mode",label) then
+    local combo <close> = scope.on_exit(ctx,reaper.ImGui_EndCombo)
+    for _,mode in ipairs(permission_modes) do
+      if reaper.ImGui_Selectable(ctx,mode.label,current==mode.id) then d.permissionMode=mode.id end
+    end
+  end
+  for _,mode in ipairs(permission_modes) do
+    if (d.permissionMode or "full")==mode.id then
+      reaper.ImGui_TextWrapped(ctx,mode.description)
+      if mode.id=="full" then
+        reaper.ImGui_TextColored(ctx,colors.text_muted,"Agent 可执行命令、安装依赖和联网。只在你信任当前模型与提示词时使用。")
+      elseif mode.id=="workspace" then
+        reaper.ImGui_TextColored(ctx,colors.text_muted,"OpenReaper 对工程的音频、MIDI、FX 等操作仍可用。")
+      end
+    end
+  end
 end
 
 local function editor(ctx,d,state,bridge,colors)
@@ -362,7 +397,7 @@ function M.draw(ctx,state,bridge)
     local disabled = d.editor or d.job
     if disabled then reaper.ImGui_BeginDisabled(ctx) end
     local section_guard <close> = disabled and scope.on_exit(ctx,reaper.ImGui_EndDisabled)
-    for _,page in ipairs({"通用设置","模型","对话归档"}) do
+    for _,page in ipairs({"通用设置","Agent 权限","模型","对话归档"}) do
       if reaper.ImGui_Selectable(ctx,page,d.page==page,0,0,30) and not disabled then
         d.page,d.error,d.notice=page,nil,nil
       end
@@ -374,13 +409,14 @@ function M.draw(ctx,state,bridge)
     if d.job then reaper.ImGui_Text(ctx,"处理中…")
     elseif d.editor then editor(ctx,d,state,bridge,colors)
     elseif d.page=="对话归档" then archives(ctx,state,colors)
+    elseif d.page=="Agent 权限" then permission_page(ctx,d,colors)
     elseif d.providers and d.page=="模型" then providers(ctx,d,colors)
     elseif d.providers then general(ctx,d,colors,state,bridge) end
   end)
   reaper.ImGui_Separator(ctx)
   if d.error or d.notice then reaper.ImGui_TextWrapped(ctx,d.error or d.notice) end
   if not d.job then
-    local save=d.editor or (d.page=="通用设置" and d.model)
+    local save=d.editor or (d.page=="通用设置" and d.model) or d.page=="Agent 权限"
     reaper.ImGui_SetCursorPosX(ctx,math.max(12,size_or(reaper.ImGui_GetWindowSize(ctx),0)-(save and 162 or 86)))
     if reaper.ImGui_Button(ctx,d.editor and "取消" or "关闭",70) then
       if d.editor then d.editor,d.notice,d.error=nil,nil,nil
@@ -389,7 +425,7 @@ function M.draw(ctx,state,bridge)
     if save then
       reaper.ImGui_SameLine(ctx)
       if primary(ctx,"保存",colors) then
-        request(state,bridge,d.editor and "provider" or "save")
+        request(state,bridge,d.editor and "provider" or d.page=="Agent 权限" and "permission" or "save")
       end
     end
   end

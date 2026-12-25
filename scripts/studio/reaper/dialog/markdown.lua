@@ -117,7 +117,7 @@ local function show(ctx,message,colors,fonts)
     else
       local heading=kind=="heading"
       local emphasis=line:match("^%*%*.-%*%*$")
-      local size=heading and (block[3]==1 and 24 or block[3]==2 and 21 or 18) or 16
+      local size=heading and (block[3]==1 and 20 or block[3]==2 and 18 or 16) or 16
       local face <close> = scope.font(ctx,fonts,(heading or emphasis) and "bold" or "regular",size)
       if heading and index>1 then reaper.ImGui_Spacing(ctx) end
       if kind=="bullet" or kind=="quote" then
@@ -158,7 +158,7 @@ local function icon_button(ctx,id,kind,colors)
   return clicked,hover
 end
 
-local function user_bubble(ctx,entry,index,colors)
+local function user_bubble(ctx,entry,index,colors,fonts)
   local avail=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
   local attachment_line=""
   if type(entry.attachments)=="table" and #entry.attachments>0 then
@@ -183,6 +183,7 @@ local function user_bubble(ctx,entry,index,colors)
     style:var(reaper.ImGui_StyleVar_WindowPadding(),10,7)
     local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
     scope.child(ctx,"##user-bubble"..index,bubble,0,flags,function()
+      local body <close> = scope.font(ctx,fonts,"regular",15)
       if attachment_line~="" then
         local attachment_style <close> = scope.style(ctx)
         attachment_style:color(reaper.ImGui_Col_Text(),colors.chip_text)
@@ -207,6 +208,64 @@ local function duration(seconds)
   return "用时 "..minutes.." 分"..(remainder>0 and (" "..remainder.." 秒") or "")
 end
 
+local function step_duration(ms)
+  if type(ms)~="number" then return "进行中" end
+  return ms>=1000 and (string.format("%.1f 秒",ms/1000)) or (math.max(0,math.floor(ms)).." 毫秒")
+end
+
+local function draw_step(ctx,step,index,colors,fonts)
+  reaper.ImGui_PushID(ctx,tostring(step.id or index))
+  local row_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
+  local label <close> = scope.font(ctx,fonts,"regular",12)
+  local is_tool=step.kind=="tool"
+  local prefix=is_tool and ">_" or "*"
+  local title=is_tool and ("命令 · "..tostring(step.name or "工具")) or "思考"
+  local elapsed=step.complete and step.duration_ms or nil
+  local state=step.failed and " · 失败" or step.complete and " · 完成" or " · 进行中"
+  local color=step.failed and colors.lilac or is_tool and colors.cyan or colors.text_muted
+  local row=fit(ctx,title.." · "..step_duration(elapsed)..state,
+    math.max(0,size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)-18))
+  reaper.ImGui_TextColored(ctx,color,prefix)
+  reaper.ImGui_SameLine(ctx,0,6)
+  local step_style <close> = scope.style(ctx)
+  step_style:color(reaper.ImGui_Col_Text(),colors.text_muted)
+  local clicked=reaper.ImGui_SmallButton(ctx,row.."##toggle")
+  if clicked then step.expanded=not step.expanded end
+  if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,is_tool and tostring(step.name or "") or "思考状态") end
+  if step.expanded then
+    reaper.ImGui_Indent(ctx,14)
+    if is_tool then
+      reaper.ImGui_TextColored(ctx,colors.text_muted,
+        "已调用 "..tostring(step.name or "REAPER 工具")..(step.failed and "，未能确认完成。" or (step.complete and "，已返回结果。" or "，正在执行。")))
+    else
+      reaper.ImGui_TextColored(ctx,colors.text_muted,
+        "正在梳理你的要求和工程上下文。模型内部推理不显示；工具调用和结果状态会逐项列出。")
+    end
+    reaper.ImGui_Unindent(ctx,14)
+  end
+end
+
+local function draw_timeline(ctx,entry,colors,fonts)
+  local steps=type(entry.steps)=="table" and entry.steps or {}
+  local has_text_segments=false
+  if #steps==0 and type(entry.tools)=="table" then
+    for i,tool in ipairs(entry.tools) do
+      draw_step(ctx,{id="legacy-"..i,kind="tool",name=tool.name,complete=true,
+        failed=tool.failed,duration_ms=tool.ms},i,colors,fonts)
+    end
+  else
+    for i,step in ipairs(steps) do
+      if step.kind=="text" then
+        has_text_segments=true
+        if type(step.text)=="string" and step.text~="" then show(ctx,step,colors,fonts) end
+      else
+        draw_step(ctx,step,i,colors,fonts)
+      end
+    end
+  end
+  return has_text_segments
+end
+
 M.icon_button=icon_button
 
 function M.history(ctx,state,colors)
@@ -218,30 +277,17 @@ function M.history(ctx,state,colors)
   local near_end=scroll_max-scroll_y<32
   for i,entry in ipairs(state.messages) do
     if i>1 then reaper.ImGui_Separator(ctx) end
-    user_bubble(ctx,entry,i,colors)
+    user_bubble(ctx,entry,i,colors,state.fonts)
     reaper.ImGui_Spacing(ctx)
-    if entry.elapsed then
-      local label <close> = scope.font(ctx,state.fonts,"regular",13)
-      local tools=entry.tools or {}
-      if #tools==0 then
-        reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
-      elseif reaper.ImGui_SmallButton(ctx,duration(entry.elapsed).." · "..#tools.." 次调用 "..(entry.expanded and "−" or "+").."##steps"..i) then
-        entry.expanded=not entry.expanded
-      end
-      if entry.expanded then
-        for _,tool in ipairs(tools) do
-          local name=(tool.name or ""):gsub("^openreaper_",""):gsub("^template%.","")
-          reaper.ImGui_TextColored(ctx,tool.failed and colors.lilac or colors.cyan,
-            fit(ctx,name.." · "..(tool.ms or 0).." ms"..(tool.failed and " · 未完成" or ""),size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
-          if reaper.ImGui_IsItemHovered(ctx) then reaper.ImGui_SetTooltip(ctx,tool.name) end
-        end
-      end
-    end
+    local has_text_segments=draw_timeline(ctx,entry,colors,state.fonts)
+    if #(entry.steps or {})>0 then reaper.ImGui_Spacing(ctx) end
     if entry.text~="" then
-      do
-        reaper.ImGui_PushID(ctx,i)
-        local message_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
-        show(ctx,entry,colors,state.fonts)
+      if not has_text_segments then
+        do
+          reaper.ImGui_PushID(ctx,i)
+          local message_id <close> = scope.on_exit(ctx,reaper.ImGui_PopID)
+          show(ctx,entry,colors,state.fonts)
+        end
       end
       local origin=size_or(reaper.ImGui_GetCursorPosX(ctx),0)
       local width=size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)
@@ -249,6 +295,10 @@ function M.history(ctx,state,colors)
       local clicked,hover=icon_button(ctx,"copy-reply"..i,"copy",colors)
       if hover then reaper.ImGui_SetTooltip(ctx,"复制回复") end
       if clicked then reaper.ImGui_SetClipboardText(ctx,entry.text) end
+    end
+    if entry.elapsed then
+      local meta <close> = scope.font(ctx,state.fonts,"regular",12)
+      reaper.ImGui_TextColored(ctx,colors.text_muted,duration(entry.elapsed))
     end
   end
   if state.pending then M.pending_status(ctx,state,colors) end
@@ -261,19 +311,9 @@ function M.history(ctx,state,colors)
 end
 
 function M.pending_status(ctx,state,colors)
-  local label <close> = scope.font(ctx,state.fonts,"regular",12)
-  local tool=state.pending and state.pending.entry and state.pending.entry.tool
-  if tool then
-    local status="正在调用 · "..tool:gsub("^openreaper_",""):gsub("^template%.","")
-    reaper.ImGui_TextColored(ctx,colors.cyan,fit(ctx,status,size_or(reaper.ImGui_GetContentRegionAvail(ctx),0)))
-    return
-  end
-  local glyphs={"思","考","中","…"}
-  local active=1+math.floor(reaper.time_precise()*4)%#glyphs
-  for i,glyph in ipairs(glyphs) do
-    if i>1 then reaper.ImGui_SameLine(ctx,0,0) end
-    reaper.ImGui_TextColored(ctx,i==active and colors.cyan or colors.text_muted,glyph)
-  end
+  local label <close> = scope.font(ctx,state.fonts,"regular",11)
+  local dots=string.rep(".",math.floor(reaper.time_precise()*2)%4)
+  reaper.ImGui_TextColored(ctx,colors.text_muted,"思考中"..dots)
 end
 
 function M.export(state)

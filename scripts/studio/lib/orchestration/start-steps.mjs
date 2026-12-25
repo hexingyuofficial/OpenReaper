@@ -138,7 +138,7 @@ export const START_STEPS = [
       } else {
         ctx.log(
           `Native Pi extension source missing (${ctx.piExtension.entry}); ` +
-            "Pi will start without --no-builtin-tools until the package is present.",
+            "Pi will start with its default tools until the OpenReaper extension is available.",
         );
       }
 
@@ -285,7 +285,7 @@ export const START_STEPS = [
       if (!piMcp.exists) {
         ctx.log(
           "mcp.json is not the Studio product path. OpenReaper tools load as a native Pi extension " +
-            "(--no-builtin-tools --extension). Start does not spawn MCP stdio.",
+            "(Studio permission policy + --extension). Start does not spawn MCP stdio.",
         );
       } else if (piMcp.openreaperConfigured) {
         ctx.log(

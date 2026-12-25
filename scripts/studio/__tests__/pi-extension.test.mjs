@@ -30,6 +30,7 @@ import { installStudioWorkspaceContract } from "../lib/pi/studio-contract.mjs";
 import { repoRootFromStudio } from "../lib/paths.mjs";
 import { buildPiStartPlan } from "../lib/pi.mjs";
 import { resolveStudioPiLayout } from "../lib/pi/private-layout.mjs";
+import { rankAlpha3_3B1MacroIntents } from "../../../vendor/openreaper-core/packages/mcp-server/src/alpha3-3-b1-agent-context-macro-guide-v1.mjs";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -47,15 +48,54 @@ describe("OpenReaper Pi extension tools", () => {
     });
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        "fetch",
         TOOL_NAMES.callTemplate,
         TOOL_NAMES.getState,
         TOOL_NAMES.listRecipes,
         TOOL_NAMES.listTemplates,
         TOOL_NAMES.ping,
+        "search",
         TOOL_NAMES.videoFrames,
       ].sort(),
     );
     expect(OPENREAPER_PING_TOOL_NAME).toBe("openreaper_ping");
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["search", "fetch"]));
+  });
+
+  it("routes common short Chinese media-library phrases to the asset Macro", () => {
+    for (const query of ["音效库", "帮我在素材库找个冲击音", "打开 REAPER 媒体浏览器搜音效"]) {
+      expect(rankAlpha3_3B1MacroIntents(query)).toContain("macro.media.place_assets");
+    }
+  });
+
+  it("enforces the selected Pi permission mode", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "or-permission-"));
+    await writeFile(path.join(dir, "settings.json"), JSON.stringify({ openreaperPermissionMode: "workspace" }));
+    vi.stubEnv("PI_CODING_AGENT_DIR", dir);
+    const handlers = {};
+    const active = [];
+    const tools = [];
+    const pi = {
+      registerTool(tool) { tools.push(tool); },
+      on(name, fn) { handlers[name] = fn; },
+      getAllTools() { return [...tools, ...["read", "bash", "edit", "write", "grep", "find", "ls"].map(name => ({name}))]; },
+      setActiveTools(names) { active.splice(0, active.length, ...names); },
+    };
+    try {
+      await createOpenReaperExtension(pi);
+      await handlers.session_start();
+      expect(active).toContain("search");
+      expect(active).not.toContain("bash");
+      const deniedShell = await handlers.tool_call({ toolName: "bash", input: { command: "pwd" } }, { ui: {} });
+      expect(deniedShell).toMatchObject({ block: true });
+      const deniedFile = await handlers.tool_call({ toolName: "write", input: { path: "/etc/openreaper-test", content: "x" } }, { ui: {} });
+      expect(deniedFile).toMatchObject({ block: true });
+      const deniedAsk = await handlers.tool_call({ toolName: "read", input: { path: "README.md" } }, { ui: { confirm: async () => false } });
+      // Workspace mode permits paths inside the work tree.
+      expect(deniedAsk).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("keeps the offline Lab read-only and registers the full preview", async () => {
@@ -275,12 +315,12 @@ describe("OpenReaper Pi extension tools", () => {
   });
 });
 
-describe("Pi flags never use --no-tools", () => {
-  it("resolveStudioPiExtensionFlags omits --no-tools", () => {
+describe("Pi permission-aware flags", () => {
+  it("enables built-in tools while loading only Studio extensions", () => {
     const flags = resolveStudioPiExtensionFlags({ repoRoot: repoRootFromStudio(), env: {} });
     expect(flags.exists).toBe(true);
-    expect(flags.noBuiltinTools).toBe(true);
-    expect(flags.args).toContain("--no-builtin-tools");
+    expect(flags.noBuiltinTools).toBe(false);
+    expect(flags.args).not.toContain("--no-builtin-tools");
     expect(flags.args).not.toContain("--no-tools");
     expect(flags.args).not.toContain("-nt");
     expect(flags.args).toContain("--extension");
@@ -298,7 +338,7 @@ describe("Pi flags never use --no-tools", () => {
       env: { OPENREAPER_STUDIO_PI_ARGS: "--no-tools --foo" },
       layout,
     });
-    expect(plan.args).toContain("--no-builtin-tools");
+    expect(plan.args).not.toContain("--no-builtin-tools");
     expect(plan.args).toContain("--foo");
     expect(plan.args).not.toContain("--no-tools");
     expect(plan.args).not.toContain("-nt");

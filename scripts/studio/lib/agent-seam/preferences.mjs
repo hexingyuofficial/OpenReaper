@@ -116,6 +116,10 @@ export async function preferences(dir, request, privateDir) {
     }
     Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: thinkingLevel(model, level)});
     await publishResponse(prefsPath, prefs);
+  } else if (action === "permission") {
+    if (!["full", "workspace", "ask"].includes(request.permissionMode)) return fail("请选择有效的 Agent 权限模式。");
+    prefs.openreaperPermissionMode = request.permissionMode;
+    await publishResponse(prefsPath, prefs);
   } else if (action === "test_audio") {
     const selected = audioChoice(providers, request.audio);
     if (!selected) return fail("请先选择支持音频输入的听音模型。");
@@ -141,7 +145,9 @@ export async function preferences(dir, request, privateDir) {
   const choice = models.find(m => m.provider === prefs.defaultProvider && m.id === prefs.defaultModel) ?? models[0];
   return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels,
     level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
-    audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false };
+    audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false,
+    permissionMode: ["full", "workspace", "ask"].includes(prefs.openreaperPermissionMode)
+      ? prefs.openreaperPermissionMode : "full" };
 }
 
 function audioChoice(providers, choice) {

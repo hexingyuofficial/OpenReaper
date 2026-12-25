@@ -77,6 +77,11 @@ function M.cancel_prompt(config, scope)
   return launch(config, config.piBridgeScript, build_control_json("cancel", scope), false, true)
 end
 
+function M.permission(config, payload)
+  payload.contract = "openreaper.studio.permission_control.v1"
+  return launch(config, config.piBridgeScript, json.encode(payload), false, true)
+end
+
 function M.preferences(config, payload)
   payload.contract = "openreaper.studio.preferences.v1"
   local job,err=launch(config, config.piBridgeScript, json.encode(payload), true)
@@ -99,7 +104,7 @@ function M.poll(job)
       if bytes ~= job.previous then
         job.previous = bytes
         local ok, chunk = pcall(json.decode, bytes)
-        if ok and chunk.turn == job.turn then job.delta,job.tool = chunk.text,chunk.tool end
+        if ok and chunk.turn == job.turn then job.delta,job.tool,job.steps = chunk.text,chunk.tool,chunk.steps end
       end
     end
     if now < job.deadline then return nil end

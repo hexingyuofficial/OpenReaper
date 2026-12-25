@@ -72,8 +72,22 @@ export async function startPiRpcHost({
     spawnOpts.cwd = piCwd;
   }
   const piChild = spawnFn(piExecutable, piArgs, spawnOpts);
-
-  const client = new PiJsonlRpcClient({ stdin: piChild.stdin });
+  const pendingApprovals = new Map();
+  const client = new PiJsonlRpcClient({
+    stdin: piChild.stdin,
+    onExtensionUiRequest(request) {
+      if (request.method !== "confirm") return false;
+      const approval = {
+        id: request.id,
+        title: String(request.title ?? "允许工具调用？").slice(0, 120),
+        message: String(request.message ?? "").slice(0, 900),
+        createdAt: Date.now(),
+      };
+      pendingApprovals.set(approval.id, approval);
+      log?.(`[permission] approval requested: ${approval.title}`);
+      return true;
+    },
+  });
   if (piChild.stdout) {
     attachJsonlReader(piChild.stdout, (line) => client.handleLine(line));
   }
@@ -200,6 +214,28 @@ export async function startPiRpcHost({
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, piPid: piChild.pid }));
+      return;
+    }
+
+    if (req.method === "GET" && req.url === "/permissions/pending") {
+      const pending = [...pendingApprovals.values()].slice(0, 20).map(({ id, title, message }) => ({ id, title, message }));
+      sendJson(res, 200, { ok: true, pending: pending[0] ?? null, queue: pending });
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/permissions/respond") {
+      try {
+        const body = await readJson(req);
+        if (!pendingApprovals.has(body.id) || typeof body.confirmed !== "boolean") {
+          sendJson(res, 409, { ok: false, text: "这条权限请求已经结束。" });
+          return;
+        }
+        client.writeCommand({ type: "extension_ui_response", id: body.id, confirmed: body.confirmed });
+        pendingApprovals.delete(body.id);
+        sendJson(res, 200, { ok: true, responded: true });
+      } catch {
+        sendJson(res, 400, { ok: false, text: "无法提交权限选择。" });
+      }
       return;
     }
 
@@ -345,25 +381,75 @@ export async function startPiRpcHost({
           }
           const result = await withConversation(scope, async () => {
             let firstTokenAt = null, firstTextAt = null;
-            const tools = [], running = new Map();
+            const tools = [], steps = [], running = new Map();
             const toolCounts = { started: 0, finished: 0 };
+            let thinkingStep = null, textStep = null;
+            const publishSteps = () => {
+              if (stream) emit({ type: "steps", steps: steps.map(step => ({ ...step })) });
+            };
+            const startThinking = now => {
+              if (thinkingStep || steps.length >= 80) return;
+              thinkingStep = { id: `step-${steps.length + 1}`, kind: "thinking",
+                start_ms: Math.round(now - startedAt), complete: false };
+              steps.push(thinkingStep);
+              publishSteps();
+            };
+            const finishThinking = now => {
+              if (!thinkingStep) return;
+              thinkingStep.duration_ms = Math.max(0, Math.round(now - startedAt) - thinkingStep.start_ms);
+              thinkingStep.complete = true;
+              thinkingStep = null;
+              publishSteps();
+            };
             client.onText = (text) => {
               firstTextAt ??= performance.now();
-              if (stream) emit({ type: "delta", text });
+              if (!textStep) {
+                textStep = { id:`step-${steps.length + 1}`, kind:"text", text:"",
+                  start_ms:Math.round(performance.now() - startedAt), complete:true };
+                steps.push(textStep);
+                publishSteps();
+              }
+              if (textStep) textStep.text += text;
+              if (stream) emit({ type: "delta", text, step_id:textStep?.id });
             };
             client.onEvent = (event) => {
               const now = performance.now();
+              const assistantEvent = event.assistantMessageEvent?.type;
               if ((event.type === "message_update" && /^(text|thinking|toolcall)_(delta|start)$/.test(event.assistantMessageEvent?.type)) ||
                   event.type === "tool_execution_start" || (event.type === "message_end" && event.message?.role === "assistant")) {
                 firstTokenAt ??= now;
               }
+              if (event.type === "message_start" && event.message?.role === "assistant") {
+                textStep = null;
+                startThinking(now);
+              }
+              if (event.type === "message_update" && /^(thinking)_(delta|start)$/.test(assistantEvent ?? "")) startThinking(now);
+              if (event.type === "message_update" && /^(text|toolcall)_(delta|start)$/.test(assistantEvent ?? "")) finishThinking(now);
+              if (event.type === "message_update" && assistantEvent === "text_delta" && !textStep) {
+                textStep = { id:`step-${steps.length + 1}`, kind:"text", text:"",
+                  start_ms:Math.round(now - startedAt), complete:true };
+                steps.push(textStep);
+                publishSteps();
+              }
+              if (event.type === "message_end" && event.message?.role === "assistant") {
+                finishThinking(now);
+                textStep = null;
+              }
               if (event.type === "tool_execution_start") {
+                finishThinking(now);
+                textStep = null;
                 toolCounts.started++;
                 const name = event.toolName === "openreaper_call_template" ? event.args?.id ?? event.args?.name : event.toolName;
                 const entry = { name: String(name || "tool").slice(0,100), start_ms: Math.round(now - startedAt) };
                 tools.push(entry);
                 running.set(event.toolCallId, entry);
+                if (steps.length < 80) {
+                  entry.step_id = `step-${steps.length + 1}`;
+                  steps.push({ id:entry.step_id, kind:"tool", name:entry.name,
+                    start_ms:entry.start_ms, complete:false });
+                }
                 if (stream) emit({type:"tool", name:entry.name});
+                publishSteps();
               }
               if (event.type === "tool_execution_end") {
                 toolCounts.finished++;
@@ -371,6 +457,13 @@ export async function startPiRpcHost({
                 if (entry) {
                   entry.ms = Math.round(now - startedAt) - entry.start_ms;
                   entry.failed = Boolean(event.isError || event.result?.details?.isError);
+                  const view = steps.find(step => step.id === entry.step_id);
+                  if (view) {
+                    view.duration_ms = Math.max(0, Math.round(now - startedAt) - view.start_ms);
+                    view.complete = true;
+                    view.failed = entry.failed;
+                  }
+                  publishSteps();
                   running.delete(event.toolCallId);
                 }
               }
@@ -382,7 +475,9 @@ export async function startPiRpcHost({
             if (!lastText?.success || typeof text !== "string" || !text.trim()) {
               throw new Error("Pi did not return an assistant reply");
             }
-            return { ok: true, text, mode: "pi_rpc", timing: {
+            const timelineText = steps.filter(step => step.kind === "text")
+              .map(step => step.text || "").join("");
+            return { ok: true, text: timelineText.trim() ? timelineText : text, mode: "pi_rpc", steps, timing: {
               route_ms: routeMs, route: routeHint?.selected_macro_ids ?? [], tools,
               first_text_ms: firstTextAt === null ? null : Math.round(firstTextAt - startedAt),
               attachment_ms: attachmentMs,

@@ -10,6 +10,7 @@ local runtime_config = load_sibling("runtime_config")
 local context_chip = load_sibling("context_chip")
 local agent_bridge = load_sibling("agent_bridge")
 local ui_face = load_sibling("ui_face")
+local ui_fonts = load_sibling("ui_fonts")
 
 local conversations = load_sibling("conversations")
 local M = {}
@@ -28,17 +29,8 @@ function M.start()
     ctx = reaper.ImGui_CreateContext("OpenReaper Studio", reaper.ImGui_ConfigFlags_DockingEnable()),
     project_bindings = {}, config = runtime_config.read_face_config(),
   }
-  -- ReaImGui 0.10 sizes fonts per push. Attach only once, before the first frame.
-  if reaper.ImGui_CreateFont and reaper.ImGui_FontFlags_Bold and reaper.ImGui_Attach then
-    local ok, fonts = pcall(function()
-      local regular = reaper.ImGui_CreateFont("PingFang SC")
-      local bold = reaper.ImGui_CreateFont("PingFang SC", reaper.ImGui_FontFlags_Bold())
-      reaper.ImGui_Attach(root.ctx,regular)
-      reaper.ImGui_Attach(root.ctx,bold)
-      return {regular=regular,bold=bold}
-    end)
-    if ok then root.fonts=fonts end
-  end
+  -- Attach before the first frame; prefer an explicit system CJK font file.
+  root.fonts = ui_fonts.attach(root.ctx)
   runtime_config.consume_open_on_load_flag()
   local state = conversations.current(root)
   OpenReaperStudioDialog = state

@@ -13,7 +13,7 @@ export async function streamPrompt(url, raw, onProgress) {
     body: JSON.stringify({ ...request, scope, stream: true }),
   });
   if (!res.ok || !res.body) throw new Error("Studio connection failed");
-  let buffer = "", text = "", next = 0;
+  let buffer = "", text = "", steps = [], next = 0;
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
     buffer += chunk;
     let split;
@@ -23,14 +23,23 @@ export async function streamPrompt(url, raw, onProgress) {
       if (event.type === "error") return { ok: false, code: event.code, text: event.text };
       if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text };
       if (event.type === "done") return { ...event, mode: "http_rpc" };
+      if (event.type === "steps") {
+        steps = Array.isArray(event.steps) ? event.steps : steps;
+        await onProgress({ text, turn: scope.turn, steps });
+        continue;
+      }
       if (event.type === "tool") {
-        await onProgress({ text, turn:scope.turn, tool:event.name });
+        await onProgress({ text, turn:scope.turn, tool:event.name, steps });
         continue;
       }
       if (event.type !== "delta" || typeof event.text !== "string") continue;
       text += event.text;
+      if (typeof event.step_id === "string") {
+        const textStep = steps.find((step) => step?.id === event.step_id && step?.kind === "text");
+        if (textStep) textStep.text = (typeof textStep.text === "string" ? textStep.text : "") + event.text;
+      }
       if (Date.now() >= next) {
-        await onProgress({ text, turn: scope.turn });
+        await onProgress({ text, turn: scope.turn, steps });
         next = Date.now() + 65;
       }
     }
@@ -61,4 +70,26 @@ async function postConversationControl(url, route, rawScope) {
 
 export function cancelPrompt(url, scope) {
   return postConversationControl(url, "/cancel", scope);
+}
+
+export async function pendingPermission(url) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/prompt$/.test(url)) return { ok: false, text: "Studio is offline" };
+  try {
+    const res = await fetch(url.replace(/\/prompt$/, "/permissions/pending"), {
+      redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    return await res.json();
+  } catch { return { ok: false, text: "Studio connection failed" }; }
+}
+
+export async function respondPermission(url, id, confirmed) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/prompt$/.test(url)) return { ok: false, text: "Studio is offline" };
+  try {
+    const res = await fetch(url.replace(/\/prompt$/, "/permissions/respond"), {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, confirmed }),
+    });
+    return await res.json();
+  } catch { return { ok: false, text: "Studio connection failed" }; }
 }

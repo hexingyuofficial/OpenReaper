@@ -7,12 +7,19 @@ return function(dir)
     for i=1,count or 1 do assert(table.remove(stack) == kind, "unbalanced " .. kind) end
   end
   local api = {
-    ImGui_CalcTextSize = function(_, text)
+    ImGui_CalcTextSize = function(_, text, wrap_width)
       if missing then return nil, nil end
       -- Raw ReaScript bindings return the optional outputs too.
-      return #text * 8, 15, nil, nil
+      local lines=1
+      for _ in text:gmatch("\n") do lines=lines+1 end
+      if type(wrap_width)=="number" and wrap_width>0 then
+        for line in (text.."\n"):gmatch("(.-)\n") do
+          lines=math.max(lines,math.ceil(#line*8/wrap_width))
+        end
+      end
+      return #text * 8, 15*lines, nil, nil
     end,
-    ImGui_GetContentRegionAvail = function() if not missing then return 320, 240 end end,
+    ImGui_GetContentRegionAvail = function() if not missing then return 640, 240 end end,
     ImGui_GetItemRectMin = function() return 0, 0 end,
     ImGui_BeginChild = function(_, name)
       if clipped then return false end
@@ -36,6 +43,10 @@ return function(dir)
     end,
     ImGui_TextColored = function(_,color,text) rendered[text]=color end,
     ImGui_SameLine = function() end,
+    ImGui_SmallButton = function(_,label)
+      rendered[label:gsub("##.*$","")]=true
+      return false
+    end,
   }
   setmetatable(api, {__index=function(_, k)
     if k:find("Flags_") then return function() return 1 end end
@@ -44,7 +55,23 @@ return function(dir)
   local env = setmetatable({reaper=api}, {__index=_G})
   function env.dofile(path) return assert(loadfile(path, "t", env))() end
   local markdown = env.dofile(dir .. "markdown.lua")
-  local entry = {question="question", text="reply\n|track|db|\n|---|---|\n|Vocal|2|\n```lua\ncode\n```"}
+  local font_api_calls, attached = {}, {}
+  api.ImGui_CreateFont = function(source, flags)
+    font_api_calls[#font_api_calls+1]={source=source,flags=flags}
+    if source=="Hiragino Sans GB" then return "cjk-font" end
+  end
+  api.ImGui_FontFlags_Bold = function() return 64 end
+  api.ImGui_Attach = function(_,font) attached[#attached+1]=font end
+  local fonts=env.dofile(dir.."ui_fonts.lua").attach("ctx")
+  assert(fonts.regular=="cjk-font" and fonts.bold=="cjk-font")
+  assert(font_api_calls[1].source=="/System/Library/Fonts/Hiragino Sans GB.ttc")
+  assert(font_api_calls[2].source=="/System/Library/Fonts/PingFang.ttc")
+  assert(font_api_calls[#font_api_calls-1].source=="Hiragino Sans GB")
+  assert(font_api_calls[#font_api_calls].source=="Hiragino Sans GB" and font_api_calls[#font_api_calls].flags==64)
+  assert(#attached==2)
+  local entry = {question="question", text="reply\n|track|db|\n|---|---|\n|Vocal|2|\n```lua\ncode\n```",
+    steps={{id="thought-1",kind="thinking",complete=true,duration_ms=120},
+      {id="tool-1",kind="tool",name="template.tracks.list_tracks",complete=true,duration_ms=240}}}
   local function frame(fault)
     stack, rendered, fail_at = {}, {}, fault
     local ok, err = pcall(markdown.history, {}, {messages={entry},status=""}, {})
@@ -54,6 +81,7 @@ return function(dir)
   end
   frame()
   assert(rendered.question and rendered.reply and rendered.Vocal and rendered.code)
+  assert(rendered["命令 · template.tracks.list_tracks · 240 毫秒 · 完成"])
   clipped = true
   frame()
   assert(not rendered.question and not rendered.code and rendered.reply)
@@ -65,10 +93,11 @@ return function(dir)
   api.time_precise=function() return 0 end
   local colors={cyan=2,text_muted=1}
   markdown.pending_status({}, {pending={entry={}},fonts={regular="PingFang SC"}}, colors)
-  assert(rendered["思"]==colors.cyan and rendered["考"]==colors.text_muted and #stack==0)
-  api.time_precise=function() return 0.3 end
-  markdown.pending_status({}, {pending={entry={}},fonts={regular="PingFang SC"}}, colors)
-  assert(rendered["思"]==colors.text_muted and rendered["考"]==colors.cyan and #stack==0)
+  assert(rendered["思考中"]==colors.text_muted and #stack==0)
+  missing=false
+  local ui=env.dofile(dir.."ui_face.lua")
+  assert(ui.input_height({},string.rep("x",40),80,24,16)==72)
+  assert(ui.input_height({},"a\nb",200,24,16)==40)
 
   -- A late reply from A cannot be applied to B or leave the global chat busy.
   local chats = env.dofile(dir .. "conversations.lua")

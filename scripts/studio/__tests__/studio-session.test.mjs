@@ -55,6 +55,13 @@ describe("private Studio configuration", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("defaults to full access and persists explicit permission choices", async () => {
+    expect((await run({action:"load"})).permissionMode).toBe("full");
+    expect((await run({action:"permission",permissionMode:"workspace"})).permissionMode).toBe("workspace");
+    expect((await run({action:"permission",permissionMode:"ask"})).permissionMode).toBe("ask");
+    expect((await run({action:"permission",permissionMode:"invalid"})).ok).toBe(false);
+    expect((await run({action:"load"})).permissionMode).toBe("ask");
+  });
   it("filters discovered model IDs, forbids redirects and validates reasoning", async () => {
     const fetch=vi.fn(async () => Response.json({data:[{id:"one"},{id:"one"},{id:"\n"}]}));
     vi.stubGlobal("fetch",fetch);
@@ -175,7 +182,7 @@ describe("global Agent chats with per-turn project scope", () => {
     }})));
     const progress=vi.fn();
     expect((await streamPrompt(url,payload,progress)).text).toBe("# 混音");
-    expect(progress).toHaveBeenCalledWith({turn:"t1",text:"混音"});
+    expect(progress).toHaveBeenCalledWith({turn:"t1",text:"混音",steps:[]});
     vi.stubGlobal("fetch",async()=>new Response('{"type":"start"}\n'));
     await expect(streamPrompt(url,payload,progress)).rejects.toThrow("final response");
     vi.stubGlobal("fetch",async()=>new Response('{"type":"error","code":"MODEL_STREAM_INTERRUPTED","text":"流已中断"}\n'));

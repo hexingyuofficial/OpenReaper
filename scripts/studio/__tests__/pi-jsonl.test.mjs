@@ -126,6 +126,19 @@ describe("PiJsonlRpcClient settle + extension UI", () => {
       cancelled: true,
     });
   });
+
+  it("hands extension confirmations to the Studio approval UI without auto-cancelling", () => {
+    const stdin = new PassThrough();
+    const written = [];
+    stdin.write = (chunk) => { written.push(String(chunk)); return true; };
+    const requests = [];
+    const client = new PiJsonlRpcClient({ stdin, onExtensionUiRequest: (request) => { requests.push(request); return true; } });
+    client.handleLine(JSON.stringify({ type:"extension_ui_request", id:"confirm-1", method:"confirm", title:"Allow?" }));
+    expect(requests).toHaveLength(1);
+    expect(written).toHaveLength(0);
+    client.writeCommand({ type:"extension_ui_response", id:"confirm-1", confirmed:true });
+    expect(JSON.parse(written[0])).toMatchObject({ type:"extension_ui_response", id:"confirm-1", confirmed:true });
+  });
 });
 
 it("reports recent RPC event types on timeout without copying prompt content", async () => {

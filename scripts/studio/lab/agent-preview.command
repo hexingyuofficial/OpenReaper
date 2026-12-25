@@ -20,5 +20,5 @@ if ! command -v pi >/dev/null || [[ "$(pi --version 2>/dev/null)" != "0.84.4" ]]
   rehash
   [[ -x "$PWD/runtime/node_modules/.bin/pi" ]] || exit 1
 fi
-print 'Open Reaper agent 0.1.1 · 只在此独立测试窗口使用素材副本。退出请关闭该 REAPER 实例。'
+print 'Open Reaper agent 0.1.2 · 只在此独立测试窗口使用素材副本。退出请关闭该 REAPER 实例。'
 exec /usr/bin/python3 -B scripts/studio/lab/lab.py "${1:-launch}" --agent-preview

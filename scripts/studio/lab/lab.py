@@ -366,7 +366,7 @@ def main():
     os.umask(0o077)
     node, pi = executable("node"), executable("pi")
     cycle = args.mode == "cycle"
-    root = (base.parent / "agent-preview-0.1.1") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
+    root = (base.parent / "agent-preview-0.1.2") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
     root.mkdir(parents=True, exist_ok=True)
     require(root.resolve() == root and root.stat().st_mode & 0o077 == 0, "请检查独立目录位置与权限")
     with (root / "session.lock").open("a") as lock:

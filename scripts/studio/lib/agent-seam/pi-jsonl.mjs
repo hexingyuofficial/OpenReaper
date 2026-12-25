@@ -101,11 +101,12 @@ export function isExtensionUiDialogRequest(parsed) {
  * Minimal Pi RPC client over piped stdin/stdout (one in-flight command).
  */
 export class PiJsonlRpcClient {
-  constructor({ stdin, pendingSettled, log, autoCancelExtensionUi = true }) {
+  constructor({ stdin, pendingSettled, log, autoCancelExtensionUi = true, onExtensionUiRequest }) {
     this.stdin = stdin;
     this.pendingSettled = pendingSettled ?? (() => {});
     this.log = log ?? (() => {});
     this.autoCancelExtensionUi = autoCancelExtensionUi;
+    this.onExtensionUiRequest = onExtensionUiRequest;
     this.lastEventTypes = [];
     this.waiters = new Map();
     this.settledResolvers = [];
@@ -137,6 +138,7 @@ export class PiJsonlRpcClient {
     }
     this.onEvent?.(parsed);
     if (isExtensionUiDialogRequest(parsed)) {
+      if (this.onExtensionUiRequest?.(parsed) === true) return;
       if (!this.autoCancelExtensionUi) {
         this.log(`Ignoring Pi dialog: ${parsed.method} (auto-cancel disabled)`);
         return;

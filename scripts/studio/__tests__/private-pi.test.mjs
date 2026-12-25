@@ -93,7 +93,7 @@ describe("Pi orchestration env", () => {
     });
     expect(plan.mode).toBe("start");
     expect(plan.args).toContain("rpc");
-    expect(plan.args).toContain("--no-builtin-tools");
+    expect(plan.args).not.toContain("--no-builtin-tools");
     expect(plan.args).toContain("--no-extensions");
     expect(plan.args).toContain("--extension");
     expect(plan.args.some((arg) => String(arg).endsWith("openreaper-extension.mjs"))).toBe(true);
@@ -102,7 +102,7 @@ describe("Pi orchestration env", () => {
     expect(plan.processEnv.PI_CODING_AGENT_DIR).toBe(layout.agentDir);
   });
 
-  it("omits --no-builtin-tools when OPENREAPER_STUDIO_PI_KEEP_BUILTIN_TOOLS=1", () => {
+  it("keeps Pi built-in tools enabled for the permission policy", () => {
     const layout = resolveStudioPiLayout({
       homeDir: "/Users/test",
       installRoot: "/Users/test/.openreaper/current",
@@ -110,7 +110,7 @@ describe("Pi orchestration env", () => {
     });
     const plan = buildPiStartPlan({
       piExecutable: "/usr/local/bin/pi",
-      env: { OPENREAPER_STUDIO_PI_KEEP_BUILTIN_TOOLS: "1" },
+      env: {},
       layout,
     });
     expect(plan.args).not.toContain("--no-builtin-tools");

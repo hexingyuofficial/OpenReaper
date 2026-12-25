@@ -59,6 +59,12 @@ function fakePi(sessionDir, { finishPrompt = true } = {}) {
           child.prompts.push(command.message);
           respond(command);
           if(finishPrompt) {
+            child.stdout.write(JSON.stringify({type:"message_start",message:{role:"assistant"}})+"\n");
+            child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"thinking_start"}})+"\n");
+            child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"thinking_delta",delta:"private thought"}})+"\n");
+            child.stdout.write(JSON.stringify({type:"tool_execution_start",toolCallId:"step-tool",toolName:"openreaper_call_template",args:{id:"template.tracks.list_tracks"}})+"\n");
+            child.stdout.write(JSON.stringify({type:"tool_execution_end",toolCallId:"step-tool",isError:false,result:{ok:true}})+"\n");
+            child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"text_start"}})+"\n");
             child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"text_delta",delta:"Test reply"}})+"\n");
             child.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",stopReason:"stop"}})+"\n");
             child.stdout.write(JSON.stringify({type:"agent_end",willRetry:false})+"\n");
@@ -94,8 +100,15 @@ describe("Studio private conversation lifecycle",()=>{
     const {host,child,agent,sessions}=await startHost();
     const path=join(sessions,'测试 #1.wav');
     const file={kind:"file",label:"测试 #1.wav",data:{path,bytes:"no-file-content"}};
-    await expect(streamPrompt(host.promptUrl,{scope:scopes,message:"hello",chips:[file,file]},async()=>{}))
-      .resolves.toMatchObject({ok:true,text:"Test reply",mode:"http_rpc"});
+    const progress=[];
+    const result=await streamPrompt(host.promptUrl,{scope:scopes,message:"hello",chips:[file,file]},async event=>progress.push(event));
+    expect(result).toMatchObject({ok:true,text:"Test reply",mode:"http_rpc",steps:[
+      {kind:"thinking",complete:true},
+      {kind:"tool",name:"template.tracks.list_tracks",complete:true,failed:false},
+      {kind:"text",text:"Test reply",complete:true},
+    ]});
+    expect(JSON.stringify(progress)).not.toContain("private thought");
+    expect(progress.at(-1).steps).toEqual(result.steps);
     const indexPath=join(agent,"studio-conversations.json");
     const index=JSON.parse(await readFile(indexPath,"utf8"));
     const sessionFile=index.sessions["thread:thread-a"];
@@ -130,5 +143,35 @@ describe("Studio private conversation lifecycle",()=>{
     await expect(first).resolves.toMatchObject({cancelled:true});
     await expect(second).resolves.toMatchObject({cancelled:true});
     expect(child.calls.filter(call=>call==="prompt")).toHaveLength(1);
+  });
+
+  it("surfaces and answers Pi tool approvals through the local panel endpoints",async()=>{
+    const {host,child}=await startHost();
+    child.stdout.write(JSON.stringify({type:"extension_ui_request",id:"approval-1",method:"confirm",
+      title:"允许 Agent 调用工具？",message:"bash\\npwd"})+"\n");
+    child.stdout.write(JSON.stringify({type:"extension_ui_request",id:"approval-2",method:"confirm",
+      title:"允许第二个调用？",message:"read\\nfile"})+"\n");
+    const pendingUrl=host.promptUrl.replace(/\/prompt$/,"/permissions/pending");
+    let pending;
+    for(let i=0;i<100;i++) {
+      pending=await (await fetch(pendingUrl)).json();
+      if(pending.pending) break;
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
+    expect(pending).toMatchObject({ok:true,pending:{id:"approval-1",title:"允许 Agent 调用工具？"},
+      queue:[{id:"approval-1"},{id:"approval-2"}]});
+    const response=await fetch(host.promptUrl.replace(/\/prompt$/,"/permissions/respond"),{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({id:"approval-1",confirmed:false}),
+    });
+    expect(await response.json()).toMatchObject({ok:true,responded:true});
+    for(let i=0;i<100&&!child.calls.filter(call=>call==="extension_ui_response").length;i++) await new Promise(resolve=>setTimeout(resolve,5));
+    const secondResponse=await fetch(host.promptUrl.replace(/\/prompt$/,"/permissions/respond"),{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({id:"approval-2",confirmed:true}),
+    });
+    expect(await secondResponse.json()).toMatchObject({ok:true,responded:true});
+    expect(child.stdin).toBeTruthy();
+    expect(child.calls).toContain("extension_ui_response");
   });
 });

@@ -11,7 +11,7 @@ rewiring Start/Stop.
 
 | Capability | What you get |
 |------------|----------------|
-| **Private Pi** | Stock `pi --mode rpc` on `~/.openreaper/studio/pi/*` (or `vendor/pi` when bundled). Personal `~/.pi` is unused. Spawned with cwd=`~/.openreaper/studio/workspace`, `--no-builtin-tools` (never `--no-tools`), and `--extension` pointing at `packages/pi-extension-openreaper` (`openreaper_ping`, `openreaper_get_state`, `openreaper_list_*`, `openreaper_call_template`). |
+| **Private Pi** | Stock `pi --mode rpc` on `~/.openreaper/studio/pi/*` (or `vendor/pi` when bundled). Personal `~/.pi` is unused. Spawned with cwd=`~/.openreaper/studio/workspace` and the explicit Studio extension (`openreaper_*`, `search`, `fetch`); Pi coding tools follow the selected full/workspace/ask permission policy. |
 | **Coupled lifecycle** | Start: face → bundled `openreaper-start` (REAPER + bridge) → steward (`studio-pi-rpc-host`) → session. Stop: SIGTERM steward + wait + drop endpoint file. The steward watches `session/reaper.pid` and stops Pi when REAPER exits (LaunchServices successor grace). If Pi fails after REAPER is up, Start fails with logs; REAPER stays running unless `OPENREAPER_STUDIO_STRICT_COUPLING=1`. |
 | **Native tools (not MCP)** | OpenReaper capabilities are Pi `registerTool`s that reuse the kernel file-queue client. Start does **not** write `mcp.json` and does **not** spawn `streetlight-mcp` stdio. If Bridge is down, tools return `BRIDGE_NOT_RUNNING`. |
 | **Bundled OpenReaper** | Start always uses `INSTALL_ROOT/bin/openreaper-start` (`~/.openreaper/current` by default). `engine-bundle-v1.json` records the packaged engine slot. |
@@ -129,7 +129,7 @@ paths (never OK/Apply/Cancel/license/missing-media).
 Override roots with `OPENREAPER_STUDIO_PI_ROOT`. Override binary with `OPENREAPER_STUDIO_PI_BIN`.
 
 Start launches `studio-pi-rpc-host.mjs` (the **steward**), which spawns stock
-`pi --mode rpc --no-builtin-tools --no-extensions --extension <openreaper-extension>`
+`pi --mode rpc --no-extensions --extension <openreaper-extension>`
 with `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR` pointed at the private
 tree and **cwd** at the Studio workspace. If the endpoint file already has a
 healthy `/health`, Start reuses that host instead of spawning a duplicate orphan.
@@ -176,7 +176,7 @@ Scripts/OpenReaper/studio/dialog/*.lua            ← face modules
 reaper.ExecProcess → studio-pi-send.mjs → agent-seam/send-prompt.mjs
                                               │
                                               ▼
-                         studio-pi-rpc-host (steward) → pi --mode rpc --no-builtin-tools
+                         studio-pi-rpc-host (steward) → pi --mode rpc
                                               −e packages/pi-extension-openreaper
                                               cwd=~/.openreaper/studio/workspace
 ```
@@ -187,7 +187,7 @@ reaper.ExecProcess → studio-pi-send.mjs → agent-seam/send-prompt.mjs
 |---------|----------------|
 | `face.prepare` | Copy dialog entry + `studio/dialog/` modules; sync tracked `openreaper-start` into `INSTALL_ROOT/bin` (fingerprint + dest pin; overwrite stale `.sh`); write `face-config-v1.json`; set `open-face-on-load` |
 | `engine.openreaper_start` | Run the synced `INSTALL_ROOT/bin/openreaper-start` with `OPENREAPER_STUDIO=1` (refuses a dest missing `studio-hook-publish-v8`). Non-zero exit probes Bridge; live heartbeat is ok-ish, otherwise `engineDegraded` WARN. **Never aborts the Pi/face wire.** After the Pi gate succeeds, Start **exits 0**; helper 124 stays in state + face-config. |
-| `agent.pi_rpc` | Detached steward `studio-pi-rpc-host.mjs` → `pi --mode rpc --no-builtin-tools --extension …` on private dirs + workspace cwd; reuses a healthy host; warms `/commands`. Watches REAPER pid. **alwaysRun** so helper 75/124 / a blocking REAPER modal cannot omit Pi. |
+| `agent.pi_rpc` | Detached steward `studio-pi-rpc-host.mjs` → private Pi on workspace cwd; OpenReaper, web search/fetch, and coding tools with selected permission policy; reuses a healthy host; warms `/commands`. Watches REAPER pid. **alwaysRun** so helper 75/124 / a blocking REAPER modal cannot omit Pi. |
 | `face.finalize` | Always runs. Publishes `face-config-v1.json` (`rpc_background` + URLs when Pi started). |
 
 ### Stop pipeline (`lib/orchestration/stop-steps.mjs`)

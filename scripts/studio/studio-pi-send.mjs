@@ -5,7 +5,7 @@
  */
 
 import { unlink } from "node:fs/promises";
-import { cancelPrompt, streamPrompt } from "./lib/agent-seam/stream.mjs";
+import { cancelPrompt, pendingPermission, respondPermission, streamPrompt } from "./lib/agent-seam/stream.mjs";
 import { preferences } from "./lib/agent-seam/preferences.mjs";
 import { resolveInstallRoot } from "./lib/paths.mjs";
 import { resolveStudioPiLayout } from "./lib/pi/private-layout.mjs";
@@ -47,7 +47,11 @@ async function main() {
     env.OPENREAPER_STUDIO_PI_RPC_URL = rpcUrl;
   }
   let result;
-  if (payload.contract === "openreaper.studio.conversation_control.v1") {
+  if (payload.contract === "openreaper.studio.permission_control.v1") {
+    if (payload.action === "poll") result = await pendingPermission(rpcUrl);
+    else if (payload.action === "respond") result = await respondPermission(rpcUrl, payload.id, payload.confirmed === true);
+    else result = { ok: false, text: "Unknown permission operation." };
+  } else if (payload.contract === "openreaper.studio.conversation_control.v1") {
     if (payload.action === "cancel") result = await cancelPrompt(rpcUrl, payload.scope);
     else result = { ok: false, text: "Unknown conversation operation." };
   } else if (payload.scope) {
