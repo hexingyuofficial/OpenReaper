@@ -99,14 +99,15 @@ local function show(ctx,message,colors)
     elseif kind=="code" then
       reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_ChildBg(),colors.frame_bg)
       local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
-      if reaper.ImGui_BeginChild(ctx,"##code",0,0,flags) then
+      local visible = reaper.ImGui_BeginChild(ctx,"##code",0,0,flags)
+      if visible then
         reaper.ImGui_TextColored(ctx,colors.text_muted,block[3])
         reaper.ImGui_SameLine(ctx)
         if reaper.ImGui_SmallButton(ctx,"复制代码") then reaper.ImGui_SetClipboardText(ctx,line) end
         reaper.ImGui_Separator(ctx)
         reaper.ImGui_TextWrapped(ctx,line)
-        reaper.ImGui_EndChild(ctx)
       end
+      reaper.ImGui_EndChild(ctx)
       reaper.ImGui_PopStyleColor(ctx)
     else
       local color=kind=="heading" and colors.accent or (kind=="quote" and colors.text_muted or colors.text)
@@ -165,7 +166,8 @@ local function user_bubble(ctx,entry,index,colors)
   reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Border(),colors.border)
   reaper.ImGui_PushStyleVar(ctx,reaper.ImGui_StyleVar_WindowPadding(),10,7)
   local flags=reaper.ImGui_ChildFlags_Borders() | reaper.ImGui_ChildFlags_AutoResizeY()
-  if reaper.ImGui_BeginChild(ctx,"##user-bubble"..index,bubble,0,flags) then
+  local visible = reaper.ImGui_BeginChild(ctx,"##user-bubble"..index,bubble,0,flags)
+  if visible then
     if attachment_line~="" then
       reaper.ImGui_PushStyleColor(ctx,reaper.ImGui_Col_Text(),colors.chip_text)
       reaper.ImGui_TextWrapped(ctx,attachment_line)
@@ -173,8 +175,8 @@ local function user_bubble(ctx,entry,index,colors)
       reaper.ImGui_Spacing(ctx)
     end
     reaper.ImGui_TextWrapped(ctx,entry.question or "")
-    reaper.ImGui_EndChild(ctx)
   end
+  reaper.ImGui_EndChild(ctx)
   reaper.ImGui_PopStyleVar(ctx)
   reaper.ImGui_PopStyleColor(ctx,2)
   reaper.ImGui_SetCursorPosX(ctx,origin+math.max(0,avail-24))

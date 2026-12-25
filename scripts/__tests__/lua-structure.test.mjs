@@ -90,6 +90,26 @@ describe("Lua bridge structure", () => {
     expect(preferences).toMatch(/##studio-settings/);
   });
 
+  it("always ends ImGui child windows even when a child is clipped", async () => {
+    const files = await Promise.all([
+      "scripts/studio/reaper/dialog/markdown.lua",
+      "scripts/studio/reaper/dialog/ui_face.lua",
+      "scripts/studio/reaper/dialog/preferences.lua",
+    ].map(readRepoFile));
+
+    for (const source of files) {
+      const stack = [];
+      for (const line of source.split("\n")) {
+        const begin = line.match(/^(\s*)local\s+\w+\s*=\s*reaper\.ImGui_BeginChild\(/);
+        const end = line.match(/^(\s*)reaper\.ImGui_EndChild\(/);
+        expect(line).not.toMatch(/if\s+not?\s*reaper\.ImGui_BeginChild\(/);
+        if (begin) stack.push(begin[1].length);
+        if (end) expect(stack.pop()).toBe(end[1].length);
+      }
+      expect(stack).toEqual([]);
+    }
+  });
+
   it("applies selected-item pitch through the active take with one undo", async () => {
     const edit = await readRepoFile("scripts/studio/reaper/dialog/selection_edit.lua");
     expect(edit).toMatch(/item_pitch\s*=\s*\{\s*"item",\s*"D_PITCH"/);

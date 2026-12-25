@@ -205,7 +205,8 @@ local function providers(ctx,d,colors)
   reaper.ImGui_TextColored(ctx,colors.text_muted,"配置提供商的 API 密钥，在通用设置中选择模型。")
   reaper.ImGui_Spacing(ctx)
   for i,p in ipairs(d.providers) do
-    if reaper.ImGui_BeginChild(ctx,"##provider"..i,0,reaper.ImGui_GetFrameHeight(ctx)+26,reaper.ImGui_ChildFlags_Borders()) then
+    local visible = reaper.ImGui_BeginChild(ctx,"##provider"..i,0,reaper.ImGui_GetFrameHeight(ctx)+26,reaper.ImGui_ChildFlags_Borders())
+    if visible then
       reaper.ImGui_AlignTextToFramePadding(ctx)
       reaper.ImGui_Text(ctx,p.id)
       reaper.ImGui_SameLine(ctx)
@@ -217,8 +218,8 @@ local function providers(ctx,d,colors)
         d.editor={id=p.id,api=p.api,baseUrl=p.baseUrl,configured=p.configured,key="",models=models}
         d.notice,d.error=nil,nil
       end
-      reaper.ImGui_EndChild(ctx)
     end
+    reaper.ImGui_EndChild(ctx)
   end
   if reaper.ImGui_Button(ctx,"+ 添加模型提供商",-1,36) then
     d.editor={id="",key="",api="openai-completions",baseUrl="",models={},create=true}
@@ -349,7 +350,8 @@ function M.draw(ctx,state,bridge)
     if not d.job then state.settings=nil end
     return
   end
-  if reaper.ImGui_BeginChild(ctx,"##sections",122,-70) then
+  local sections_visible = reaper.ImGui_BeginChild(ctx,"##sections",122,-70)
+  if sections_visible then
     if d.editor or d.job then reaper.ImGui_BeginDisabled(ctx) end
     for _,page in ipairs({"通用设置","模型","对话归档"}) do
       if reaper.ImGui_Selectable(ctx,page,d.page==page,0,0,30) and not d.job and not d.editor then
@@ -357,18 +359,19 @@ function M.draw(ctx,state,bridge)
       end
     end
     if d.editor or d.job then reaper.ImGui_EndDisabled(ctx) end
-    reaper.ImGui_EndChild(ctx)
   end
+  reaper.ImGui_EndChild(ctx)
   reaper.ImGui_SameLine(ctx)
   local section=d.editor and "edit" or d.page
-  if reaper.ImGui_BeginChild(ctx,"##options"..section,0,-70) then
+  local options_visible = reaper.ImGui_BeginChild(ctx,"##options"..section,0,-70)
+  if options_visible then
     if d.job then reaper.ImGui_Text(ctx,"处理中…")
     elseif d.editor then editor(ctx,d,state,bridge,colors)
     elseif d.page=="对话归档" then archives(ctx,state,colors)
     elseif d.providers and d.page=="模型" then providers(ctx,d,colors)
     elseif d.providers then general(ctx,d,colors,state,bridge) end
-    reaper.ImGui_EndChild(ctx)
   end
+  reaper.ImGui_EndChild(ctx)
   reaper.ImGui_Separator(ctx)
   if d.error or d.notice then reaper.ImGui_TextWrapped(ctx,d.error or d.notice) end
   if not d.job then

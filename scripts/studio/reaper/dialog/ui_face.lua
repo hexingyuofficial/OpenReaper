@@ -346,7 +346,8 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
   -- the border at narrow widths.
   local reply_padding = 16
   reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), reply_padding, 8)
-  if reaper.ImGui_BeginChild(ctx, "##studio_reply", 0, height) then
+  local reply_visible = reaper.ImGui_BeginChild(ctx, "##studio_reply", 0, height)
+  if reply_visible then
     if #state.messages==0 and state.status=="" and not show_palette then welcome(ctx,state,skin.colors,height) end
     markdown.history(ctx,state,skin.colors)
     if state.plan then
@@ -360,27 +361,29 @@ function M.draw(state, ctx, chip_mod, agent_bridge)
       reaper.ImGui_SameLine(ctx)
       if reaper.ImGui_Button(ctx,"取消") then state.plan=nil;state.status="已取消。" end
     end
-    reaper.ImGui_EndChild(ctx)
-    accept_dropped_files(ctx,state,chip_mod)
   end
+  reaper.ImGui_EndChild(ctx)
+  if reply_visible then accept_dropped_files(ctx,state,chip_mod) end
   reaper.ImGui_PopStyleVar(ctx)
   if show_palette then M.draw_slash_palette(state, ctx, slash_query, skin) end
   reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ChildBg(), skin.colors.frame_bg)
   reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), padding, padding)
-  if reaper.ImGui_BeginChild(ctx, "##composer", 0, box_height, reaper.ImGui_ChildFlags_Borders()) then
+  local composer_visible = reaper.ImGui_BeginChild(ctx, "##composer", 0, box_height, reaper.ImGui_ChildFlags_Borders())
+  if composer_visible then
     if layout.height > pill_height then
-      if reaper.ImGui_BeginChild(ctx,"##attachments",0,pill_height-6) then
+      local attachments_visible = reaper.ImGui_BeginChild(ctx,"##attachments",0,pill_height-6)
+      if attachments_visible then
         local narrow=pills.layout(ctx,state.chips,math.max(1,reaper.ImGui_GetContentRegionAvail(ctx)-18))
         pills.draw(ctx,state,narrow,chip_mod,skin.colors)
-        reaper.ImGui_EndChild(ctx)
       end
+      reaper.ImGui_EndChild(ctx)
     else
       pills.draw(ctx,state,layout,chip_mod,skin.colors)
     end
     composer(ctx, state, chip_mod, agent_bridge, skin.colors)
-    reaper.ImGui_EndChild(ctx)
-    accept_dropped_files(ctx,state,chip_mod)
   end
+  reaper.ImGui_EndChild(ctx)
+  if composer_visible then accept_dropped_files(ctx,state,chip_mod) end
   reaper.ImGui_PopStyleVar(ctx)
   reaper.ImGui_PopStyleColor(ctx)
   reaper.ImGui_PopID(ctx)
@@ -474,25 +477,27 @@ function M.draw_slash_palette(state, ctx, slash_query, skin)
     reaper.ImGui_Text(ctx, "— " .. state.commands_status)
   end
   local filtered = M.filter_commands(state.commands, slash_query)
-  if not reaper.ImGui_BeginChild(ctx, "##slash_palette", 0, 96, 1) then return end
-  if #filtered == 0 then
-    reaper.ImGui_TextColored(ctx, skin.colors.text_muted, "输入关键词筛选命令")
-  else
-    local max_rows = 6
-    for i = 1, math.min(#filtered, max_rows) do
-      local cmd = filtered[i]
-      local label = "/" .. (cmd.name or "?")
-      local desc = cmd.description or ""
-      reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), skin.colors.palette_row)
-      reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), skin.colors.palette_row_hover)
-      if reaper.ImGui_Selectable(ctx, label .. "  " .. desc .. "##slash" .. tostring(i)) then
-        state.input = "/" .. (cmd.name or "")
-        state.status = ""
+  local visible = reaper.ImGui_BeginChild(ctx, "##slash_palette", 0, 96, 1)
+  if visible then
+    if #filtered == 0 then
+      reaper.ImGui_TextColored(ctx, skin.colors.text_muted, "输入关键词筛选命令")
+    else
+      local max_rows = 6
+      for i = 1, math.min(#filtered, max_rows) do
+        local cmd = filtered[i]
+        local label = "/" .. (cmd.name or "?")
+        local desc = cmd.description or ""
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), skin.colors.palette_row)
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), skin.colors.palette_row_hover)
+        if reaper.ImGui_Selectable(ctx, label .. "  " .. desc .. "##slash" .. tostring(i)) then
+          state.input = "/" .. (cmd.name or "")
+          state.status = ""
+        end
+        reaper.ImGui_PopStyleColor(ctx, 2)
       end
-      reaper.ImGui_PopStyleColor(ctx, 2)
-    end
-    if #filtered > max_rows then
-      reaper.ImGui_TextColored(ctx, skin.colors.text_muted, string.format("+%d more…", #filtered - max_rows))
+      if #filtered > max_rows then
+        reaper.ImGui_TextColored(ctx, skin.colors.text_muted, string.format("+%d more…", #filtered - max_rows))
+      end
     end
   end
   reaper.ImGui_EndChild(ctx)
