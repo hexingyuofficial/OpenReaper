@@ -1722,6 +1722,20 @@ local function dispatch_request(request, fallback_id, resume_continuation, runti
       details = { reason = validation_error },
     })
   end
+  -- Studio binds a specific tab at send time. Check in REAPER, including
+  -- continuation ticks, not only when the asynchronous queue is populated.
+  local expected = request.bridge.studio_project
+  if expected ~= nil then
+    local ok, active = call_reaper("EnumProjects", -1, "")
+    local bound = ok and active and reaper.GetExtState("OpenReaper.Studio", "project:" .. tostring(active))
+    if type(expected) ~= "string" or expected == "" or bound ~= expected then
+      local mutated = resume_continuation and resume_continuation.mutations_may_have_happened == true
+      return bridge_error_envelope(request, "PROJECT_CHANGED", "Studio project changed. Return to the original project and check its state.", {
+        recoverable = false, started_at = started_at,
+        details = unknown_outcome_details(mutated, {reason = "studio_project_changed"}),
+      })
+    end
+  end
   if resume_continuation ~= nil and not is_bridge_internal_continuation(resume_continuation) then
     local mutated = type(resume_continuation) == "table" and resume_continuation.mutations_may_have_happened == true
     return bridge_error_envelope(request, "INTERNAL_ERROR", "Bridge continuation state is malformed.", {

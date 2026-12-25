@@ -108,6 +108,7 @@ export function createLiveBridgeExecutorFromEnv(env = process.env, options = {})
     transportDir,
     bridgeScriptPath,
     ...(timeoutCapExplicit ? { timeoutMs } : {}),
+    studioProject: options.studioProject,
     pollIntervalMs: options.pollIntervalMs,
     heartbeatMaxAgeMs: options.heartbeatMaxAgeMs,
     now: options.now,
@@ -224,6 +225,9 @@ export function createLiveBridgeExecutor(options = {}) {
   }
 
   async function dispatch(request) {
+    // Only the embedding host supplies this optional project binding.
+    const project = options.studioProject?.();
+    if (project) request = { ...request, bridge: { ...request.bridge, studio_project: project } };
     const startedAt = safeNowIso(now);
     if (!transportDir) {
       return bridgeBlockerEnvelope(request, {
