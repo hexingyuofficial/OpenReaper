@@ -8,6 +8,7 @@ end
 local chips_api = load_sibling("context_chip")
 local chats = load_sibling("conversations")
 local settings = load_sibling("preferences")
+local actions = load_sibling("action_list")
 local edits = load_sibling("selection_edit")
 local M = {}
 
@@ -52,7 +53,9 @@ end
 function M.permission_for(tab)
   local permissions=tab.permissions
   local pending=permissions and permissions.permission_prompt
-  if not pending or not tab.pending or tab.pending.cancel_job or tab.pending.cancel_requested then return end
+  if not tab.pending or tab.pending.cancel_job or tab.pending.cancel_requested or tab.pending.obsolete then return end
+  if tab.pending.action then return tab.pending.action.prompt end
+  if not pending then return end
   if pending.thread and pending.thread~=tab.thread then return end
   if pending.turn and pending.turn~=tab.pending.turn then return end
   return pending
@@ -61,7 +64,9 @@ end
 function M.respond_permission(tab,bridge,id,confirmed)
   local state=tab.permissions
   local pending=M.permission_for(tab)
-  if not pending or pending.id~=id or state.permission_reply_job then return end
+  if not pending or pending.id~=id then return end
+  if pending.actionList then actions.poll(tab,confirmed==true); return end
+  if state.permission_reply_job then return end
   local job,err=bridge.permission(state.config,{action="respond",id=id,confirmed=confirmed==true})
   if not job then tab.status=err or "权限选择未送达。" return end
   state.permission_reply_job,state.answered_id,state.permission_prompt=job,id,nil
@@ -136,6 +141,7 @@ function M.poll_jobs(state, agent_bridge)
     if type(job.steps)=="table" then job.entry.steps=merge_steps(job.entry.steps,job.steps) end
     job.entry.tool=job.tool
   end
+  if not result and not job.obsolete and not job.cancel_job and not job.cancel_requested then actions.poll(state) end
   if not result or job.cancel_job then return end
   state.pending = nil
   job.entry.tools = result.timing and result.timing.tools

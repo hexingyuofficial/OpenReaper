@@ -194,6 +194,9 @@ const actions = {
   openreaper_get_state: ['screen','读取工程状态'], openreaper_capture_video_frames: ['video','提取视频帧'],
   openreaper_undo: ['undo','撤销操作'], openreaper_analyze_dsp: ['wave','分析音频'],
   openreaper_ping: ['pulse','检查 REAPER 连接'], openreaper_list_recipes: ['layers','查找操作流程'],
+  openreaper_search_actions: ['book','查找 REAPER 动作'],
+  openreaper_run_action: ['layers','执行 REAPER 动作'],
+  openreaper_computer_desktop_screenshot: ['screen','截取窗口画面'],
   restart_bridge: ['pulse','恢复 REAPER 连接'],
   openreaper_propose_edit: ['pencil','准备编辑方案'], 'macro.project.file': ['folder','查看工程文件'],
   'macro.project.query': ['screen','查询工程'], 'template.tracks.list_tracks': ['track','查看轨道'],
@@ -1006,7 +1009,7 @@ function renderApproval(prompt) {
   card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
     '<div class="approval-text">'+escape(prompt.message)+'</div><div class="approval-actions">'+
     '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
-    (prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
+    (prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
   card.onclick = async e => {
     const button = e.target.closest('button');
     if (!button) return;

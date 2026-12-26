@@ -40,7 +40,7 @@ try {
       await delay(150);
     }
     const names=JSON.parse(await readFile(toolsFile));
-    for(const name of ["restart_bridge","openreaper_ping","openreaper_get_state","openreaper_call_template",
+    for(const name of ["openreaper_search_actions","openreaper_run_action","openreaper_computer_desktop_screenshot","restart_bridge","openreaper_ping","openreaper_get_state","openreaper_call_template",
       "openreaper_capture_video_frames","openreaper_analyze_dsp","openreaper_computer_desktop_snapshot",
       "openreaper_list_recipes","openreaper_list_templates","openreaper_undo","openreaper_propose_edit","search","fetch","read"])
       assert.ok(names.includes(name),"missing Pi tool: "+name+"; "+names.join(","));

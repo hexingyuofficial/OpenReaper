@@ -113,13 +113,20 @@ export async function registerComputerUseTools(pi) {
     pi.registerTool({
       name: `openreaper_computer_${originalName}`,
       label: `Computer ${originalName.replaceAll("_", " ")}`,
-      description: `${tool.description || originalName}. Use this only when REAPER's native OpenReaper tools cannot complete the desktop task.`,
+      description: originalName === "desktop_screenshot"
+        ? "Inspect REAPER visually: use app=REAPER, optionally window_id from desktop_list_windows for an FX window. Omit output_path to return a PNG to a vision model. For text-only models use desktop_snapshot."
+        : `${tool.description || originalName}. Use this only when REAPER's native OpenReaper tools cannot complete the desktop task.`,
       parameters: schemaOrEmpty(tool.inputSchema),
       async execute(_id, args) {
         if (!(await isEnabled())) {
           return { content: [{ type: "text", text: "Computer Use 已在 Studio 设置中关闭。" }], isError: true };
         }
         try {
+          if (originalName === "desktop_screenshot" && !args?.output_path && process.env.OPENREAPER_STUDIO_SCOPE_FILE) {
+            const scope = JSON.parse(await readFile(process.env.OPENREAPER_STUDIO_SCOPE_FILE, "utf8"));
+            if (!scope.vision) return { isError:true, content:[{type:"text",text:"当前模型不能看图。请切换到视觉模型，或用 desktop_snapshot 读取界面控件。"}] };
+            if (!args?.app && !args?.window_id && args?.screen == null) args = { ...args, app:"REAPER" };
+          }
           const reply = await new Promise((resolve, reject) => {
             const id = ++requestId;
             const timer = setTimeout(() => { pending.delete(id); reject(new Error("agent-desktop MCP tool timed out")); }, 60000);
