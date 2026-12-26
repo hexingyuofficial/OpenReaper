@@ -21,6 +21,7 @@ the configured Pi model decides when to use them. Set
 | `openreaper_list_templates` | No (in-process registry) |
 | `openreaper_list_recipes` | No (disk) |
 | `openreaper_call_template` | Yes (refuses rename/move of original audio asset files) |
+| `openreaper_analyze_dsp` | Bridge for project sources and Media Explorer searches; FFmpeg for comparison sheets |
 | `search`, `fetch` | Web search and bounded public-page text |
 
 Pi's built-in coding tools are enabled by Studio's full/workspace/ask permission policy.
@@ -28,6 +29,29 @@ At extension startup, Pi logs the required tool count and available Computer Use
 tools; missing required registrations are reported by name in the steward log.
 
 If REAPER/Bridge is down, ping/get_state/call_template return `BRIDGE_NOT_RUNNING` (or kernel load errors) as JSON. Do not spawn `streetlight-mcp`.
+
+### Comparing audio
+
+Use `openreaper_analyze_dsp` with `source: "mix"` for all tracks, `track_refs` for a subset,
+or `folder_ref` for descendants. A call returns one page (`page` starts at 1,
+`page_size` defaults to 6, maximum 12). Follow `pagination.next_page` and keep
+the same project range. Each page reads at most 64 active Takes and flags
+skipped, unsupported and truncated rows. These are source estimates with static
+gains and linear fades, not rendered track/bus output. Muted tracks are shown
+in isolation. Do not infer final loudness or phase cancellation after FX.
+
+For `source: "media_explorer"`, use `query` and follow `pagination.next_cursor`
+as `cursor`. Supply a single returned `file_ref` for local macOS playback
+(`preview: true`) or configured model listening (`listen: true`) only when
+requested. Both use up to three seconds from the requested start, independently
+of REAPER transport and preview FX. Confirm `heard_audio` before describing sound.
+
+Both modes use `start_seconds` and `end_seconds` (default 0–10, maximum span
+120 seconds). `audio_plot: false` returns measurements only. Beat ticks count
+elapsed quarter notes from zero. Timeline plots use the project tempo map;
+source and cache plots use a supplied `bpm` or the initial project tempo as
+a reference. Missing tempo values are shown as dashes. The compact comparison
+spectrum uses half its height for 0–3 kHz and half for 3–24 kHz.
 
 ### Local operation memory
 

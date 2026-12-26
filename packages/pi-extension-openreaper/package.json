@@ -17,6 +17,7 @@
     "model-protocol.mjs",
     "listen.mjs",
     "dsp-analysis.mjs",
+    "mix-analysis.mjs",
     "video-analysis.mjs",
     "computer-use.mjs",
     "media-frames.mjs",

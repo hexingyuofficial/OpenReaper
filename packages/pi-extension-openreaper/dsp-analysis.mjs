@@ -250,7 +250,7 @@ export function parseWav(buffer, source, maxSeconds = DSP_ANALYSIS_MAX_SECONDS, 
   return { samples, sampleRate: format.sampleRate, channels: format.channels, source };
 }
 
-function decodeWithFfmpeg(filePath, { maxSeconds = DSP_ANALYSIS_MAX_SECONDS, startSeconds = 0,
+export function decodeWithFfmpeg(filePath, { maxSeconds = DSP_ANALYSIS_MAX_SECONDS, startSeconds = 0,
   ffmpeg = findFfmpeg(), timeoutMs = 30_000 } = {}) {
   if (!ffmpeg) throw new Error("未找到 FFmpeg，无法解码该音频文件。");
   return new Promise((resolve, reject) => {
@@ -315,9 +315,48 @@ export async function analyzeAudioFile(filePath, options = {}) {
   return analyzePcm(decoded.samples, decoded);
 }
 
+// Beat numbers are elapsed quarter notes, not bar numbers. A source file
+// without tempo metadata can be compared against a supplied/reference BPM.
+export async function beatAxis(read, bpm, timeline) {
+  if (bpm != null && (!Number.isFinite(bpm) || bpm <= 0 || bpm > 1000)) throw Error("BPM 无效。");
+  const fixed = (value, basis) => ({
+    info: { unit: "beat (quarter note)", basis, bpm: value },
+    at: seconds => seconds * value / 60,
+  });
+  if (bpm != null) return fixed(bpm, "specified");
+  let map;
+  try { map = await read("template.project.read_tempo_map", { limit: 50, effective_at_seconds: [0] }); }
+  catch { /* Local files remain readable without a running project. */ }
+  const markers = map?.tempo_markers ?? [];
+  const initial = map?.effective?.[0]?.bpm ?? (markers[0]?.time_seconds === 0 ? markers[0].bpm : null);
+  const unavailable = { info: { basis: "unavailable; supply bpm" }, at: () => null };
+  if (!(initial > 0)) return unavailable;
+  if (!timeline) return fixed(initial, "project BPM at zero, reference only; not detected asset tempo");
+  if (!markers.length && !map.truncated) return fixed(initial, "project");
+  const points = [{ time_seconds: 0, bpm: initial }, ...markers];
+  return {
+    info: { unit: "beat (quarter note)", basis: "project tempo map", truncated: Boolean(map.truncated) },
+    at(seconds) {
+      let beats = 0;
+      for (const [i, point] of points.entries()) {
+        if (seconds <= point.time_seconds) break;
+        const next = points[i + 1];
+        if (point.bpm <= 0 || (!next && map.truncated)) return null;
+        const span = (next?.time_seconds ?? seconds) - point.time_seconds;
+        if (span < 0) return null;
+        if (!span) continue;
+        const dt = Math.min(seconds - point.time_seconds, span);
+        const change = point.linear_tempo && next ? (next.bpm - point.bpm) * dt / span : 0;
+        beats += dt * (point.bpm + change / 2) / 60;
+      }
+      return beats;
+    },
+  };
+}
+
 // Use the same decoded window for measurements and both panels. Keep channels
 // separate through the transforms so inverted stereo doesn't disappear.
-export async function audioPlot({ samples, sampleRate, channels }, start, rate = 1, timeBase = "source") {
+export async function audioPlot({ samples, sampleRate, channels }, start, rate = 1, timeBase = "source", axis) {
   const ffmpeg = findFfmpeg();
   if (!ffmpeg) throw new Error("生成音频图需要 FFmpeg。");
   const frames = Math.floor(samples.length / channels);
@@ -325,11 +364,13 @@ export async function audioPlot({ samples, sampleRate, channels }, start, rate =
   const duration = frames / sampleRate / rate;
   const width = Math.min(960, frames);
   const overlay = [
-    "pad=1080:416:64:32:color=0x101827",
+    "pad=1080:436:64:32:color=0x101827",
     `drawtext=text='${timeBase} seconds    |    peak envelope    /    source spectrum (Hz)':x=64:y=7:fontsize=16:fontcolor=white`,
   ];
   for (let i = 0; i <= 8; i++) {
     const x = 64 + i * 120;
+    const beat = axis?.at(start + duration * i / 8);
+    overlay.push(`drawtext=text='${beat?.toFixed(2) ?? "--"} beat':x=${x}-tw/2:y=409:fontsize=14:fontcolor=0x5de4ea`);
     overlay.push(`drawbox=x=${x}:y=32:w=1:h=344:color=white@0.3:t=fill`,
       `drawtext=text='${(start + duration * i / 8).toFixed(3)}':x=${x}-tw/2:y=386:fontsize=16:fontcolor=white`);
   }
@@ -360,7 +401,7 @@ export async function audioPlot({ samples, sampleRate, channels }, start, rate =
     child.stdin.end(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
   });
   return {
-    info: { time_base: timeBase, start_seconds: start, end_seconds: start + duration, source_playrate: rate },
+    info: { beat_axis: axis?.info, time_base: timeBase, start_seconds: start, end_seconds: start + duration, source_playrate: rate },
     image: { type: "image", data: data.toString("base64"), mimeType: "image/jpeg" },
   };
 }

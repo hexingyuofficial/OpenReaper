@@ -4,7 +4,8 @@ import { createVideoContactSheet, extractVideoFrames, isVideoFile, sampleVideoTi
 import { studioProject } from "./practical-kernel.mjs";
 import { getBridgeClient } from "./kernel.mjs";
 import { analyzeCapturedAudio } from "./listen.mjs";
-import { analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { beatAxis, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { analyzeComparison } from "./mix-analysis.mjs";
 import { analyzeCapturedVideo } from "./video-analysis.mjs";
 
 export const TOOL_NAMES = Object.freeze({
@@ -184,12 +185,30 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
   });
 }
 
+async function readAnalysisData(id, input, refs = {}) {
+  const reply = await executeCallTemplate("dsp-read", { id, input, refs });
+  const payload = JSON.parse(reply.content[0].text);
+  if (!payload.ok) throw Error(payload.error?.message ?? payload.blockers?.[0]?.message ?? id);
+  const result = payload.result;
+  return id.startsWith("macro.") ? result.data : result.summary ?? result.data ?? result;
+}
+
 export async function executeDspAnalysis(_id, params = {}, options = {}) {
   const source = params.source ?? "recent_master";
   try {
+    if (source === "mix" || source === "media_explorer") {
+      const scope = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
+      const vision = !scope || Boolean(JSON.parse(await readFile(scope, "utf8")).vision);
+      const { result, image } = await analyzeComparison(params, readAnalysisData, vision,
+        options instanceof AbortSignal ? options : options.signal);
+      const reply = toolResult({ ok: true, contract: "openreaper.dsp_analysis.v1", result });
+      if (image) reply.content.push(image);
+      return reply;
+    }
     const respond = async (payload, pcm, start, rate, base) => {
       if (!params.audio_plot) return toolResult(payload);
-      const plot = await audioPlot(pcm, start, rate, base);
+      const axis = await beatAxis(readAnalysisData, params.bpm, base === "timeline");
+      const plot = await audioPlot(pcm, start, rate, base, axis);
       payload.result.audio_plot = plot.info;
       const reply = toolResult(payload);
       reply.content.push(plot.image);
@@ -239,7 +258,7 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
       return result;
     }
     if (!["recent_master", "midi_playback"].includes(source)) {
-      throw new Error("source 必须是 recent_master、midi_playback、file、items 或 track。");
+      throw new Error("source 必须是 recent_master、midi_playback、file、take、mix、media_explorer、items 或 track。");
     }
     const seconds = Number(params.seconds ?? 2);
     const offsetSeconds = Number(params.offset_seconds ?? 0);
@@ -337,7 +356,8 @@ export async function executeCaptureVideoFrames(_id, params = {}) {
         if (!(b > a) || (b-a)*rate > 120 || (timeline && source.loop_source))
           throw Error("请选择不超过 120 秒的非循环音频区间。");
         const pcm = await readAudioFile(file, { startSeconds:position(a), maxSeconds:(b-a)*rate });
-        return await audioPlot(pcm, a, rate, timeline ? "timeline" : "source");
+        const axis = await beatAxis(readAnalysisData, params.bpm, timeline);
+        return await audioPlot(pcm, a, rate, timeline ? "timeline" : "source", axis);
       } catch (error) { return {info:{unavailable:error.message}}; }
     };
     if (params.layout === "dense" || params.interval_seconds !== undefined) {

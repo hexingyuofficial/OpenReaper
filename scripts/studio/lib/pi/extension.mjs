@@ -16,6 +16,7 @@ export const PI_EXTENSION_RUNTIME_FILES = Object.freeze([
   "media-frames.mjs",
   "listen.mjs",
   "dsp-analysis.mjs",
+  "mix-analysis.mjs",
   "video-analysis.mjs",
   "computer-use.mjs",
   "index.ts",
