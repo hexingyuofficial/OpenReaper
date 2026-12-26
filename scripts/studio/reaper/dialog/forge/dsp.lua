@@ -68,6 +68,18 @@ phase>=2*$pi ? phase-=2*$pi;
 voice=sin(phase)*env*attack*0.56;
 spl0=voice; spl1=voice;
 ]]
+local polyvoice=[[
+attack=min(1,attack+1/(0.004*srate));
+bend*=bendRate;
+env*=exp(-6.907755/(srate*(0.18+2.82*envDecay*envDecay)));
+det=0.002+0.045*spread;
+phase1+=2*$pi*min(hz*(1-det),0.45*srate)/srate;
+phase2+=2*$pi*min(hz*(1+det),0.45*srate)/srate;
+phase1>=2*$pi ? phase1-=2*$pi; phase2>=2*$pi ? phase2-=2*$pi;
+saw1=2*(phase1/(2*$pi))-1; saw2=2*(phase2/(2*$pi))-1;
+voice=((1-tone)*sin(phase1)+tone*(saw1+saw2)*0.5)*env*attack*0.42;
+spl0=voice; spl1=voice;
+]]
 local function range(n,min,max)
   assert(type(n)=="number" and n>=min and n<=max,"参数超出允许范围。")
   return n
@@ -79,7 +91,8 @@ function M.title(s)
 end
 
 function M.compile(spec)
-  local instrument=spec.instrument=="808"
+  local instrument=spec.instrument~=nil
+  local synthInstrument=spec.instrument and spec.instrument~="808"
   assert(instrument or spec.instrument==nil,"未知乐器。")
   local knobs,stages=spec.knobs,spec.stages or {}
   assert(#knobs>=1 and #knobs<=8 and #stages<=8,"支持 1–8 个旋钮，最多 8 个处理模块。")
@@ -102,8 +115,16 @@ function M.compile(spec)
   if instrument then
     local preview=#knobs+1
     code[#code+1]="slider"..preview..":0<0,128,1>-Audition"
-    sample[#sample+1]="decay="..value(spec.decay or 1).."; punch="..value(spec.punch,"0.35")..";"
-    sample[#sample+1]=voice
+    if synthInstrument then
+      local tone=value(spec.tone or 1,"0.5")
+      local spread=value(spec.spread or 2,"0.35")
+      local decay=value(spec.decay or 3,"0.5")
+      sample[#sample+1]="spread="..spread.."; envDecay="..decay.."; tone="..tone..";"
+      sample[#sample+1]=polyvoice
+    else
+      sample[#sample+1]="decay="..value(spec.decay or 1).."; punch="..value(spec.punch,"0.35")..";"
+      sample[#sample+1]=voice
+    end
     init[#init+1]=synth:gsub("PREVIEW",tostring(preview))
   else
     assert(#stages>0,"效果器需要至少一个处理模块。")

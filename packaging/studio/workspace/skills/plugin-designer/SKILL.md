@@ -5,20 +5,20 @@ description: Forge 插件设计。用户要做一个能弹的 808、定制一旋
 
 # Forge · Plugin Designer
 
-从用户要听到的变化反推需要的旋钮。先用一个宏表达一个听感，再加确实需要独立调整的参数。每次 create 都新建独立 JSFX，参数可自动化；JSFX 和原生效果收在同一个具名 FX Container 内，用户只需操作外层。Web 界面关闭后宿主继续处理声音。它不是 VST 导出器。
+从用户要听到的变化反推需要的旋钮。Forge 可以从头生成新的 JSFX，也可以使用、组合或隐藏 REAPER 原生效果；这些都是可选建议，不是限制。模型可以自己决定实现路径。每次 create 都新建独立 JSFX，参数可自动化；JSFX 和需要的原生效果可以收在同一个具名 FX Container 内。Web 界面关闭后宿主继续处理声音。它不是 VST 导出器。
 
 ## 选择目标
 
 - 查询或恢复编辑器：openreaper_forge({action:"list"})，按返回的实例 id 调 open。区分同名实例。用户只要调整已有旋钮时，按 controls 中的 FX GUID、param 和本轮轨道查询结果定位，使用 Core 改参数或写自动化；不要重复 create。
-- 明确要求乐器时用 instrument:"808", track:"new"；新轨开启全部 MIDI 输入、监听和录音预备。当前引擎为单音、力度响应、触发后自然衰减的正弦低音鼓，接收宿主 MIDI 音符，也可点击网页键盘试听。不是通用复音乐器。
+- 用户要求乐器、合成器或音色时可以传 instrument 名称和 track:"new"；新轨会开启 MIDI 输入、监听和录音预备。Forge 提供振荡器、包络、正弦/锯齿混合、失谐、滤波、调制等基础能力，808、Supersaw、Lead 只是例子。用户说“做一个插件/合成器/音色”时直接 create；不要把任何例子说成唯一组件，也不要先回复“只能调用现成合成器”。
 - 效果器不传 instrument，指定当前工程准确的 track:guid:{...}，追加至该轨末端。目标不明确先问，或用户指定新轨时用 new。空效果轨须输入音频才有声音。写入前核对目标，权限由面板处理。
-- 只用 openreaper_forge，传结构化参数。不要把用户句子、脚本或 HTML 当代码运行。未支持的声音可建议替代方案；不要谎称做到了任意合成或移调算法。
+- 只用 openreaper_forge，传结构化参数。不要把用户句子、脚本或 HTML 当代码运行。原生 FX、底层 DSP、融合链路都可以选择；如果建议某种方式，要说明这是建议，并尊重用户要求的实现路径。不能用“找现成 FX”替代用户明确要求的原创合成器。
 
 ## 参数设计
 
 knobs 为 1–8 个命名旋钮，value 为 0–1；引用编号从 1 开始。每个旋钮至少连接一处。可设 accent 为 #RRGGBB。用户指定硬件时可填 cc 0–119 和 channel 1–16（默认 1），REAPER 需启用设备控制消息，映射只响应所选轨道。
 
-808 的 decay（默认第 1 个）控制约 0.12–4 秒衰减；punch 控制起音下滑。stages 顺序串联最多 8 段。每段用 knob 绑定或 amount 固定，min/max 映射范围可反向；同一 knob 能同时推动多段。drive 饱和，lowpass 为对数截止频率，tilt 明暗平衡（0.5 中性），gain 为线性衰减，tremolo 可设 hz，delay 为交叉反馈的干湿比（ms 5–1500，feedback 0–0.9，最多两段）。给反馈和电平留余量。
+可用 decay、punch、tone、spread 等参数表达包络、起音、波形和失谐；具体映射由模型按音色决定。stages 顺序串联最多 8 段。每段用 knob 绑定或 amount 固定，min/max 映射范围可反向；同一 knob 能同时推动多段。drive、lowpass、tilt、gain、tremolo、delay 都是可用原语，不代表必须使用。给反馈和电平留余量。
 
 native 最多 4 个。仅把有用的参数映射到外层：用 label 起听感名（如 Space），不需要调的内部模块设 hidden:true。每个未隐藏的原生 FX 多一个旋钮。默认 ReaPitch 半音、ReaEQ 第二段增益、ReaVerbate 房间大小、ReaDelay 湿声、ReaComp 阈值。覆盖时 param 是从 0 开始的宿主参数编号，value 是归一化值，不是 dB 或半音；不知道映射就保留默认并回读。
 

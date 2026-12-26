@@ -68,7 +68,7 @@ function M.prepare(spec)
   end
   local script=dsp.compile(spec)
   local track=trackFor(spec.track)
-  if spec.instrument then assert(not track,"808 需要新建 MIDI 轨道。") end
+  if spec.instrument then assert(not track,"乐器需要新建 MIDI 轨道。") end
   assert(not spec.accent or spec.accent:match("^#%x%x%x%x%x%x$"),"请使用 #RRGGBB。")
   local chain=spec.native or {}
   assert(#chain<=4,"最多串接四个 REAPER 原生效果器。")

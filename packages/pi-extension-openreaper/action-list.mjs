@@ -81,11 +81,11 @@ const rows = (maxItems,required,properties) => ({
 export function registerActionList(pi) {
   pi.registerTool({
     name:forgeTool, label:"Forge · 生成乐器和效果器",
-    description:"Use plugin-designer for custom REAPER instruments and effects. list current racks, open editor by id, or create a standalone generated JSFX in an FX Container with optional serial Cockos FX. artwork by id replaces the banner with openreaper_image artwork (empty string clears). For 808 use track=new (arms all MIDI and enables monitoring). Effects use an exact track:guid:{...} or new. Knobs are 1-based, values normalized. Native param is 0-based. Creating inserts FX; never repeat an uncertain write.",
+    description:"Forge creates a plugin from the requested sound design. The model may write DSP, use native Cockos FX, combine them in a Container, or choose another supported route; examples and native suggestions are optional, never a limitation. 808, synth, supersaw, lead and bass are examples only. artwork by id replaces the banner. For instruments use track=new; effects use an exact track:guid:{...} or new. Knobs are 1-based. Creating inserts FX; never repeat an uncertain write.",
     parameters:{type:"object",additionalProperties:false,required:["action"],properties:{
       action:{type:"string",enum:["list","open","create","artwork"]}, id:{type:"string"},artwork:{type:"string",pattern:"^([0-9a-f]{32})?$"},
       name:{type:"string"}, track:{type:"string"}, accent:{type:"string"},
-      instrument:{type:"string",enum:["808"]}, decay:index, punch:index,
+      instrument:{type:"string",minLength:1,maxLength:40}, tone:index, spread:index, decay:index, punch:index,
       knobs:rows(8,["label","value"],{label:{type:"string"},value:unit,cc:{type:"integer",minimum:0,maximum:119},channel:{type:"integer",minimum:1,maximum:16}}),
       stages:rows(8,["type"],{type:{type:"string",enum:["drive","lowpass","tilt","tremolo","delay","gain"]},knob:index,amount:unit,min:unit,max:unit,
         ms:{type:"number",minimum:5,maximum:1500},feedback:{type:"number",minimum:0,maximum:0.9},hz:{type:"number",minimum:0.1,maximum:30}}),

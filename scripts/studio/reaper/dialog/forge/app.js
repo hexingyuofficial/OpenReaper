@@ -122,7 +122,7 @@ function draw(next){
     const s=next.spec;
     document.documentElement.style.setProperty('--accent',s.accent||'#fe8047');
     $('h1').textContent=s.name;
-    $('#kind').textContent=s.instrument?'808  /  MONO SYNTH':'FX  /  STEREO';
+    $('#kind').textContent=s.instrument?(s.instrument.toUpperCase()+'  /  SYNTH'):'FX  /  STEREO';
     $('details').open=false;
     $('#chain').replaceChildren();
     const nodes=[...(s.instrument?['808']:[]),...(s.stages||[]).map(x=>x.type),...(s.native||[]).map(x=>x.name)];
