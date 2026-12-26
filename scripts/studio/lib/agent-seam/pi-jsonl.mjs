@@ -1,3 +1,4 @@
+import { modelFailure } from "./model-failure.mjs";
 import { StringDecoder } from "node:string_decoder";
 import { STUDIO_TURN_TIMEOUT_MS } from "./timeouts.mjs";
 
@@ -167,7 +168,8 @@ export class PiJsonlRpcClient {
     }
     if (parsed?.type === "message_end" && parsed.message?.role === "assistant") {
       // Pi may retry. Only the final assistant message determines success.
-      this.assistantFailed = ["error", "aborted"].includes(parsed.message.stopReason);
+      this.assistantFailure = ["error", "aborted"].includes(parsed.message.stopReason)
+        ? modelFailure(parsed.message) : null;
     }
     if (isAgentSettledEvent(parsed)) {
       this.flushSettled();
@@ -237,7 +239,7 @@ export class PiJsonlRpcClient {
    * (Pi 0.79) cannot arrive between the prompt response and waitForAgentSettled.
    */
   async promptAndWait(message, { timeoutMs = 120_000, settleTimeoutMs = STUDIO_TURN_TIMEOUT_MS, images = [] } = {}) {
-    this.assistantFailed = false;
+    this.assistantFailure = null;
     const settled = this.waitForAgentSettled(settleTimeoutMs);
     try {
       const promptResponse = await this.sendCommand(
@@ -249,7 +251,7 @@ export class PiJsonlRpcClient {
         return { promptResponse };
       }
       await settled;
-      if (this.assistantFailed) throw new Error("Pi did not complete the model request");
+      if (this.assistantFailure) throw new Error("Pi did not complete the model request", { cause: this.assistantFailure });
       return { promptResponse };
     } catch (error) {
       this.cancelSettledWaiters();

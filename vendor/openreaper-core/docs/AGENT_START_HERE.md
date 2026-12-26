@@ -11,7 +11,8 @@ hand-written startup brief.
 
 Product: OpenReaper MCP. Server name: `openreaper`. Exactly six tools:
 `ping`, `get_state`, `list_templates`, `list_recipes`, `call_template`,
-`call_recipe`. No seventh tool, no raw executor.
+`call_recipe`. Operational recovery: use `restart_bridge` if `ping` reports
+Bridge unavailable; verify with `ping`. No raw executor.
 
 ## First-round flow
 

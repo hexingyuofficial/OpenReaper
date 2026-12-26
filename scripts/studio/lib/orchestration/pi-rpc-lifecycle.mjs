@@ -87,12 +87,12 @@ export async function launchPrivatePiRpcHost({
   homeDir,
   log,
   timeoutMs = 30_000,
+  endpointFile = studioPiRpcEndpointPath(homeDir),
 }) {
   const hostScript = resolvePiRpcHostScript(repoRoot);
   if (!existsSync(hostScript)) {
     throw new Error(`Private Pi RPC host script missing: ${hostScript}`);
   }
-  const endpointFile = studioPiRpcEndpointPath(homeDir);
   const logPath = path.join(studioDir(homeDir), "logs", "studio-pi-rpc-host.log");
 
   const existing = await adoptLivePiRpcEndpoint(endpointFile, { logPath });

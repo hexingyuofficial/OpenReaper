@@ -154,7 +154,8 @@ describe("face install", () => {
       "dialog",
     );
     expect(existsSync(entry)).toBe(true);
-    expect(existsSync(path.join(moduleDir, "bootstrap.lua"))).toBe(true);
+    expect(existsSync(path.join(moduleDir, "web/app.js"))).toBe(true);
+    expect(existsSync(path.join(reaperResourceRoot, "Effects", "OpenReaper_Listen_Buffer.jsfx"))).toBe(true);
     const source = await readFile(
       path.join(studioPackageRoot(), "reaper", studioDialogEntryFileName()),
       "utf8",
@@ -222,7 +223,8 @@ describe("face.prepare", () => {
       );
       expect(existsSync(installed)).toBe(true);
       expect(ctx.faceInstall.entryScriptPath).toBe(installed);
-      for (const module of ["ui_face", "studio_skin", "selection_pills", "context_chip", "json"]) {
+      expect(existsSync(path.join(homeDir, "Library", "Application Support", "REAPER", "Effects", "OpenReaper_Listen_Buffer.jsfx"))).toBe(true);
+      for (const module of ["ui_face", "studio_skin", "web_window", "context_chip", "json"]) {
         expect(existsSync(path.join(ctx.faceInstall.moduleDir, module + ".lua"))).toBe(true);
       }
       expect(ctx.startHelperSync?.synced).toBe(true);

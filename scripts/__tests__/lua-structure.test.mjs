@@ -57,6 +57,14 @@ function jsMakeLastResult(entityBuckets) {
 }
 
 describe("Lua bridge structure", () => {
+  it("ships only the WebView Studio face", async () => {
+    const entry = await readRepoFile("scripts/studio/reaper/openreaper_studio_dialog.lua");
+    expect(entry).toMatch(/ReaWeb_OpenEx/);
+    expect(entry).toMatch(/dialog\/web\.lua/);
+    expect(entry).not.toMatch(/dialog\/bootstrap\.lua/);
+    expect(entry).not.toMatch(/ReaImGui/);
+  });
+
   it("syncs the Studio project id used by scoped Bridge reads", async () => {
     const [conversations, bridge] = await Promise.all([
       readRepoFile("scripts/studio/reaper/dialog/conversations.lua"),
@@ -74,35 +82,6 @@ describe("Lua bridge structure", () => {
     expect(bridge).toMatch(/local bound = reaper\.GetExtState\("OpenReaper\.Studio", "project:" \.\. tostring\(active\)\)/);
     expect(bridge).toMatch(/if bound ~= cmd\.studio_project then/);
     expect(bridge).toMatch(/请在 Studio 面板确认这项编辑/);
-  });
-
-  it("renders user bubbles, copy controls and elapsed time in the chat UI", async () => {
-    const [markdown, face, preferences] = await Promise.all([
-      readRepoFile("scripts/studio/reaper/dialog/markdown.lua"),
-      readRepoFile("scripts/studio/reaper/dialog/ui_face.lua"),
-      readRepoFile("scripts/studio/reaper/dialog/preferences.lua"),
-    ]);
-    expect(markdown).toMatch(/origin\+math\.max\(0,avail-bubble\)/);
-    expect(markdown).toMatch(/icon_button\(ctx,"copy-user/);
-    expect(markdown).toMatch(/用时 "\.\.minutes/);
-    expect(face).toMatch(/ImGui_CollapsingHeader\(ctx,"已归档"\)/);
-    expect(face).not.toMatch(/BeginPopupModal\(ctx,"归档 Studio 对话"/);
-    expect(preferences).toMatch(/##studio-settings/);
-  });
-
-  it("keeps ReaImGui child ownership in one place and avoids expanding optional sizes", async () => {
-    const dir = "scripts/studio/reaper/dialog";
-    const sources = await Promise.all(
-      ["markdown", "ui_face", "preferences", "selection_pills"].map((name) =>
-        readRepoFile(`${dir}/${name}.lua`),
-      ),
-    );
-    for (const source of sources) {
-      // ReaImGui closes a clipped child itself. The Lab exercises both paths.
-      expect(source).not.toMatch(/reaper\.ImGui_(?:Begin|End)Child\b/);
-      // A trailing Lua call can expand to width, height, nil, nil.
-      expect(source).not.toMatch(/math\.(?:min|max)\([^;\n]*,\s*reaper\.ImGui_\w+\([^()]*\)\s*\)/);
-    }
   });
 
   it("applies selected-item pitch through the active take with one undo", async () => {

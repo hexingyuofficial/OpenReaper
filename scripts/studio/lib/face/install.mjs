@@ -1,4 +1,4 @@
-import { cp, mkdir } from "node:fs/promises";
+import { cp, copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { ensureFaceStartupHook } from "./hook.mjs";
 import { repoRootFromStudio, resolveStudioDialogSources } from "../paths.mjs";
@@ -32,10 +32,23 @@ export async function installFaceBundle({ reaperResourceRoot, repoRoot } = {}) {
     path.join(layout.moduleDir, "json.lua"),
   );
 
+  // Keep the Master listener available on every machine that starts Studio.
+  // REAPER does not discover JSFX from the repository; it scans the user's
+  // resource-path Effects directory. The listener is still inserted only by
+  // the user or an explicit test harness.
+  const listenBufferSource = path.join(
+    repoRootFromStudio(),
+    "vendor/openreaper-core/reaper/bridge/resources/OpenReaper_Listen_Buffer.jsfx",
+  );
+  const effectsDir = path.join(reaperResourceRoot, "Effects");
+  const listenBufferPath = path.join(effectsDir, "OpenReaper_Listen_Buffer.jsfx");
+  await mkdir(effectsDir, { recursive: true });
+  await copyFile(listenBufferSource, listenBufferPath);
+
   const hookResult = await ensureFaceStartupHook({
     startupLuaPath: layout.startupLuaPath,
     faceScriptPath: layout.entryScriptPath,
   });
 
-  return { ...layout, ...hookResult };
+  return { ...layout, listenBufferPath, ...hookResult };
 }

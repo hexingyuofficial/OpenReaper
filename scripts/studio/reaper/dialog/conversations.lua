@@ -38,16 +38,17 @@ end
 
 local function saved_steps(steps)
   if type(steps)~="table" then return nil end
-  local rows,first,text_budget={},math.max(1,#steps-79),3000
+  local rows,first,text_budget={},math.max(1,#steps-159),3000
   for i=first,#steps do
     local step=steps[i]
-    if type(step)=="table" and (step.kind=="thinking" or step.kind=="tool" or step.kind=="text") then
+    if type(step)=="table" and (step.kind=="thinking" or step.kind=="compaction" or step.kind=="tool" or step.kind=="text") then
       local text
       if step.kind=="text" and text_budget>0 then
         text=truncate_text(step.text,text_budget)
         text_budget=math.max(0,text_budget-#text)
       end
       rows[#rows+1]={id=truncate_text(step.id,48),kind=step.kind,
+        target=type(step.target)=="string" and truncate_text(step.target,160) or nil,
         name=step.kind=="tool" and truncate_text(step.name,100) or nil,
         text=step.kind=="text" and text or nil,
         duration_ms=tonumber(step.duration_ms),complete=step.complete==true,failed=step.failed==true}
@@ -64,6 +65,7 @@ local function restored_tab(book, saved)
         messages[#messages + 1] = {
           question = tostring(message.question or ""),
           text = tostring(message.text or ""),
+          failure = type(message.failure)=="string" and truncate_text(message.failure, 1500) or nil,
           elapsed = tonumber(message.elapsed),
           tools = type(message.tools) == "table" and message.tools or nil,
           steps = saved_steps(message.steps),
@@ -110,6 +112,7 @@ function M.persist(book)
           messages[#messages + 1] = {
             question = truncate_text(message.question, 1000),
             text = truncate_text(message.text, 3000),
+            failure = type(message.failure)=="string" and truncate_text(message.failure, 1500) or nil,
             elapsed = tonumber(message.elapsed),
             tools = type(message.tools) == "table" and message.tools or nil,
             steps = saved_steps(message.steps),
@@ -193,10 +196,35 @@ function M.restore(book, thread)
   return false
 end
 
+function M.delete(book, thread)
+  if not book or type(thread)~="string" then return false end
+  local index
+  for i,tab in ipairs(book.tabs) do
+    if tab.thread==thread and tab.archived then index=i;break end
+  end
+  if not index then return false end
+  table.remove(book.tabs,index)
+  if book.selected==index then book.selected=nil
+  elseif book.selected and book.selected>index then book.selected=book.selected-1 end
+  if not book.selected or not book.tabs[book.selected] or book.tabs[book.selected].closed or book.tabs[book.selected].archived then
+    book.selected=nil
+    for i,candidate in ipairs(book.tabs) do
+      if not candidate.closed and not candidate.archived then book.selected=i;break end
+    end
+  end
+  if not book.selected then M.new(book) else M.persist(book) end
+  return true
+end
+
 function M.current(root)
   local project, path = reaper.EnumProjects(-1, "")
   local project_key_value = project_key(project, path)
-  local project_id = "project_" .. project_key_value:gsub("^project:", ""):gsub("^slot:", "slot_")
+  -- An unsaved ReaProject string looks like "userdata: 0x…". Keep it
+  -- local for legacy lookup; RPC accepts only opaque identifier characters.
+  root.project_bindings = root.project_bindings or {}
+  local project_id = project_key_value:match("^project:(.+)$")
+  project_id = project_id and ("project_" .. project_id)
+    or root.project_bindings[project] or ("project_slot_" .. guid())
   local book = root.book
   root.migrated_project_books = root.migrated_project_books or {}
   if not book then
@@ -233,7 +261,6 @@ function M.current(root)
   -- The bridge scope is the current project, while the chat and Pi session
   -- remain global. The project token is opaque and contains no local path.
   reaper.SetExtState(section, "project:" .. tostring(project), project_id, false)
-  root.project_bindings = root.project_bindings or {}
   root.project_bindings[project] = project_id
   book.project, book.project_id = project, project_id
   book.name = (path or ""):match("([^/\\]+)$") or "未命名工程"
@@ -272,11 +299,17 @@ function M.poll(root, ui, bridge)
     end
   end
   root.permissions = root.permissions or { config = root.config }
-  ui.poll_permissions(root.permissions, bridge)
+  local active=false
   -- Tabs are global now. Always drain the old turn, even after its project
   -- has become inactive, or the composer can stay locked indefinitely.
   for _, tab in ipairs(root.book and root.book.tabs or {}) do
     if tab.pending or tab.commands_job or tab.clipboard_job then ui.poll_jobs(tab, bridge) end
+    if tab.pending then active=true end
+  end
+  ui.poll_permissions(root.permissions, bridge, active)
+  if root.permissions.status then
+    root.book.tabs[root.book.selected].status=root.permissions.status
+    root.permissions.status=nil
   end
 end
 

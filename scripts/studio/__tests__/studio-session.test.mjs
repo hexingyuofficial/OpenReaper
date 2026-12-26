@@ -21,6 +21,22 @@ describe("private Studio configuration", () => {
     api: "openai-completions", apiKey: "sample-credential", models: [{id:"alpha", reasoning:true}, {id:"beta"}],
   };
   const run = args => preferences(dir,args,join(dir,"private"));
+  it("diagnoses the saved model rather than the first model without forwarding project data", async () => {
+    await run(update);
+    await writeFile(join(dir,"settings.json"),JSON.stringify({defaultProvider:"company",defaultModel:"beta"}));
+    const fetch = vi.fn(async () => Response.json({choices:[{message:{content:"OK"}}]}));
+    vi.stubGlobal("fetch",fetch);
+    const result = await run({action:"diagnose",scope:{name:"private.rpp"}});
+    expect(result).toMatchObject({ok:true,tested:true});
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({model:"beta",messages:[{role:"user",content:"只回复 OK。"}]});
+    expect(fetch.mock.calls[0][1].body).not.toContain("private.rpp");
+    expect(JSON.stringify(result)).not.toContain(update.apiKey);
+  });
+  it("keeps Computer Use enabled by default and persists the explicit off switch", async () => {
+    expect((await run({action:"load"})).computerUseEnabled).toBe(true);
+    expect((await run({action:"computer_use",enabled:false})).computerUseEnabled).toBe(false);
+    expect((await run({action:"computer_use",enabled:true})).computerUseEnabled).toBe(true);
+  });
   it("creates private files, keeps secrets out of responses and preserves model metadata", async () => {
     expect((await run({action:"load"})).providers).toEqual([]);
     const result=await run(update);
@@ -55,6 +71,15 @@ describe("private Studio configuration", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("removes an unused provider but protects the active chat and listening providers", async () => {
+    await run(update);
+    await run({...update,provider:"spare",create:true,baseUrl:"https://spare.invalid/v1"});
+    expect(await run({action:"remove_provider",provider:"company"})).toMatchObject({ok:false});
+    expect(await run({action:"remove_provider",provider:"spare"})).toMatchObject({ok:true,restart:true});
+    expect((await run({action:"load"})).providers.map(p=>p.id)).toEqual(["company"]);
+    await run({action:"save",provider:"company",model:"beta",level:"off",audio:{provider:"company",model:"beta"}});
+    expect(await run({action:"remove_provider",provider:"company"})).toMatchObject({ok:false});
+  });
   it("defaults to full access and persists explicit permission choices", async () => {
     expect((await run({action:"load"})).permissionMode).toBe("full");
     expect((await run({action:"permission",permissionMode:"workspace"})).permissionMode).toBe("workspace");
@@ -70,7 +95,16 @@ describe("private Studio configuration", () => {
     expect(fetch.mock.calls[0][1].redirect).toBe("error");
     const prefs={action:"save",provider:"company",level:"medium"};
     expect((await run({...prefs,model:"beta"})).ok).toBe(false);
-    expect((await run({...prefs,model:"alpha"})).level).toBe("medium");
+    expect(await run({...prefs,model:"alpha",permissionMode:"ask"})).toMatchObject({level:"medium",permissionMode:"ask"});
+    expect((await run({...prefs,model:"alpha",level:"low",permissionMode:"invalid"})).ok).toBe(false);
+    expect(await run({action:"load"})).toMatchObject({level:"medium",permissionMode:"ask"});
+  });
+  it("raises models that reject none/off to their minimum reasoning level", async () => {
+    const astra = { ...update, models: [{ id: "gpt-6.3-astra" }] };
+    expect(await run(astra)).toMatchObject({ level: "low", model: "gpt-6.3-astra" });
+    expect(await run({ action: "save", provider: "company", model: "gpt-6.3-astra", level: "off" }))
+      .toMatchObject({ level: "low" });
+    expect(JSON.parse(await readFile(join(dir, "settings.json"), "utf8")).defaultThinkingLevel).toBe("low");
   });
   it("discovers native Gemini models with the Google API key header", async () => {
     const fetch=vi.fn(async () => Response.json({models:[
@@ -111,6 +145,21 @@ describe("global Agent chats with per-turn project scope", () => {
     expect((await run(a,request)).sessionFile).toBe("session-1");
     await expect(run(a,async()=>{ throw Error("offline"); })).rejects.toThrow("offline");
     await expect(stat(file)).rejects.toMatchObject({code:"ENOENT"});
+  });
+  it("sets the lowest supported reasoning level when the saved Astra preference is off", async () => {
+    const scopeFile = join(dir, "scope"), calls = [];
+    await writeFile(join(dir, "settings.json"), JSON.stringify({ defaultProvider: "suixiang",
+      defaultModel: "gpt-6.3-astra", defaultThinkingLevel: "off" }));
+    const client = { sendCommand: async command => {
+      calls.push(command);
+      if (command.type === "new_session") return { success: true, data: { sessionFile: "astra-session" } };
+      if (command.type === "get_state") return { success: true, data: { sessionFile: "astra-session",
+        model: { id: "gpt-6.3-astra", provider: "suixiang" }, thinkingLevel: "off" } };
+      return { success: true, data: {} };
+    } };
+    const run = createConversations(client, dir, scopeFile);
+    await run(a, async () => ({ ok: true }));
+    expect(calls).toContainEqual({ type: "set_thinking_level", level: "low" });
   });
   it("resumes global chat sessions across a Studio RPC restart", async () => {
     const file=join(dir,"scope"), calls=[];

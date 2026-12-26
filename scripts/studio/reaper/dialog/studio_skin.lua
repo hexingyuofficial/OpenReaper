@@ -1,16 +1,5 @@
--- Theme colors are native RGB in REAPER and packed RRGGBBAA in ReaImGui.
--- Keep the sidebar comfortable at its smallest size while leaving the right
--- dock splitter free to resize it.  The max values only protect the layout
--- from an accidental full-screen drag; normal dock resizing remains native.
-local M = {
-  layout = {
-    title = "OpenReaper Studio", width = 340, height = 560,
-    min_width = 280, min_height = 360, max_width = 1400, max_height = 1400,
-  },
-}
-
--- The legacy launch helper recognizes its original window title.
-if os.getenv("LAB_ROOT") then M.layout.title = "Open Reaper Agent" end
+-- Convert native theme colors for the Web panel.
+local M = {}
 
 local function read(key, fallback)
   local value = reaper.GetThemeColor(key, 0)
@@ -86,6 +75,15 @@ function M.refresh()
   M.key = key
   local paper = mixer or workspace_color(samples)
   local level = luminance(paper)
+  -- REAPER themes often use a mid-gray mixer background even when the rest
+  -- of the theme is light. Copying that value directly makes Studio look
+  -- disabled beside the bright arrange view. Lift light-theme surfaces to a
+  -- comfortable floor while preserving their tint; keep dark themes exact.
+  if level > 0.179 and level < 0.60 then
+    local amount = (0.60 - level) / (1 - level)
+    paper = mix(paper, 0xffffffff, amount)
+    level = luminance(paper)
+  end
   local function distance(color) return math.abs(luminance(color) - level) end
   local ink = readable(distance(fg) > distance(chrome_text) and fg or chrome_text, paper, 7)
   local accent = readable(selection, paper, 4.5)
@@ -110,27 +108,6 @@ function M.refresh()
     border = mix(paper, ink, 0.19), muted_fill = mix(paper, ink, 0.08),
   }
   return M.colors
-end
-
-local styles = {
-  WindowBg="window_bg", ChildBg="child_bg", PopupBg="window_bg", Text="text",
-  TextDisabled="text_muted", Border="border", Separator="border", FrameBg="frame_bg",
-  FrameBgHovered="frame_bg", FrameBgActive="frame_bg", Button="muted_fill",
-  ButtonHovered="palette_row", ButtonActive="palette_row_hover", Header="palette_row",
-  HeaderHovered="palette_row_hover", HeaderActive="palette_row_hover",
-  ScrollbarBg="window_bg", ScrollbarGrab="border", ScrollbarGrabHovered="text_muted",
-  ScrollbarGrabActive="accent", TextSelectedBg="chip_hover",
-}
-function M.push_window_style(style)
-  local colors = M.refresh()
-  for id, key in pairs(styles) do
-    style:color(reaper["ImGui_Col_" .. id](), colors[key])
-  end
-  style:var(reaper.ImGui_StyleVar_WindowPadding(), 12, 12)
-  style:var(reaper.ImGui_StyleVar_FramePadding(), 8, 6)
-  style:var(reaper.ImGui_StyleVar_FrameRounding(), 7)
-  style:var(reaper.ImGui_StyleVar_ItemSpacing(), 6, 6)
-  style:var(reaper.ImGui_StyleVar_ChildRounding(), 10)
 end
 
 return M

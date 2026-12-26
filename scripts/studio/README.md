@@ -15,15 +15,15 @@ rewiring Start/Stop.
 | **Coupled lifecycle** | Start: face → bundled `openreaper-start` (REAPER + bridge) → steward (`studio-pi-rpc-host`) → session. Stop: SIGTERM steward + wait + drop endpoint file. The steward watches `session/reaper.pid` and stops Pi when REAPER exits (LaunchServices successor grace). If Pi fails after REAPER is up, Start fails with logs; REAPER stays running unless `OPENREAPER_STUDIO_STRICT_COUPLING=1`. |
 | **Native tools (not MCP)** | OpenReaper capabilities are Pi `registerTool`s that reuse the kernel file-queue client. Start does **not** write `mcp.json` and does **not** spawn `streetlight-mcp` stdio. If Bridge is down, tools return `BRIDGE_NOT_RUNNING`. |
 | **Bundled OpenReaper** | Start always uses `INSTALL_ROOT/bin/openreaper-start` (`~/.openreaper/current` by default). `engine-bundle-v1.json` records the packaged engine slot. |
-| **Terminal-like dialog** | Send routes prompts/`/commands` through private Pi RPC (not a gutted mock). Typing `/` shows a slash palette with Pi `get_commands` names + descriptions. Empty or failed `get_commands` falls back to Studio builtin slash hints. |
-| **Rough skin** | Floating ReaImGui bar (`studio_skin.lua`): neutral dark minimal AI-DAW look. Theme embed is a follow-up. |
+| **WebView dialog** | The installed entry starts `dialog/web.lua` and serves the bundled WebView face. Prompts and `/commands` use private Pi RPC; typing `/` shows Pi commands with Studio hints as fallback. |
+| **WebView skin** | CSS-based OpenReaper panel with theme colors supplied by `studio_skin.lua`. |
 
 ## Prerequisites
 
 - REAPER (macOS primary)
 - OpenReaper release install at `~/.openreaper/current` (`bin/openreaper-start` or `openreaper-start.sh`)
 - Node.js 20+
-- **ReaImGui** (ReaPack) for the dialog MVP
+- **ReaWebAPI** for the Studio WebView. The retired ReaImGui dialog is not a runtime fallback and must not ship in release packages or release branches. The extension currently lives in isolated lab profiles; the formal installer still needs a pinned, license-cleared way to provision it. Do not commit platform binaries to source branches.
 - **Pi** binary for the agent (on `PATH` during dev, or bundled under `INSTALL_ROOT/vendor/pi` in packaging)
 
 macOS **Accessibility** for Terminal/osascript is optional. Studio Start uses
@@ -224,9 +224,9 @@ reaper.ExecProcess → studio-pi-send.mjs → agent-seam/send-prompt.mjs
 | `lib/agent-seam/transports/mock.mjs` | Explicit fallback when RPC is absent or unreachable |
 | `reaper/openreaper_studio_dialog.lua` | Installed entry script |
 | `reaper/dialog/context_chip.lua` | Chip providers (+ menu) |
-| `reaper/dialog/ui_face.lua` | ReaImGui layout (swap for WebView later) |
+| `reaper/dialog/web.lua` + `reaper/dialog/web/` | WebView-only Studio face and bundled UI |
+| `reaper/dialog/ui_face.lua` | Shared prompt, permission, and turn behavior used by the WebView face |
 | `reaper/dialog/agent_bridge.lua` | ExecProcess → Node seam |
-| `reaper/dialog/bootstrap.lua` | Single-instance defer loop |
 
 Legacy re-exports (avoid in new code): `lib/face.mjs`, `lib/face-config.mjs`, `lib/pi-bridge.mjs`.
 
@@ -252,6 +252,18 @@ Transport order (`lib/agent-seam/send-prompt.mjs`):
 2. **mock** — fallback only; UI text explains private Pi state
 
 Studio **never** reads or writes personal `~/.pi` by default.
+
+### Computer Use fallback
+
+Studio's private Pi extension registers the native MCP tools from Vercel Labs'
+Apache-2.0 `agent-desktop` package. It reads native accessibility trees and
+operates apps without screenshot pixel matching. The current npm package is
+about 38.6 MB unpacked; npm is the default distribution channel and the package
+contains signed checksums for its platform binaries. Pi decides when to use
+Computer Use, using its configured model. The desktop tools are enabled by
+default and can be disabled with `OPENREAPER_STUDIO_COMPUTER_USE=0`.
+macOS needs Accessibility permission; Windows uses UI Automation. The tool
+schemas are discovered from the installed MCP server at Pi startup.
 
 ## Packaging notes (installer spine)
 

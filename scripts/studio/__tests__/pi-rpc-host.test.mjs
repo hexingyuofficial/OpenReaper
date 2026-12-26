@@ -3,9 +3,10 @@ import { PassThrough } from "node:stream";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { describePromptFailure, startPiRpcHost } from "../lib/agent-seam/pi-rpc-host.mjs";
 import { cancelPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
+import { testPanel } from "../lib/orchestration/panel-runtime.mjs";
 
 const scopes = { project:"project-a", thread:"thread-a", turn:"turn-a", name:"Studio-LAB.RPP" };
 it("reports model-stream, expired project scope and timeout failures without leaking credentials", () => {
@@ -31,7 +32,7 @@ afterEach(async()=>{
   if(root) await rm(root,{recursive:true,force:true});
 });
 
-function fakePi(sessionDir, { finishPrompt = true } = {}) {
+function fakePi(sessionDir, { finishPrompt = true, failure, events = [] } = {}) {
   const child=new EventEmitter();
   child.pid=99999;
   child.stdin=new PassThrough();
@@ -58,6 +59,7 @@ function fakePi(sessionDir, { finishPrompt = true } = {}) {
         else if(command.type==="prompt") {
           child.prompts.push(command.message);
           respond(command);
+          for (const event of events) child.stdout.write(JSON.stringify(event)+"\n");
           if(finishPrompt) {
             child.stdout.write(JSON.stringify({type:"message_start",message:{role:"assistant"}})+"\n");
             child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"thinking_start"}})+"\n");
@@ -66,7 +68,7 @@ function fakePi(sessionDir, { finishPrompt = true } = {}) {
             child.stdout.write(JSON.stringify({type:"tool_execution_end",toolCallId:"step-tool",isError:false,result:{ok:true}})+"\n");
             child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"text_start"}})+"\n");
             child.stdout.write(JSON.stringify({type:"message_update",assistantMessageEvent:{type:"text_delta",delta:"Test reply"}})+"\n");
-            child.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",stopReason:"stop"}})+"\n");
+            child.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",stopReason:"stop",...failure}})+"\n");
             child.stdout.write(JSON.stringify({type:"agent_end",willRetry:false})+"\n");
           }
         } else if(command.type==="get_last_assistant_text") respond(command,{text:"Test reply"});
@@ -96,6 +98,50 @@ async function startHost(options={}) {
 }
 
 describe("Studio private conversation lifecycle",()=>{
+  it.each([
+    ["503 Service Unavailable", "HTTP 503", "网关"],
+    ["429 insufficient_quota", "HTTP 429", "额度不足"],
+    ["401 Invalid API key", "HTTP 401", "鉴权"],
+    ["fetch failed", "无法连接", "网络"],
+  ])("keeps partial text and safe model diagnostics for %s", async (error, status, reason) => {
+    const {host}=await startHost({failure:{stopReason:"error",provider:"demo",model:"chat",
+      errorMessage:error + " Bearer private-token request=private-content"}});
+    const result=await streamPrompt(host.promptUrl,{scope:scopes,message:"hello"},async()=>{});
+    expect(result).toMatchObject({ok:false,partial:"Test reply"});
+    expect(result.text).toContain("demo / chat");
+    expect(result.text).toContain(status);
+    expect(result.text).toContain(reason);
+    expect(JSON.stringify(result)).not.toContain("private-");
+  });
+
+  it("checks unsaved project scope and Pi responsiveness without creating a conversation",async()=>{
+    const {host,child}=await startHost();
+    expect((await testPanel(host.promptUrl,{...scopes,project:"project_slot_userdata: 0x123"})).ok).toBe(false);
+    expect((await testPanel(host.promptUrl,{...scopes,project:"project_slot_123-456"})).ok).toBe(true);
+    expect(child.calls).toEqual(["get_state"]);
+  });
+  it("keeps narration separate and reports compression and safe tool targets", async () => {
+    const {host}=await startHost({events:[
+      {type:"message_update",assistantMessageEvent:{type:"text_delta",delta:"checking"}},
+      {type:"message_end",message:{role:"assistant",stopReason:"toolUse"}},
+      {type:"tool_execution_start",toolName:"edit",toolCallId:"edit",args:{path:"/private/sample.lua",newText:"private content"}},
+      {type:"tool_execution_end",toolCallId:"edit",isError:true},
+      {type:"tool_execution_start",toolName:"bash",toolCallId:"cmd",args:{command:"python3 script.py --token private"}},
+      {type:"tool_execution_end",toolCallId:"cmd"},
+      {type:"compaction_start",reason:"threshold"},
+      {type:"compaction_end",aborted:false,result:{summary:"private summary"}},
+    ]});
+    const progress=[];
+    const result=await streamPrompt(host.promptUrl,{scope:scopes,message:"hello"},async e=>progress.push(e));
+    expect(result.text).toBe("Test reply");
+    expect(result.steps.slice(0,4)).toMatchObject([
+      {kind:"text",text:"checking"}, {kind:"tool",target:"sample.lua",failed:true},
+      {kind:"tool",target:"python3"}, {kind:"compaction",complete:true,failed:false},
+    ]);
+    expect(progress.some(e=>e.steps?.some(s=>s.kind==="compaction"&&!s.complete))).toBe(true);
+    expect(JSON.stringify(progress)).not.toContain("private");
+  });
+
   it("streams a reply and persists the private Pi session mapping",async()=>{
     const {host,child,agent,sessions}=await startHost();
     const path=join(sessions,'测试 #1.wav');
@@ -115,8 +161,8 @@ describe("Studio private conversation lifecycle",()=>{
     expect(sessionFile.startsWith(sessions+"/")).toBe(true);
     await expect(stat(sessionFile)).resolves.toBeTruthy();
     expect(child.calls).toEqual(["new_session","get_state","prompt","get_last_assistant_text"]);
-    expect(child.prompts[0]).toContain(JSON.stringify({project:"Studio-LAB.RPP",window:"project-a",conversation:"thread-a"}));
-    expect(child.prompts[0]).toContain("切换工程不会切换这条对话");
+    expect(child.prompts[0]).toContain(JSON.stringify({active_project:"Studio-LAB.RPP"}));
+    expect(child.prompts[0]).toContain("对话不绑定工程，切换工程不会切换对话");
     expect(child.prompts[0].split(JSON.stringify(path))).toHaveLength(2);
     expect(child.prompts[0]).not.toContain("no-file-content");
   });
@@ -128,7 +174,7 @@ describe("Studio private conversation lifecycle",()=>{
     expect(child.calls).toContain("prompt");
     await expect(cancelPrompt(host.promptUrl,scopes)).resolves.toMatchObject({ok:true,cancelled:true});
     await expect(reply).resolves.toMatchObject({ok:false,cancelled:true,text:"回复已停止。"});
-    expect(child.calls).toContain("clear_queue");
+    expect(child.calls).not.toContain("clear_queue");
     expect(child.calls).toContain("abort");
   });
   it("can cancel a queued conversation without aborting the active conversation",async()=>{
@@ -143,6 +189,19 @@ describe("Studio private conversation lifecycle",()=>{
     await expect(first).resolves.toMatchObject({cancelled:true});
     await expect(second).resolves.toMatchObject({cancelled:true});
     expect(child.calls.filter(call=>call==="prompt")).toHaveLength(1);
+  });
+
+  it("binds approval cards to their originating turn and clears them on stop", async () => {
+    const {host,child} = await startHost({finishPrompt:false});
+    const reply = streamPrompt(host.promptUrl,{scope:scopes,message:"edit"},async()=>{});
+    for (let i=0; i<100 && !child.calls.includes("prompt"); i++) await new Promise(resolve=>setTimeout(resolve,5));
+    child.stdout.write(JSON.stringify({type:"extension_ui_request",id:"edit-1",method:"confirm"})+"\n");
+    const pending = async () => (await (await fetch(host.promptUrl.replace(/\/prompt$/, "/permissions/pending"))).json()).pending;
+    await vi.waitFor(async () => expect(await pending()).toMatchObject({thread:scopes.thread,turn:scopes.turn}));
+    expect(await cancelPrompt(host.promptUrl,scopes)).toMatchObject({cancelled:true});
+    expect(await reply).toMatchObject({cancelled:true});
+    expect(await pending()).toBeNull();
+    expect(child.calls).toContain("extension_ui_response");
   });
 
   it("surfaces and answers Pi tool approvals through the local panel endpoints",async()=>{

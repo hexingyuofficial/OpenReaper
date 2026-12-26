@@ -59,6 +59,13 @@ async function main() {
   }
 
   const piEnv = buildPiProcessEnv({ env, layout });
+  if (installRoot && !env.LAB_ROOT && !env.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR) {
+    piEnv.OPENREAPER_INSTALL_ROOT = installRoot;
+    piEnv.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR = path.join(installRoot, "session", "transport");
+    piEnv.OPENREAPER_ARTIFACT_ROOT ||= path.join(installRoot, "session", "artifacts");
+    piEnv.OPENREAPER_PROJECT_INDEX_STATE_ROOT ||= path.join(installRoot, "session", "state");
+    piEnv.OPENREAPER_LIVE_BRIDGE_OWNER ||= "openreaper-alpha";
+  }
   const log = (message) => process.stderr.write(`${message}\n`);
   const piCwd = env.OPENREAPER_STUDIO_PI_CWD?.trim() || plan.cwd;
   if (piCwd) {

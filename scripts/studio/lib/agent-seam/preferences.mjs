@@ -1,3 +1,4 @@
+import { modelFailure } from "./model-failure.mjs";
 import { readFile, mkdir, chmod } from "node:fs/promises";
 import path from "node:path";
 import { publishResponse } from "./read-payload.mjs";
@@ -51,6 +52,7 @@ export async function preferences(dir, request, privateDir) {
   const { action, provider, model, level } = request;
   const existing = Object.hasOwn(providers, provider) ? providers[provider] : null;
   let restart = false;
+  let removed = false;
   if (action === "provider" || action === "catalog" || action === "test") {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(provider || "") || provider in Object.prototype) {
       return fail("名称仅支持英文、数字、下划线和短横线。");
@@ -73,7 +75,7 @@ export async function preferences(dir, request, privateDir) {
       const result = await requestModel({ api: request.api, baseUrl: base, apiKey: modelCredential(apiKey),
         model: testModel, question: "只回复 OK。", timeoutMs: 60_000 });
       return result.ok ? { ok: true, tested: true, text: "模型请求已通过。", elapsed_ms: result.elapsed_ms }
-        : fail(result.error.message);
+        : fail(result.error.http_status ? modelFailure({ provider, model: testModel, status: result.error.http_status }).text : result.error.message);
     }
     if (action === "catalog") {
       if (typeof apiKey !== "string" || apiKey.startsWith("!") || Object.hasOwn(process.env, apiKey)) {
@@ -105,20 +107,34 @@ export async function preferences(dir, request, privateDir) {
       Object.assign(prefs, {defaultProvider: provider, defaultModel: models[0].id, defaultThinkingLevel: minimumThinking(models[0].id)});
       await publishResponse(prefsPath, prefs);
     }
+  } else if (action === "remove_provider") {
+    if (typeof provider !== "string" || !Object.hasOwn(providers, provider)) return fail("模型提供商不存在或配置已变化。");
+    if (prefs.defaultProvider === provider) return fail("请先切换对话模型，再删除当前提供商。");
+    if (prefs.openreaperAudio?.provider === provider) return fail("请先关闭或切换听音模型，再删除此提供商。");
+    delete providers[provider];
+    await publishResponse(modelsPath, config);
+    restart = true; removed = true;
   } else if (action === "save") {
     const choice = existing?.models?.find(m => m.id === model);
     if (!choice || !levels.includes(level) || (!choice.reasoning && minimumThinking(model) === "off" && level !== "off")) {
       return fail("请核对模型和思考强度。");
+    }
+    if (request.permissionMode !== undefined && !["full", "workspace", "ask"].includes(request.permissionMode)) {
+      return fail("请选择有效的 Agent 权限模式。");
     }
     if (Object.hasOwn(request, "audio")) {
       if (request.audio && !audioChoice(providers, request.audio)) return fail("请核对听音模型和协议。");
       prefs.openreaperAudio = request.audio || null;
     }
     Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: thinkingLevel(model, level)});
+    if (request.permissionMode !== undefined) prefs.openreaperPermissionMode = request.permissionMode;
     await publishResponse(prefsPath, prefs);
   } else if (action === "permission") {
     if (!["full", "workspace", "ask"].includes(request.permissionMode)) return fail("请选择有效的 Agent 权限模式。");
     prefs.openreaperPermissionMode = request.permissionMode;
+    await publishResponse(prefsPath, prefs);
+  } else if (action === "computer_use") {
+    prefs.openreaperComputerUse = { enabled: request.enabled === true };
     await publishResponse(prefsPath, prefs);
   } else if (action === "test_audio") {
     const selected = audioChoice(providers, request.audio);
@@ -131,7 +147,7 @@ export async function preferences(dir, request, privateDir) {
       text: (result.model_reported_audio_received ? "模型确认收到音频。" : "模型已返回，但未确认收到音频。") + result.text,
       elapsed_ms: result.elapsed_ms }
       : fail(result.error.message);
-  } else if (action !== "load") return fail("设置操作无效。");
+  } else if (action !== "load" && action !== "diagnose") return fail("设置操作无效。");
 
   const entries = Object.entries(providers).map(([id, p]) => ({
     id, api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl, p.api) ?? "",
@@ -143,11 +159,22 @@ export async function preferences(dir, request, privateDir) {
   }));
   const models = entries.flatMap(p => p.models.map(m => ({...m, provider: p.id})));
   const choice = models.find(m => m.provider === prefs.defaultProvider && m.id === prefs.defaultModel) ?? models[0];
-  return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels,
+  if (action === "diagnose") {
+    if (!choice) return fail("Pi 正常，请先配置对话模型。");
+    const p = providers[choice.provider], m = p.models.find(item => item.id === choice.id);
+    const result = await requestModel({ api: m.api || p.api, baseUrl: m.baseUrl || p.baseUrl,
+      model: m.id, apiKey: modelCredential(p.apiKey), headers: { ...p.headers, ...m.headers },
+      question: "只回复 OK。", timeoutMs: 60000 });
+    return result.ok ? { ok: true, tested: true, text: `工程上下文、Pi 和 ${m.id} 测试通过（${result.elapsed_ms} ms）。` }
+      : fail("Pi 正常，模型测试失败：" + (result.error.http_status
+        ? modelFailure({ provider: choice.provider, model: m.id, status: result.error.http_status }).text : result.error.message));
+  }
+  return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels, removed,
     level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
     audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false,
     permissionMode: ["full", "workspace", "ask"].includes(prefs.openreaperPermissionMode)
-      ? prefs.openreaperPermissionMode : "full" };
+      ? prefs.openreaperPermissionMode : "full",
+    computerUseEnabled: prefs.openreaperComputerUse?.enabled !== false };
 }
 
 function audioChoice(providers, choice) {

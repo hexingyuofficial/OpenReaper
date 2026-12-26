@@ -12,20 +12,55 @@
 import {
   TOOL_NAMES,
   executePing,
+  executeRestartBridge,
   executeGetState,
   executeListTemplates,
   executeListRecipes,
   executeCallTemplate,
+  executeDspAnalysis,
   executeCaptureVideoFrames,
   proposeEdit,
   requestUndo,
 } from "./tools.mjs";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
+import { getBridgeClient } from "./kernel.mjs";
 import { registerStudioWebTools } from "./web-extension.mjs";
+import { registerComputerUseTools } from "./computer-use.mjs";
+import { rankMemories, readMemories, rememberToolResult } from "./memory.mjs";
 
 export { TOOL_NAMES };
 export const OPENREAPER_PING_TOOL_NAME = TOOL_NAMES.ping;
+
+const REQUIRED_DISCOVERY_TOOLS = Object.freeze([
+  TOOL_NAMES.ping,
+  ...(!process.env.LAB_ROOT ? [TOOL_NAMES.restartBridge] : []),
+  TOOL_NAMES.getState,
+  TOOL_NAMES.listTemplates,
+  TOOL_NAMES.listRecipes,
+  TOOL_NAMES.callTemplate,
+  TOOL_NAMES.dspAnalysis,
+  TOOL_NAMES.videoFrames,
+  "search",
+  "fetch",
+]);
+
+export function inspectOpenReaperToolRegistration(toolNames, { studioScope = false } = {}) {
+  const discovered = new Set((Array.isArray(toolNames) ? toolNames : [])
+    .filter((name) => typeof name === "string"));
+  const required = studioScope
+    ? [...REQUIRED_DISCOVERY_TOOLS, TOOL_NAMES.undo, "openreaper_propose_edit"]
+    : [...REQUIRED_DISCOVERY_TOOLS];
+  const missing = required.filter((name) => !discovered.has(name));
+  const computerUseCount = [...discovered].filter((name) => name.startsWith("openreaper_computer_")).length;
+  return {
+    ok: missing.length === 0,
+    requiredCount: required.length,
+    discoveredCount: discovered.size,
+    computerUseCount,
+    missing,
+  };
+}
 
 const EMPTY_OBJECT_SCHEMA = {
   type: "object",
@@ -81,6 +116,37 @@ async function schemas() {
         idempotency_key: Type.Optional(Type.String()),
         listening_question: Type.Optional(Type.String()),
       }),
+      dspAnalysis: Type.Object({
+        source: Type.Optional(Type.String()),
+        file_path: Type.Optional(Type.String()),
+        seconds: Type.Optional(Type.Number()),
+        offset_seconds: Type.Optional(Type.Number()),
+        take_ref: Type.Optional(Type.String()),
+        item_refs: Type.Optional(Type.Array(Type.String())),
+        profile: Type.Optional(Type.String()),
+        start_seconds: Type.Optional(Type.Number()),
+        end_seconds: Type.Optional(Type.Number()),
+        max_seconds: Type.Optional(Type.Number()),
+        limit: Type.Optional(Type.Number()),
+      }),
+      videoFrames: Type.Object({
+        attachment_path: Type.Optional(Type.String()),
+        time_base: Type.Optional(Type.String()),
+        take_ref: Type.Optional(Type.String()),
+        times_seconds: Type.Optional(Type.Array(Type.Number())),
+        start_seconds: Type.Optional(Type.Number()),
+        end_seconds: Type.Optional(Type.Number()),
+        sample_count: Type.Optional(Type.Number()),
+        layout: Type.Optional(Type.String()),
+        audio_plot: Type.Optional(Type.Boolean()),
+        audio_layout: Type.Optional(Type.String()),
+        interval_seconds: Type.Optional(Type.Number()),
+        page: Type.Optional(Type.Number()),
+        page_count: Type.Optional(Type.Number()),
+        detail_indices: Type.Optional(Type.Array(Type.Number())),
+        analysis: Type.Optional(Type.String()),
+        question: Type.Optional(Type.String()),
+      }),
     };
   }
   return {
@@ -132,10 +198,70 @@ async function schemas() {
       },
       additionalProperties: false,
     },
+    dspAnalysis: {
+      type: "object",
+      properties: {
+        source: { type: "string", enum: ["recent_master", "midi_playback", "file", "items", "track"] },
+        file_path: { type: "string" },
+        seconds: { type: "number", minimum: 0.25, maximum: 3 },
+        offset_seconds: { type: "number", minimum: 0, maximum: 29.75 },
+        take_ref: { type: "string" },
+        item_refs: { type: "array", items: { type: "string" }, maxItems: 128 },
+        profile: { type: "string", enum: ["quick", "audio", "timing", "full"] },
+        start_seconds: { type: "number", minimum: 0 },
+        end_seconds: { type: "number", minimum: 0 },
+        max_seconds: { type: "number", minimum: 0.25, maximum: 120 },
+        limit: { type: "number", minimum: 1, maximum: 128 },
+      },
+      additionalProperties: false,
+    },
+    videoFrames: {
+      type: "object",
+      properties: {
+        attachment_path: { type: "string", maxLength: 4096 },
+        time_base: { type: "string", enum: ["timeline", "source"] },
+        take_ref: { type: "string", maxLength: 512 },
+        times_seconds: { type: "array", items: { type: "number", minimum: 0, maximum: 86400 }, minItems: 1, maxItems: 20 },
+        start_seconds: { type: "number", minimum: 0, maximum: 86400 },
+        end_seconds: { type: "number", minimum: 0, maximum: 86400 },
+        sample_count: { type: "integer", minimum: 1, maximum: 144 },
+        layout: { type: "string", enum: ["sheet", "separate", "sheet_with_details", "dense"] },
+        audio_plot: { type: "boolean" },
+        audio_layout: { type: "string", enum: ["combined", "separate", "audio_only"] },
+        interval_seconds: { type: "number", exclusiveMinimum: 0 },
+        page: { type: "integer", minimum: 1 },
+        page_count: { type: "integer", minimum: 1, maximum: 3 },
+        detail_indices: { type: "array", items: { type: "integer", minimum: 1, maximum: 20 }, maxItems: 4 },
+        analysis: { type: "string", enum: ["frames", "auto", "native"] },
+        question: { type: "string", maxLength: 3000 },
+      },
+      additionalProperties: false,
+    },
   };
 }
 
 export async function createOpenReaperExtension(pi) {
+  const agentDirForMemory = process.env.PI_CODING_AGENT_DIR;
+  if (agentDirForMemory && typeof pi.on === "function") {
+    const memoryFile = path.join(agentDirForMemory, "openreaper-memory.jsonl");
+    pi.on("before_agent_start", async (event) => {
+      const prompt = typeof event?.prompt === "string" ? event.prompt : "";
+      if (!prompt) return;
+      try {
+        const matches = rankMemories(await readMemories(memoryFile), prompt, 3);
+        if (!matches.length) return;
+        const memoryText = matches.map((row, index) => `${index + 1}. ${row.action} — ${row.note ?? ""}`).join("\n");
+        const addition = `\n\nRelevant OpenReaper operation memories (past outcomes; verify current project state before applying):\n${memoryText}`;
+        return { systemPrompt: `${event.systemPrompt ?? ""}${addition}` };
+      } catch (error) {
+        console.warn(`[OpenReaper] memory recall failed: ${error.message}`);
+      }
+    });
+    pi.on("tool_result", async (event) => {
+      try { await rememberToolResult(memoryFile, event); }
+      catch (error) { console.warn(`[OpenReaper] memory write failed: ${error.message}`); }
+    });
+  }
   const s = await schemas();
   pi.registerTool({
     name: TOOL_NAMES.ping,
@@ -145,6 +271,18 @@ export async function createOpenReaperExtension(pi) {
     parameters: s.ping,
     execute: executePing,
   });
+  if (!process.env.LAB_ROOT) pi.registerTool({
+    name: TOOL_NAMES.restartBridge,
+    label: "恢复 REAPER 连接",
+    description: "When the Bridge is unavailable, call once to reconnect and verify its heartbeat. Retry the read after success. Never repeat an uncertain write.",
+    parameters: EMPTY_OBJECT_SCHEMA,
+    execute: executeRestartBridge,
+  });
+  try {
+    await registerComputerUseTools(pi);
+  } catch (error) {
+    console.warn(`[OpenReaper] agent-desktop Computer Use unavailable: ${error.message}`);
+  }
   pi.registerTool({
     name: TOOL_NAMES.getState,
     label: "OpenReaper Get State",
@@ -197,77 +335,125 @@ export async function createOpenReaperExtension(pi) {
     execute: executeCallTemplate,
   });
   pi.registerTool({
+    name: TOOL_NAMES.dspAnalysis,
+    label: "OpenReaper DSP Analysis",
+    description: "Read-only DSP fallback. Analyze recent Master audio, MIDI playback, one audio file, or selected/exact Item batches. For per-track analysis pass the Item refs belonging to that track. Returns RMS, peak, true-peak approximation, clipping, silence, stereo correlation, spectrum bands, and bounded 1-second segments.",
+    parameters: s.dspAnalysis,
+    execute: executeDspAnalysis,
+  });
+  pi.registerTool({
     name: TOOL_NAMES.videoFrames,
     label: "OpenReaper Video Frames",
-    description: "Vision only. Read 1–4 JPEG frames in memory. Use take_ref from the selected clip or read_item_summary with project seconds, or attachment_path from this message with source seconds. Requires FFmpeg.",
-    parameters: {
-      type: "object", additionalProperties: false,
-      properties: {
-        attachment_path: { type:"string", maxLength:4096 },
-        time_base: { type:"string", enum:["timeline","source"] },
-        take_ref: { type: "string", description:"Use empty string for attachments.", maxLength: 512 },
-        times_seconds: { type: "array", items: { type: "number", minimum: 0, maximum: 86400 }, minItems: 1, maxItems: 4 },
-      },
-    },
+    description: "Read video directly from a REAPER Take or current attachment. By default, if native video analysis is unavailable, sample 10 frames across the clip and return one timestamp-mapped contact sheet. To inspect a short event, pass start_seconds/end_seconds and sample_count (1–20); for a Take these are project timeline seconds unless time_base=source. Use analysis=frames to force frame inspection. layout=sheet returns one compact overview, separate returns full-size sampled frames, and sheet_with_details returns the overview plus full-size frames chosen by 1-based detail_indices (up to 4). dense: 100 cells per sheet (up to 144), interval_seconds for paging. audio_plot adds waveform and spectrum.",
+    parameters: s.videoFrames,
     execute: executeCaptureVideoFrames,
   });
   registerStudioWebTools(pi);
 
+  // Report what Pi actually registered, rather than treating slash-command
+  // discovery as evidence that callable tools are present.
+  if (typeof pi.getAllTools === "function") {
+    try {
+      const report = inspectOpenReaperToolRegistration(
+        pi.getAllTools().map((tool) => tool.name),
+        { studioScope: hasStudioScope },
+      );
+      if (report.ok) {
+        console.info(
+          `[OpenReaper] tool discovery ok required=${report.requiredCount} ` +
+            `registered=${report.discoveredCount} computer_use=${report.computerUseCount}`,
+        );
+      } else {
+        console.warn(
+          `[OpenReaper] tool discovery incomplete missing=${report.missing.join(",")} ` +
+            `registered=${report.discoveredCount}`,
+        );
+      }
+    } catch (error) {
+      console.warn(`[OpenReaper] tool discovery inspection failed: ${error.message}`);
+    }
+  }
+
   // Pi built-ins intentionally run as the current macOS user. Studio exposes
   // three explicit policies; workspace mode is a path gate plus no shell,
-  // while ask mode routes each tool call through the REAPER panel's approval UI.
+  // while ask mode confirms changes and unknown operations in the panel.
   if (typeof pi.on === "function" && typeof pi.getAllTools === "function" && typeof pi.setActiveTools === "function") {
     const agentDir = process.env.PI_CODING_AGENT_DIR;
     const workspaceRoot = await realpath(process.cwd()).catch(() => path.resolve(process.cwd()));
     const fileTools = new Set(["read", "edit", "write", "grep", "find", "ls"]);
-    const safeWorkspacePath = async (raw) => {
-    if (typeof raw !== "string" || !raw.trim()) return false;
-    const target = path.resolve(workspaceRoot, raw);
-    if (target !== workspaceRoot && !target.startsWith(workspaceRoot + path.sep)) return false;
-    let probe = target;
-    while (true) {
+    const safeAskTools = new Set([
+      "read", "grep", "find", "ls", "search", "fetch",
+      TOOL_NAMES.ping, TOOL_NAMES.getState, TOOL_NAMES.listTemplates,
+      TOOL_NAMES.listRecipes, TOOL_NAMES.videoFrames,
+      TOOL_NAMES.dspAnalysis,
+      // Proposals are inert until the panel confirms the exact selected edits.
+      "openreaper_propose_edit",
+    ]);
+    async function readOnlyCall({ toolName, input }) {
+      if (safeAskTools.has(toolName)) return true;
+      const id = input?.id || input?.name;
+      if (toolName !== TOOL_NAMES.callTemplate || typeof id !== "string" || !id) return false;
+      // Consult the same local registry as executeCallTemplate. A name or a
+      // caller-supplied risk field cannot establish that an operation is a read.
       try {
-        const actual = await realpath(probe);
-        return actual === workspaceRoot || actual.startsWith(workspaceRoot + path.sep);
-      } catch (error) {
-        if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") return false;
-        const parent = path.dirname(probe);
-        if (parent === probe) return false;
-        probe = parent;
+        const { kernel, registry } = await getBridgeClient();
+        if (kernel.mode !== "practical") return registry.get(id)?.risk === "read";
+        const catalog = await kernel.listTemplates({ ids: [id] });
+        const row = catalog.result?.templates?.find(t => t.id === id);
+        return catalog.ok && row?.risk === "read" && !row.needs_confirmation;
+      } catch {
+        return false;
       }
     }
+    const safeWorkspacePath = async (raw) => {
+      if (typeof raw !== "string" || !raw.trim()) return false;
+      const target = path.resolve(workspaceRoot, raw);
+      if (target !== workspaceRoot && !target.startsWith(workspaceRoot + path.sep)) return false;
+      let probe = target;
+      while (true) {
+        try {
+          const actual = await realpath(probe);
+          return actual === workspaceRoot || actual.startsWith(workspaceRoot + path.sep);
+        } catch (error) {
+          if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") return false;
+          const parent = path.dirname(probe);
+          if (parent === probe) return false;
+          probe = parent;
+        }
+      }
     };
     const getMode = async () => {
-    if (!agentDir) return "full";
-    try {
-      const settings = JSON.parse(await readFile(path.join(agentDir, "settings.json"), "utf8"));
-      return ["full", "workspace", "ask"].includes(settings.openreaperPermissionMode)
-        ? settings.openreaperPermissionMode : "full";
-    } catch { return "full"; }
+      if (!agentDir) return "full";
+      try {
+        const settings = JSON.parse(await readFile(path.join(agentDir, "settings.json"), "utf8"));
+        return ["full", "workspace", "ask"].includes(settings.openreaperPermissionMode)
+          ? settings.openreaperPermissionMode : "full";
+      } catch { return "full"; }
     };
     const activateTools = async () => {
-    const all = pi.getAllTools().map((tool) => tool.name);
-    const mode = await getMode();
-    pi.setActiveTools(mode === "workspace" ? all.filter((name) => name !== "bash") : all);
+      const all = pi.getAllTools().map((tool) => tool.name);
+      const mode = await getMode();
+      pi.setActiveTools(mode === "workspace" ? all.filter((name) => name !== "bash") : all);
     };
     pi.on("session_start", activateTools);
     pi.on("turn_start", activateTools);
     pi.on("tool_call", async (event, ctx) => {
-    const mode = await getMode();
-    if (mode === "full") return;
-    if (mode === "workspace") {
-      if (event.toolName === "bash") return { block: true, reason: "工作区模式禁用 Shell；如需完整本机访问，请在设置切换权限模式。" };
-      if (fileTools.has(event.toolName)) {
-        const target = event.input?.path;
-        if (target !== undefined && !(await safeWorkspacePath(target))) {
-          return { block: true, reason: "工作区模式只允许访问 Studio 工作区内的文件。" };
+      const mode = await getMode();
+      if (mode === "full") return;
+      if (mode === "ask" && await readOnlyCall(event)) return;
+      if (mode === "workspace") {
+        if (event.toolName === "bash") return { block: true, reason: "工作区模式禁用 Shell；如需完整本机访问，请在设置切换权限模式。" };
+        if (fileTools.has(event.toolName)) {
+          const target = event.input?.path;
+          if (target !== undefined && !(await safeWorkspacePath(target))) {
+            return { block: true, reason: "工作区模式只允许访问 Studio 工作区内的文件。" };
+          }
         }
+        return;
       }
-      return;
-    }
-    const detail = JSON.stringify(event.input ?? {}).slice(0, 420);
-    const allowed = await ctx.ui.confirm("允许 Agent 调用工具？", `${event.toolName}\n${detail}`);
-    if (!allowed) return { block: true, reason: "用户拒绝了这次工具调用。" };
+      const detail = JSON.stringify(event.input ?? {}).slice(0, 420);
+      const allowed = await ctx.ui.confirm("允许 Agent 调用工具？", `${event.toolName}\n${detail}`);
+      if (!allowed) return { block: true, reason: "用户拒绝了这次工具调用。" };
     });
   }
 }

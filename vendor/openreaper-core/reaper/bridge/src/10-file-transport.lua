@@ -10,7 +10,7 @@ local function path_join(base, child)
   return base .. separator .. child
 end
 
-local TRANSPORT_DIR = non_empty(os.getenv(TRANSPORT_ENV))
+local TRANSPORT_DIR = configured_value(TRANSPORT_ENV, "__OPENREAPER_DEFAULT_TRANSPORT_DIR")
 local REQUESTS_DIR = TRANSPORT_DIR and path_join(TRANSPORT_DIR, "requests") or nil
 local RESULTS_DIR = TRANSPORT_DIR and path_join(TRANSPORT_DIR, "results") or nil
 local CLAIMS_DIR = TRANSPORT_DIR and path_join(TRANSPORT_DIR, "claims") or nil

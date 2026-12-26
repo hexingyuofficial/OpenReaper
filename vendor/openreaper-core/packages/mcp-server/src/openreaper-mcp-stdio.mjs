@@ -60,6 +60,7 @@ import { EXECUTION_DEADLINE_MAX_MS } from "../../core/src/execution-deadline-v1.
 import {
   createExecutableRecipeRevisionStore,
 } from "../../core/src/executable-recipe-revision-store-v1.mjs";
+import { restartOpenReaperBridge } from "./bridge-restart-v1.mjs";
 import {
   ALPHA3_45_OFFICIAL_EXECUTABLE_RECIPE_IDS,
   createAlpha345CombinedExecutableRecipeStore,
@@ -194,6 +195,16 @@ async function main() {
         next_action: pingNextAction(runtimeReadiness.bridge),
         });
       });
+    },
+  );
+
+  server.tool(
+    "restart_bridge",
+    "Recover the local OpenReaper Bridge when ping reports it is unavailable. This may start the installed OpenReaper runtime/REAPER process. It is safe to call when already healthy and confirms recovery with a fresh Bridge heartbeat.",
+    {},
+    async () => {
+      const result = await restartOpenReaperBridge({ env: process.env });
+      return jsonToolResult(result, result?.ok === false);
     },
   );
 

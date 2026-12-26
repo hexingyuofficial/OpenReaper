@@ -12,7 +12,10 @@ export async function streamPrompt(url, raw, onProgress) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...request, scope, stream: true }),
   });
-  if (!res.ok || !res.body) throw new Error("Studio connection failed");
+  if (!res.ok || !res.body) {
+    const failure = await res.json().catch(() => null);
+    return { ok: false, code: failure?.code, text: `本机 Pi 服务返回 HTTP ${res.status}：${failure?.text || "请求失败。"}` };
+  }
   let buffer = "", text = "", steps = [], next = 0;
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
     buffer += chunk;
@@ -20,8 +23,8 @@ export async function streamPrompt(url, raw, onProgress) {
     while ((split = buffer.indexOf("\n")) >= 0) {
       const event = JSON.parse(buffer.slice(0, split));
       buffer = buffer.slice(split + 1);
-      if (event.type === "error") return { ok: false, code: event.code, text: event.text };
-      if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text };
+      if (event.type === "error") return { ok: false, code: event.code, text: event.text, partial: text, steps };
+      if (event.type === "cancelled") return { ok: false, cancelled: true, text: event.text, steps, partial: text };
       if (event.type === "done") return { ...event, mode: "http_rpc" };
       if (event.type === "steps") {
         steps = Array.isArray(event.steps) ? event.steps : steps;

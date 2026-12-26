@@ -17,7 +17,7 @@
     self.task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
     self.task.arguments=@[@"-B", settings[@"LabScript"], @"launch"];
     self.task.currentDirectoryURL=[NSURL fileURLWithPath:root];
-    self.task.environment=@{@"HOME":NSHomeDirectory(),@"PATH":settings[@"LabPath"], @"LAB_IMGUI":settings[@"LabImGui"],@"LANG":@"en_US.UTF-8"};
+    self.task.environment=@{@"HOME":NSHomeDirectory(),@"PATH":settings[@"LabPath"], @"LAB_WEBAPI":settings[@"LabWebAPI"],@"LANG":@"en_US.UTF-8"};
     NSString *log=[root stringByAppendingPathComponent:[@"evidence/" stringByAppendingString:NSUUID.UUID.UUIDString]];
     [[NSFileManager defaultManager] createFileAtPath:log contents:nil attributes:@{NSFilePosixPermissions:@0600}];
     NSFileHandle *out=[NSFileHandle fileHandleForWritingAtPath:log];

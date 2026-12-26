@@ -307,7 +307,7 @@ describe("packaged openreaper-start dialog observer", () => {
     expect(source).toMatch(/There is no unique-Cancel \/ AX dismiss/);
   });
 
-  it("allowlists the OpenReaper Studio ReaImGui face before unknown-dialog classification", () => {
+  it("allowlists the OpenReaper Studio WebView before unknown-dialog classification", () => {
     const observer = extractAppleScriptObserver(source);
     const body = extractAppleScriptObserverBody(source);
     const faceAt = body.indexOf('if windowTitle is "OpenReaper Studio" then');
@@ -335,19 +335,10 @@ describe("packaged openreaper-start dialog observer", () => {
     expect(classifier).not.toMatch(/\blocal status=/);
     expect(source).not.toMatch(/blocked_unknown_dialog:title=OpenReaper Studio/);
     expect(stripAppleScriptComments(source)).not.toMatch(/\bnext repeat\b/);
-    const face = readFileSync(
-      path.join(repoRoot, "scripts/studio/reaper/dialog/ui_face.lua"),
-      "utf8",
-    );
-    const skin = readFileSync(
-      path.join(repoRoot, "scripts/studio/reaper/dialog/studio_skin.lua"),
-      "utf8",
-    );
-    expect(face).toContain("skin.layout.title");
-    expect(face).toContain('ImGui_Begin(ctx, skin.layout.title');
+    const html = readFileSync(path.join(repoRoot, "scripts/studio/reaper/dialog/web/index.html"), "utf8");
     for (const title of STUDIO_FACE_SAFE_WINDOW_TITLES) {
       expect(body).toContain(`if windowTitle is "${title}" then`);
-      expect(skin).toContain(`title = "${title}"`);
+      expect(html).toContain(`<title>${title}</title>`);
       expect(runShellClassifier(classifier, "soft", `blocked_unknown_dialog:title=${title}`)).toBe(0);
       expect(runShellClassifier(classifier, "strict", `blocked_unknown_dialog:title=${title}`)).toBe(1);
     }

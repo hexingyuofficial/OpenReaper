@@ -8,6 +8,7 @@ import {
   OPENREAPER_PING_TOOL_NAME,
   TOOL_NAMES,
   createOpenReaperExtension,
+  inspectOpenReaperToolRegistration,
 } from "../../../packages/pi-extension-openreaper/openreaper-extension.mjs";
 import {
   denyAudioAssetFileMutation,
@@ -39,15 +40,28 @@ afterEach(() => {
 });
 
 describe("OpenReaper Pi extension tools", () => {
+  it("exposes restart_bridge in Studio sessions without requiring a working project or queue", async () => {
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", "/missing/studio.scope");
+    vi.stubEnv("LAB_ROOT", "");
+    const tools = [];
+    await createOpenReaperExtension({ registerTool: tool => tools.push(tool) });
+    expect(tools.find(tool => tool.name === "restart_bridge")?.execute).toBeTypeOf("function");
+    vi.stubEnv("LAB_ROOT", "/isolated/lab");
+    const lab = [];
+    await createOpenReaperExtension({ registerTool: tool => lab.push(tool.name) });
+    expect(lab).not.toContain("restart_bridge");
+  });
   it("registers ping, get_state, list_*, and call_template", async () => {
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", "");
     const tools = [];
     await createOpenReaperExtension({
       registerTool(def) {
         tools.push(def);
       },
     });
-    expect(tools.map((t) => t.name).sort()).toEqual(
-      [
+    const names = tools.map((t) => t.name).sort();
+    expect(names).toEqual(
+      expect.arrayContaining([
         "fetch",
         TOOL_NAMES.callTemplate,
         TOOL_NAMES.getState,
@@ -55,11 +69,39 @@ describe("OpenReaper Pi extension tools", () => {
         TOOL_NAMES.listTemplates,
         TOOL_NAMES.ping,
         "search",
+        TOOL_NAMES.dspAnalysis,
         TOOL_NAMES.videoFrames,
-      ].sort(),
+      ]),
     );
+    expect(names).toContain("openreaper_computer_desktop_snapshot");
     expect(OPENREAPER_PING_TOOL_NAME).toBe("openreaper_ping");
     expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["search", "fetch"]));
+    expect(new Set(names).size).toBe(names.length);
+    expect(inspectOpenReaperToolRegistration(names)).toMatchObject({
+      ok: true,
+      requiredCount: 10,
+      missing: [],
+    });
+  });
+
+  it("diagnoses missing runtime tools and includes Studio-scoped tools in the required set", () => {
+    const report = inspectOpenReaperToolRegistration([
+      TOOL_NAMES.ping,
+      TOOL_NAMES.restartBridge,
+      TOOL_NAMES.getState,
+      TOOL_NAMES.listTemplates,
+      TOOL_NAMES.listRecipes,
+      TOOL_NAMES.callTemplate,
+      TOOL_NAMES.dspAnalysis,
+      TOOL_NAMES.videoFrames,
+      "search",
+      "fetch",
+    ], { studioScope: true });
+    expect(report).toMatchObject({
+      ok: false,
+      requiredCount: 12,
+      missing: [TOOL_NAMES.undo, "openreaper_propose_edit"],
+    });
   });
 
   it("routes common short Chinese media-library phrases to the asset Macro", () => {
@@ -93,6 +135,52 @@ describe("OpenReaper Pi extension tools", () => {
       const deniedAsk = await handlers.tool_call({ toolName: "read", input: { path: "README.md" } }, { ui: { confirm: async () => false } });
       // Workspace mode permits paths inside the work tree.
       expect(deniedAsk).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("only asks for changes, shell and unclassified tools in ask mode", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "or-ask-"));
+    vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", "");
+    vi.stubEnv("PI_CODING_AGENT_DIR", dir);
+    const handlers = {};
+    const registered = [];
+    const confirm = vi.fn(async () => false);
+    const rows = [
+      {id:"template.project.read_summary",risk:"read",needs_confirmation:false},
+      {id:"template.analysis.listen_recent_audio",risk:"read",needs_confirmation:false},
+      {id:"template.tracks.rename_track",risk:"write",needs_confirmation:true},
+      {id:"template.project.read_confirm",risk:"read",needs_confirmation:true},
+    ];
+    setBridgeClientForTests({ kernel: { mode:"practical", async listTemplates({ids}) {
+      return {ok:true,result:{templates:rows.filter(t => ids.includes(t.id))}};
+    } } });
+    const call = (toolName, input = {}) => handlers.tool_call({ toolName, input }, { ui: { confirm } });
+    try {
+      await writeFile(path.join(dir, "settings.json"), JSON.stringify({ openreaperPermissionMode: "ask" }));
+      await createOpenReaperExtension({
+        registerTool(tool) { registered.push(tool); },
+        on(name, fn) { handlers[name] = fn; },
+        getAllTools: () => [...registered, ...["read", "bash", "edit", "write", "grep", "find", "ls"].map(name => ({ name }))],
+        setActiveTools() {},
+      });
+      for (const name of ["read", "grep", "find", "ls", "search", "fetch", TOOL_NAMES.getState,
+        TOOL_NAMES.ping, TOOL_NAMES.videoFrames, TOOL_NAMES.listTemplates, TOOL_NAMES.listRecipes, "openreaper_propose_edit"]) {
+        expect(await call(name)).toBeUndefined();
+      }
+      expect(await call(TOOL_NAMES.callTemplate, { id: "template.project.read_summary" })).toBeUndefined();
+      expect(await call(TOOL_NAMES.callTemplate, { name: "template.analysis.listen_recent_audio" })).toBeUndefined();
+      expect(confirm).not.toHaveBeenCalled();
+      for (const id of ["template.tracks.rename_track", "template.project.read_unregistered", "template.project.read_confirm"]) {
+        expect(await call(TOOL_NAMES.callTemplate, { id, risk: "read" })).toMatchObject({ block: true });
+      }
+      for (const name of ["bash", "edit", "write", TOOL_NAMES.undo, "unknown"]) {
+        expect(await call(name)).toMatchObject({ block: true });
+      }
+      expect(confirm).toHaveBeenCalledTimes(8);
+      confirm.mockResolvedValueOnce(true);
+      expect(await call("write")).toBeUndefined();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -198,7 +286,13 @@ describe("OpenReaper Pi extension tools", () => {
     expect(Array.isArray(payload.result.templates)).toBe(true);
     expect(payload.result.templates.length).toBeGreaterThan(0);
     expect(payload.result.templates.some((t) => t.id === "macro.media.place_assets")).toBe(true);
-  });
+    const ids = ["template.project.read_summary","template.tracks.rename_track"];
+    const info = await executeListTemplates("policy", {ids});
+    expect(JSON.parse(info.content[0].text).result.templates).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:ids[0],risk:"read",needs_confirmation:false}),
+      expect.objectContaining({id:ids[1],risk:"write",needs_confirmation:true}),
+    ]));
+  }, 15000);
 
   it("expands the complete core menu and all recipe steps without live edits", async () => {
     const { getPracticalKernel } = await import("../../../packages/pi-extension-openreaper/practical-kernel.mjs");
@@ -346,7 +440,7 @@ describe("Pi permission-aware flags", () => {
 });
 
 describe("Studio contract + no mcp.json writes", () => {
-  it("installs the Studio contract with the generated Core capability index and preserves user edits", async () => {
+  it("installs the concise Studio contract and preserves user edits", async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), "or-contract-"));
     const workspaceDir = path.join(tmp, "workspace");
     try {
@@ -361,7 +455,8 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(agents).toMatch(/reaper\/packs/);
       expect(agents).toMatch(/不重命名、移动或删除原音频/);
       expect(agents.length).toBeLessThan(16_384);
-      expect((agents.match(/template\.[^=\s|]+=/g) ?? []).length).toBe(243);
+      expect(agents).not.toMatch(/全部能力索引|template\.project\.read_summary=/);
+      expect(agents.length).toBeLessThan(4_000);
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
       const second = await installStudioWorkspaceContract({
@@ -387,6 +482,9 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(existsSync(path.join(agentDir, "mcp.json"))).toBe(false);
       expect(existsSync(path.join(installed.destDir, "tools.mjs"))).toBe(true);
       expect(existsSync(path.join(installed.destDir, "kernel.mjs"))).toBe(true);
+      expect(existsSync(path.join(installed.destDir, "dsp-analysis.mjs"))).toBe(true);
+      expect(existsSync(path.join(installed.destDir, "video-analysis.mjs"))).toBe(true);
+      expect(existsSync(path.join(installed.destDir, "memory.mjs"))).toBe(true);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

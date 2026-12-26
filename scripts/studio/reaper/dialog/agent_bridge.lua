@@ -85,8 +85,9 @@ end
 function M.preferences(config, payload)
   payload.contract = "openreaper.studio.preferences.v1"
   local job,err=launch(config, config.piBridgeScript, json.encode(payload), true)
-  if job and (payload.action=="test" or payload.action=="test_audio") then
-    job.deadline=reaper.time_precise()+70
+  if job and (payload.startup or payload.action=="test" or payload.action=="test_audio" or payload.action=="diagnose" or payload.action=="restart") then
+    job.deadline=reaper.time_precise()+80
+    job.settings=true
   end
   return job,err
 end
@@ -110,6 +111,7 @@ function M.poll(job)
     if now < job.deadline then return nil end
     if job.request then os.remove(job.request) end
     os.remove(job.partial)
+    if job.settings then return {ok=false,text="操作超时，请稍后重试。"} end
     return { ok = false, code = "REQUEST_TIMEOUT", text = "这一轮等待已超过 12 分钟。请先核对工程结果，再决定是否重试；原请求不会自动重发。" }
   end
   local raw = file:read("*a")

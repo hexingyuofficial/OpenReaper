@@ -12,6 +12,7 @@ local function mark(name, value)
   assert(os.rename(run .. "/" .. name .. ".tmp", run .. "/" .. name))
 end
 local last_audio
+
 local function check()
   local runtime_prefix = root .. "/runtime/"
   if run:sub(1, #runtime_prefix) ~= runtime_prefix or home ~= run .. "/home" or
@@ -33,7 +34,7 @@ local function check()
     mark("audio", summary)
   end
   -- Device selection belongs to the musician. The manual lab never triggers playback.
-  if not reaper.ImGui_CreateContext then return "ReaImGui" end
+  if not reaper.ReaWeb_OpenEx then return "ReaWebAPI" end
 end
 local function initialize()
   if not reaper.file_exists(run .. "/active") then return end
@@ -42,11 +43,6 @@ local function initialize()
   local project = reaper.EnumProjects(-1, "")
   local cycle = os.getenv("LAB_CYCLE") == "1"
   if cycle then
-    local lab = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$")
-    local ok, err = xpcall(function()
-      dofile(lab .. "/reply-test.lua")(root .. "/profile/Scripts/OpenReaper/studio/dialog/")
-    end, debug.traceback)
-    if not ok then mark("blocked", "reply_render: " .. tostring(err):sub(1,2000)) return end
     -- The host locale must not turn UTF-8 bytes into escaped controls in history.
     local json = dofile(root .. "/profile/Scripts/OpenReaper/studio/dialog/json.lua")
     local sample = "例 子#1.wav\t中文提问\n\1"
@@ -58,6 +54,7 @@ local function initialize()
   end
   local defer = reaper.defer
   local stopped = false
+  local web_grace_until = reaper.time_precise() + 15
   local next_probe, last_view = 0, nil
   local function probe()
     local now = reaper.time_precise()
@@ -68,9 +65,12 @@ local function initialize()
     local dialog = OpenReaperStudioDialog
     if not dialog and last_view then
       if last_view ~= "closed" then mark("panel", "closed") last_view = "closed" end
-    elseif dialog and dialog.next_scan then
+    elseif dialog and dialog.next_scan and dialog.web_ready then
       local view = {"guarded", dialog.open and "open" or "closed"}
-      if dialog.dock_id then
+      if dialog.web_dock_id then
+        view[#view+1] = "dock="..dialog.web_dock_id
+        view[#view+1] = "position="..reaper.DockGetPosition(dialog.web_dock_id)
+      elseif dialog.dock_id then
         local dock = dialog.dock_id
         view[#view+1] = "dock="..dock
         view[#view+1] = "position="..(dock<0 and reaper.DockGetPosition(~dock) or "float")
@@ -96,6 +96,10 @@ local function initialize()
       if stopped then return end
       local active, path = reaper.EnumProjects(-1, "")
       if (path ~= run .. "/Studio-LAB.RPP" and path ~= run .. "/Studio-B.RPP") or not reaper.file_exists(run .. "/active") then
+        if (not path or path == "") and reaper.file_exists(run .. "/active") and reaper.time_precise() < web_grace_until then
+          guard(fn)
+          return
+        end
         stopped = true
         mark("blocked", "project_or_session_changed")
         return

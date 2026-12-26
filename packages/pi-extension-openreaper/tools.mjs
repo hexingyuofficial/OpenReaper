@@ -1,18 +1,22 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { extractVideoFrames, isVideoFile } from "./media-frames.mjs";
+import { createVideoContactSheet, extractVideoFrames, isVideoFile, sampleVideoTimes, videoDuration } from "./media-frames.mjs";
 import { studioProject } from "./practical-kernel.mjs";
 import { getBridgeClient } from "./kernel.mjs";
 import { analyzeCapturedAudio } from "./listen.mjs";
+import { analyzeAudioFile, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { analyzeCapturedVideo } from "./video-analysis.mjs";
 
 export const TOOL_NAMES = Object.freeze({
   ping: "openreaper_ping",
+  restartBridge: "restart_bridge",
   getState: "openreaper_get_state",
   listTemplates: "openreaper_list_templates",
   listRecipes: "openreaper_list_recipes",
   callTemplate: "openreaper_call_template",
   undo: "openreaper_undo",
   videoFrames: "openreaper_capture_video_frames",
+  dspAnalysis: "openreaper_analyze_dsp",
 });
 
 const AUDIO_ASSET_MUTATION_KEYS = [
@@ -125,6 +129,12 @@ export async function executePing(_id, _params, options = {}) {
   });
 }
 
+export async function executeRestartBridge() {
+  // Recovery must not depend on a live project scope or working queue.
+  const { restartOpenReaperBridge } = await import("../../vendor/openreaper-core/packages/mcp-server/src/bridge-restart-v1.mjs");
+  return fromKernelResult(await restartOpenReaperBridge());
+}
+
 export async function executeGetState(_id, params = {}, options = {}) {
   return withBridge(async ({ client, kernel }) => {
     const result = isPractical(kernel)
@@ -163,7 +173,7 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
     const result = isPractical(kernel)
       ? await kernel.callTemplate(request, options.timeoutMs)
       : await kernel.callTemplate(client, registry, request, options.timeoutMs);
-    if (request.name === "template.analysis.listen_recent_audio") {
+    if (request.name === "template.analysis.listen_recent_audio" && options.rawAudio !== true) {
       const heard = await analyzeCapturedAudio(result, {
         question: params.listening_question,
         signal: options instanceof AbortSignal ? options : options.signal,
@@ -172,6 +182,75 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
     }
     return fromKernelResult(result);
   });
+}
+
+export async function executeDspAnalysis(_id, params = {}, options = {}) {
+  const source = params.source ?? "recent_master";
+  try {
+    if (source === "file") {
+      if (typeof params.file_path !== "string") throw new Error("file_path 是必填的绝对路径。");
+      return toolResult({
+        ok: true,
+        contract: "openreaper.dsp_analysis.v1",
+        result: await analyzeAudioFile(params.file_path, {
+          maxSeconds: params.max_seconds,
+          startSeconds: params.start_seconds,
+        }),
+      });
+    }
+    if (source === "items" || source === "track") {
+      const targetRefs = Array.isArray(params.item_refs) ? params.item_refs : undefined;
+      const input = {
+        profile: params.profile ?? "full",
+        target: "selected",
+        ...(targetRefs?.length ? { target_refs: targetRefs } : {}),
+        ...(params.start_seconds !== undefined || params.end_seconds !== undefined
+          ? { range: { start_seconds: params.start_seconds ?? 0, end_seconds: params.end_seconds } } : {}),
+        limit: params.limit ?? 32,
+        channel_policy: "combined",
+        output: "compact",
+      };
+      const result = await executeCallTemplate("dsp-items", {
+        id: "macro.items.analyze", input,
+      }, options);
+      return result;
+    }
+    if (!["recent_master", "midi_playback"].includes(source)) {
+      throw new Error("source 必须是 recent_master、midi_playback、file、items 或 track。");
+    }
+    const seconds = Number(params.seconds ?? 2);
+    const offsetSeconds = Number(params.offset_seconds ?? 0);
+    const capture = await executeCallTemplate("dsp-recent", {
+      id: "template.analysis.listen_recent_audio",
+      input: { seconds, offset_seconds: offsetSeconds },
+    }, { ...options, rawAudio: true });
+    const payload = JSON.parse(capture.content?.[0]?.text ?? "{}");
+    if (!payload.ok) return capture;
+    const audio = payload.result?.audio_content;
+    if (!audio?.data || audio.format !== "wav") throw new Error("Bridge 没有返回可分析的 WAV。");
+    const bytes = Buffer.from(audio.data, "base64");
+    const wav = parseWav(bytes, source);
+    if (!wav) {
+      // The Bridge listener always emits PCM WAV; keep the error typed if a future
+      // listener changes its encoding instead of silently guessing.
+      throw new Error("Bridge WAV 格式无法解析。");
+    }
+    const dsp = analyzePcm(wav.samples, wav);
+    const result = structuredClone(payload);
+    delete result.result.audio_content;
+    result.result.dsp = dsp;
+    result.result.source = source;
+    if (source === "midi_playback" && params.take_ref) {
+      const midi = await executeCallTemplate("dsp-midi", {
+        id: "template.midi.read_take_event_counts", refs: { take_ref: params.take_ref }, input: {},
+      }, options);
+      try { result.result.midi = JSON.parse(midi.content?.[0]?.text ?? "{}").result ?? null; } catch { result.result.midi = null; }
+    }
+    return toolResult(result);
+  } catch (error) {
+    return toolResult({ ok: false, contract: "openreaper.dsp_analysis.v1",
+      error: { code: "DSP_ANALYSIS_FAILED", message: String(error?.message ?? error).slice(0, 360), recoverable: true } }, { isError: true });
+  }
 }
 
 export async function executeCaptureVideoFrames(_id, params = {}) {
@@ -197,18 +276,111 @@ export async function executeCaptureVideoFrames(_id, params = {}) {
       if (source?.offline) return failure("视频素材已离线。");
     }
     if (!isVideoFile(file, source?.source_type)) return failure("请选择可读的视频素材。");
+    const hasExplicitSamples = Array.isArray(params.times_seconds) || params.start_seconds !== undefined ||
+      params.end_seconds !== undefined || params.sample_count !== undefined || params.layout !== undefined ||
+      params.detail_indices !== undefined || params.audio_plot || params.audio_layout || params.interval_seconds !== undefined;
+    let nativeFailure = null;
+    const analysisMode = params.analysis ?? "auto";
+    if (analysisMode === "native" && hasExplicitSamples) {
+      return failure("原生视频分析不支持指定区间或密集帧数量；请使用 analysis:frames。 ");
+    }
+    if (analysisMode === "native" || (analysisMode === "auto" && !hasExplicitSamples)) {
+      const native = await analyzeCapturedVideo({ filePath: file, question: params.question,
+        signal: params.signal, forceNative: analysisMode === "native" });
+      if (native.ok) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({ ok: true, take_ref, analysis: native }) }],
+          details: { source: "openreaper-studio-video-native" },
+        };
+      }
+      nativeFailure = native.error ?? { code: "VIDEO_NATIVE_FAILED", message: "原生视频请求失败。" };
+      if (analysisMode === "native") return failure(nativeFailure.message);
+    }
     const timeline = Boolean(take_ref && params.time_base !== "source");
-    const times = params.times_seconds ?? [timeline ? source?.item_position_seconds : 0];
-    const positions = timeline ? times.map(t => sourceTime(source, t)) : times;
+    const duration = timeline ? source?.item_length_seconds : source?.length_seconds ?? await videoDuration(file);
+    const itemStart = timeline ? source?.item_position_seconds : 0;
+    const hasRange = params.start_seconds !== undefined || params.end_seconds !== undefined;
+    if (Array.isArray(params.times_seconds) && (hasRange || params.sample_count !== undefined)) {
+      return failure("times_seconds 和 start_seconds/end_seconds/sample_count 不能同时使用。");
+    }
+    const start = params.start_seconds ?? itemStart;
+    const end = params.end_seconds ?? (duration > 0 ? itemStart + duration : undefined);
+    const position = t => timeline ? sourceTime(source, t) : t;
+    const rate = timeline ? source.playrate : 1;
+    const image = sheet => ({ type:"image", data:sheet.data.toString("base64"), mimeType:"image/jpeg" });
+    const plot = async (a, b) => {
+      if (!params.audio_plot && !params.audio_layout) return {};
+      try {
+        if (!(b > a) || (b-a)*rate > 120 || (timeline && source.loop_source))
+          throw Error("请选择不超过 120 秒的非循环音频区间。");
+        const pcm = await readAudioFile(file, { startSeconds:position(a), maxSeconds:(b-a)*rate });
+        return await audioPlot(pcm, a, rate, timeline ? "timeline" : "source");
+      } catch (error) { return {info:{unavailable:error.message}}; }
+    };
+    if (params.layout === "dense" || params.interval_seconds !== undefined) {
+      const size = params.sample_count ?? 100, page = params.page ?? 1, count = params.page_count ?? 1;
+      const step = params.interval_seconds ?? (end-start)/size;
+      const span = step*size;
+      const total = params.interval_seconds == null ? 1 : Math.ceil((end-start)/span);
+      if (!(end > start) || !(step > 0) || !Number.isSafeInteger(total) || params.times_seconds ||
+          ![page,count,size].every(Number.isInteger) || page < 1 || page > total ||
+          count < 1 || count > 3 || size < 1 || size > 144) return failure("密集扫片区间或分页参数无效。");
+      const pages = [], images = [];
+      for (let n=page; n<=Math.min(total,page+count-1); n++) {
+        const a = start + (n-1)*span, b = Math.min(end,a+span);
+        const cells = Math.min(size, Math.ceil((b-a)/step));
+        const samples = Array.from({length:cells}, (_,i) => ({
+          seconds:position((a+i*step+Math.min(b,a+(i+1)*step))/2),
+        }));
+        const audio = await plot(a,b);
+        const sheet = await createVideoContactSheet(file, samples, {
+          denseRange:{start:position(a),duration:(b-a)*rate,step:step*rate,wraps:timeline && source.loop_source},
+          audioJpeg:audio.image && Buffer.from(audio.image.data,"base64"),
+        });
+        images.push(image(sheet));
+        pages.push({page:n,count:cells,start_seconds:a,end_seconds:b,columns:sheet.columns,rows:sheet.rows,audio_plot:audio.info});
+      }
+      const info = {ok:true,sampling:params.interval_seconds ? "interval":"overview",pages,total_pages:total,
+        next_page:page+count<=total ? page+count:null,max_request_seconds:3*span};
+      return {content:[{type:"text",text:JSON.stringify(info)},...images],details:{source:"openreaper-studio-video-dense"}};
+    }
+    const audio = await plot(start,end);
+    if (params.audio_layout === "audio_only") {
+      if (!audio.image) return failure(audio.info.unavailable);
+      return {content:[{type:"text",text:JSON.stringify({ok:true,frames:[],layout:"audio_only",audio_plot:audio.info})},audio.image]};
+    }
+    const times = params.times_seconds ?? (end == null && !hasRange && !params.sample_count
+      ? [itemStart] : sampleVideoTimes(start,end,params.sample_count ?? 10));
+    const positions = times.map(position);
     const frames = await extractVideoFrames(file, positions);
+    const layout = params.layout ?? "sheet";
+    if (!["sheet", "separate", "sheet_with_details"].includes(layout)) {
+      return failure("layout 必须是 sheet、separate 或 sheet_with_details。");
+    }
+    const detailIndices = params.detail_indices ?? [];
+    if (!Array.isArray(detailIndices) || detailIndices.length > 4 ||
+        detailIndices.some(index => !Number.isInteger(index) || index < 1 || index > frames.length)) {
+      return failure("detail_indices 只能指定 1 到 4 个有效帧序号。");
+    }
+    if (layout !== "sheet_with_details" && detailIndices.length > 0) {
+      return failure("detail_indices 需要配合 layout:sheet_with_details 使用。");
+    }
+    const combine = audio.image && params.audio_layout !== "separate" && layout !== "separate";
+    const sheet = layout !== "separate" ? await createVideoContactSheet(file, frames, {
+      audioJpeg:combine ? Buffer.from(audio.image.data,"base64") : undefined,
+    }) : null;
     return {
       content: [
-        { type:"text", text:JSON.stringify({ok:true, take_ref, frames:frames.map((f,i) => ({
-          index:i+1, source_seconds:f.seconds, timeline_seconds:timeline ? times[i] : undefined,
-        }))}) },
-        ...frames.map(f => ({type:"image", data:f.data.toString("base64"), mimeType:"image/jpeg"})),
+        { type:"text", text:JSON.stringify({ok:true, take_ref, ...(nativeFailure ? { video_analysis: { ok: false, ...nativeFailure, fallback: "frames" } } : {}),
+          layout, audio_plot:audio.info, marker_hint:"For precise markers re-read the event at higher resolution.", ...(sheet ? { sheet: { columns:sheet.columns, rows:sheet.rows, order:"left-to-right, top-to-bottom; frame labels start at 1" } } : {}),
+          frames:frames.map((f,i) => ({ index:i+1, sheet_label:i+1, source_seconds:f.seconds,
+            timeline_seconds:timeline ? times[i] : undefined }))}) },
+        ...(sheet ? [{type:"image", data:sheet.data.toString("base64"), mimeType:"image/jpeg"}] : []),
+        ...(audio.image && !combine ? [audio.image] : []),
+        ...(layout === "separate" ? frames.map(f => ({type:"image", data:f.data.toString("base64"), mimeType:"image/jpeg"})) :
+          detailIndices.map(index => ({type:"image", data:frames[index - 1].data.toString("base64"), mimeType:"image/jpeg"}))),
       ],
-      details:{source:"openreaper-studio-video-frames"},
+      details:{source:sheet ? "openreaper-studio-video-contact-sheet" : "openreaper-studio-video-frames"},
     };
   } catch (error) { return failure(error.message); }
 }

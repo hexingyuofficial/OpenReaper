@@ -15,6 +15,7 @@ export const OPENREAPER_AGENT_FIRST_ROUND_FLOW =
 
 export const OPENREAPER_PUBLIC_TOOL_IDS = Object.freeze([
   "ping",
+  "restart_bridge",
   "get_state",
   "list_templates",
   "list_recipes",

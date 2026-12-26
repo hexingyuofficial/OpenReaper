@@ -10,11 +10,21 @@
   },
   "files": [
     "openreaper-extension.mjs",
+    "memory.mjs",
     "tools.mjs",
     "kernel.mjs",
     "practical-kernel.mjs",
     "model-protocol.mjs",
     "listen.mjs",
+    "dsp-analysis.mjs",
+    "video-analysis.mjs",
+    "computer-use.mjs",
+    "media-frames.mjs",
+    "web-extension.mjs",
+    "vendor/pi-lite-web",
     "index.ts"
-  ]
+  ],
+  "dependencies": {
+    "agent-desktop": "1.4.1"
+  }
 }

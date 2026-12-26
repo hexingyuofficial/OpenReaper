@@ -21,15 +21,14 @@ if not dir then
   return
 end
 
-local bootstrap = dofile(dir .. "/studio/dialog/bootstrap.lua")
-local ok, err = bootstrap.start()
-if not ok then
-  reaper.ShowConsoleMsg("[OpenReaper Studio] " .. tostring(err) .. "\n")
-  if reaper.MB then
-    reaper.MB(
-      "OpenReaper Studio needs ReaImGui for the AI dialog.\n\nInstall ReaImGui (ReaPack), then run studio-start again.",
-      "OpenReaper Studio",
-      0
-    )
-  end
+-- Studio ships one face: the WebView implementation. Release packages include
+-- ReaWebAPI, so a missing WebView runtime is an installation error.
+if not (reaper.ReaWeb_OpenEx and reaper.ReaWeb_IsReady and reaper.ReaWeb_Receive
+    and reaper.ReaWeb_Send and reaper.ReaWeb_Close) then
+  local message = "OpenReaper Studio needs ReaWebAPI for its WebView interface."
+  reaper.ShowConsoleMsg("[OpenReaper Studio] " .. message .. "\n")
+  if reaper.MB then reaper.MB(message, "OpenReaper Studio", 0) end
+  return
 end
+
+dofile(dir .. "/studio/dialog/web.lua").start()

@@ -22,6 +22,10 @@ const redactFailureText = value => String(value)
     .replace(/[\r\n\t]+/gu, " ");
 
 export function describePromptFailure(error) {
+  if (error?.cause?.code?.startsWith?.("MODEL_") && error.cause.text) {
+    const { code, text } = error.cause;
+    return { code, detail: text, diagnostic: text, text };
+  }
   const detail = redactFailureText(error?.message ?? error ?? "unknown failure").slice(0, 360);
   const diagnostic = redactFailureText(error?.stack ?? detail).slice(0, 1200);
   const code = /Responses stream ended before a terminal response event/iu.test(detail)
@@ -39,6 +43,19 @@ export function describePromptFailure(error) {
         ? "本轮的工程上下文已失效，当前操作没有确认完成。请重新发送前先核对工程状态。"
         : "Agent 请求没有完成；没有自动重发。请检查下面的错误详情并核对工程状态。";
   return { code, detail, diagnostic, text: `${text}\n${detail}` };
+}
+
+// Keep only a short target, never shell arguments, file contents or reasoning.
+function toolTarget(name, args = {}) {
+  if (name === "bash") {
+    const program = args?.command?.trim?.().split(/[\s;|&]/)[0];
+    const bin = path.basename(program || "");
+    return /^[a-z][a-z0-9_.+-]{0,40}$/i.test(bin) ? bin : undefined;
+  }
+  const file = args?.path ?? args?.file_path ?? args?.attachment_path;
+  if (typeof file === "string") return path.basename(file.split(/[?#]/)[0]).slice(0, 100);
+  if (name === "openreaper_list_templates" && typeof args?.query === "string")
+    return args.query.replace(/[\r\n]/g, " ").slice(0, 64);
 }
 
 /**
@@ -73,6 +90,14 @@ export async function startPiRpcHost({
   }
   const piChild = spawnFn(piExecutable, piArgs, spawnOpts);
   const pendingApprovals = new Map();
+  let activeScope;
+  function dismissApprovals(turn) {
+    for (const [id, approval] of pendingApprovals) {
+      if (approval.turn !== turn) continue;
+      pendingApprovals.delete(id);
+      client.writeCommand({ type: "extension_ui_response", id, confirmed: false });
+    }
+  }
   const client = new PiJsonlRpcClient({
     stdin: piChild.stdin,
     onExtensionUiRequest(request) {
@@ -81,7 +106,8 @@ export async function startPiRpcHost({
         id: request.id,
         title: String(request.title ?? "允许工具调用？").slice(0, 120),
         message: String(request.message ?? "").slice(0, 900),
-        createdAt: Date.now(),
+        thread: activeScope?.thread,
+        turn: activeScope?.turn,
       };
       pendingApprovals.set(approval.id, approval);
       log?.(`[permission] approval requested: ${approval.title}`);
@@ -211,6 +237,15 @@ export async function startPiRpcHost({
   }
 
   const server = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/check") {
+      try {
+        const reply = await client.sendCommand({ type: "get_state" }, { timeoutMs: 8000 });
+        sendJson(res, 200, { ok: !!reply?.success, busy: promptRequests.size > 0 || !!reply?.data?.isStreaming });
+      } catch {
+        sendJson(res, 503, { ok: false });
+      }
+      return;
+    }
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, piPid: piChild.pid }));
@@ -218,7 +253,7 @@ export async function startPiRpcHost({
     }
 
     if (req.method === "GET" && req.url === "/permissions/pending") {
-      const pending = [...pendingApprovals.values()].slice(0, 20).map(({ id, title, message }) => ({ id, title, message }));
+      const pending = [...pendingApprovals.values()].slice(0, 20);
       sendJson(res, 200, { ok: true, pending: pending[0] ?? null, queue: pending });
       return;
     }
@@ -286,18 +321,21 @@ export async function startPiRpcHost({
           sendJson(res, 200, { ok: true, cancelled: true });
           return;
         }
+        // Studio queues turns itself. Pi 0.79 ignores clear_queue entirely.
+        const queued = requestState.status === "queued";
         requestState.cancelled = true;
-        if (requestState.status === "queued") {
-          sendJson(res, 200, { ok: true, cancelled: true, queued: true });
-          return;
+        if (requestState.status === "prompting") {
+          dismissApprovals(scope.turn);
+          try {
+            const aborted = await client.sendCommand({ type: "abort" }, { timeoutMs: 12000 });
+            if (!aborted?.success) throw new Error("abort rejected");
+          } catch {
+            requestState.cancelled = false;
+            sendJson(res, 502, { ok: false, text: "Pi 未确认停止，请重试并核对工程状态。" });
+            return;
+          }
         }
-        const cleared = await client.sendCommand({ type: "clear_queue" }, { timeoutMs: 12000 });
-        const aborted = await client.sendCommand({ type: "abort" }, { timeoutMs: 12000 });
-        if (!cleared?.success || !aborted?.success) {
-          sendJson(res, 502, { ok: false, text: "停止请求没有被 Pi 接受。" });
-          return;
-        }
-        sendJson(res, 200, { ok: true, cancelled: true });
+        sendJson(res, 200, { ok: true, cancelled: true, queued });
       } catch {
         sendJson(res, 400, { ok: false, text: "无法停止当前回复。" });
       }
@@ -344,6 +382,7 @@ export async function startPiRpcHost({
         }
         if (requestState) {
           requestState.status = "running";
+          activeScope = scope;
         }
         try {
 
@@ -362,8 +401,8 @@ export async function startPiRpcHost({
           const attachmentMs = Math.round(performance.now() - attachmentStarted);
           const question = formatStudioPromptMessage(message, chips, ambient);
           const promptText = scope ? [
-            "请使用标准 Markdown 回复，使用中文。工程信息是本轮上下文，所有查询和编辑仅作用于本轮工程。切换工程不会切换这条对话。",
-            JSON.stringify({ project: scope.name, window: scope.project, conversation: scope.thread }),
+            "请使用标准 Markdown 回复，使用中文。当前 REAPER 前台工程只作为本轮上下文；对话不绑定工程，切换工程不会切换对话。所有查询和编辑仅作用于本轮工程。",
+            JSON.stringify({ active_project: scope.name }),
             "可用 openreaper_call_template 直接执行明确要求的局部操作。删除、覆盖或目标不明确先确认。仅预览用提案。",
             vision ? "当前模型可读图片，按需要取视频帧。" : "当前模型仅文本，可导入媒体、做本地分析，不能看图。",
             scope.undo ? "本轮只调用 openreaper_undo 一次，面板核对后显示结果。" : "",
@@ -383,15 +422,22 @@ export async function startPiRpcHost({
             let firstTokenAt = null, firstTextAt = null;
             const tools = [], steps = [], running = new Map();
             const toolCounts = { started: 0, finished: 0 };
-            let thinkingStep = null, textStep = null;
+            if (requestState?.cancelled) return { cancelled:true };
+            let thinkingStep = null, textStep = null, compression = null, serial = 0;
+            const addStep = step => {
+              step.id = "step-" + (++serial);
+              if (steps.length >= 160) steps.shift();
+              steps.push(step);
+              return step;
+            };
             const publishSteps = () => {
               if (stream) emit({ type: "steps", steps: steps.map(step => ({ ...step })) });
             };
             const startThinking = now => {
-              if (thinkingStep || steps.length >= 80) return;
-              thinkingStep = { id: `step-${steps.length + 1}`, kind: "thinking",
+              if (thinkingStep) return;
+              thinkingStep = { kind: "thinking",
                 start_ms: Math.round(now - startedAt), complete: false };
-              steps.push(thinkingStep);
+              addStep(thinkingStep);
               publishSteps();
             };
             const finishThinking = now => {
@@ -404,9 +450,9 @@ export async function startPiRpcHost({
             client.onText = (text) => {
               firstTextAt ??= performance.now();
               if (!textStep) {
-                textStep = { id:`step-${steps.length + 1}`, kind:"text", text:"",
+                textStep = { kind:"text", text:"",
                   start_ms:Math.round(performance.now() - startedAt), complete:true };
-                steps.push(textStep);
+                addStep(textStep);
                 publishSteps();
               }
               if (textStep) textStep.text += text;
@@ -425,10 +471,17 @@ export async function startPiRpcHost({
               }
               if (event.type === "message_update" && /^(thinking)_(delta|start)$/.test(assistantEvent ?? "")) startThinking(now);
               if (event.type === "message_update" && /^(text|toolcall)_(delta|start)$/.test(assistantEvent ?? "")) finishThinking(now);
-              if (event.type === "message_update" && assistantEvent === "text_delta" && !textStep) {
-                textStep = { id:`step-${steps.length + 1}`, kind:"text", text:"",
-                  start_ms:Math.round(now - startedAt), complete:true };
-                steps.push(textStep);
+              if (event.type === "compaction_start" || event.type === "auto_compaction_start") {
+                finishThinking(now);
+                compression = addStep({ kind:"compaction", start_ms:Math.round(now - startedAt), complete:false });
+                publishSteps();
+              }
+              if (event.type === "compaction_end" || event.type === "auto_compaction_end") {
+                compression ??= addStep({ kind:"compaction", start_ms:Math.round(now - startedAt) });
+                compression.complete = true;
+                compression.failed = !!(event.aborted || event.errorMessage || event.error);
+                compression.duration_ms = Math.max(0, Math.round(now - startedAt) - compression.start_ms);
+                compression = null;
                 publishSteps();
               }
               if (event.type === "message_end" && event.message?.role === "assistant") {
@@ -443,11 +496,8 @@ export async function startPiRpcHost({
                 const entry = { name: String(name || "tool").slice(0,100), start_ms: Math.round(now - startedAt) };
                 tools.push(entry);
                 running.set(event.toolCallId, entry);
-                if (steps.length < 80) {
-                  entry.step_id = `step-${steps.length + 1}`;
-                  steps.push({ id:entry.step_id, kind:"tool", name:entry.name,
-                    start_ms:entry.start_ms, complete:false });
-                }
+                entry.step_id = addStep({ kind:"tool", name:entry.name, target:toolTarget(entry.name,event.args),
+                  start_ms:entry.start_ms, complete:false }).id;
                 if (stream) emit({type:"tool", name:entry.name});
                 publishSteps();
               }
@@ -456,7 +506,7 @@ export async function startPiRpcHost({
                 const entry = running.get(event.toolCallId);
                 if (entry) {
                   entry.ms = Math.round(now - startedAt) - entry.start_ms;
-                  entry.failed = Boolean(event.isError || event.result?.details?.isError);
+                  entry.failed = Boolean(event.isError || event.result?.details?.isError || event.result?.details?.ok === false);
                   const view = steps.find(step => step.id === entry.step_id);
                   if (view) {
                     view.duration_ms = Math.max(0, Math.round(now - startedAt) - view.start_ms);
@@ -468,16 +518,20 @@ export async function startPiRpcHost({
                 }
               }
             };
+            if (requestState) requestState.status = "prompting";
             const { promptResponse } = await client.promptAndWait(promptText, { images });
-            if (!promptResponse?.success) throw new Error("Pi rejected prompt");
+            if (requestState) requestState.status = "finishing";
+            if (requestState?.cancelled) return { cancelled:true };
+            if (!promptResponse?.success) throw new Error("Pi 拒绝了本轮请求，请检查会话状态和模型设置。");
             const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
             const text = lastText?.data?.text;
             if (!lastText?.success || typeof text !== "string" || !text.trim()) {
-              throw new Error("Pi did not return an assistant reply");
+              throw new Error("Pi 未返回有效的文字回复，请检查模型和 API 协议。");
             }
-            const timelineText = steps.filter(step => step.kind === "text")
-              .map(step => step.text || "").join("");
-            return { ok: true, text: timelineText.trim() ? timelineText : text, mode: "pi_rpc", steps, timing: {
+            // Pi's last message is the answer; earlier narration belongs to the timeline.
+            if (steps.at(-1)?.kind === "text") steps.at(-1).text = text;
+            else addStep({kind:"text", text, complete:true});
+            return { ok: true, text, mode: "pi_rpc", steps, timing: {
               route_ms: routeMs, route: routeHint?.selected_macro_ids ?? [], tools,
               first_text_ms: firstTextAt === null ? null : Math.round(firstTextAt - startedAt),
               attachment_ms: attachmentMs,
@@ -510,6 +564,8 @@ export async function startPiRpcHost({
           if (res.headersSent) { emit({ type: cancelled ? "cancelled" : "error", ...failure }); res.end(); }
           else sendJson(res, 502, failure);
         } finally {
+          activeScope = undefined;
+          if (scope) dismissApprovals(scope.turn);
           client.onText = null;
           client.onEvent = null;
           if (requestState && promptRequests.get(scope.turn) === requestState) promptRequests.delete(scope.turn);

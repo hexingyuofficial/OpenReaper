@@ -93,9 +93,15 @@ export function buildPiProcessEnv({ env = process.env, layout }) {
   if (!layout?.agentDir || !layout?.sessionsDir) {
     throw new Error("buildPiProcessEnv requires resolveStudioPiLayout() output");
   }
+  // REAPER launched from Finder does not inherit the shell's user bin directory.
+  const userBin = path.join(os.homedir(), ".local", "bin");
+  const search = (env.PATH || "").split(path.delimiter).filter(Boolean);
+  if (existsSync(path.join(userBin, "ffmpeg")) && !search.includes(userBin)) search.push(userBin);
   return {
     ...env,
+    PATH: search.join(path.delimiter),
     OPENREAPER_STUDIO: "1",
+    OPENREAPER_STUDIO_REPO_ROOT: repoRootFromStudio(),
     PI_CODING_AGENT_DIR: layout.agentDir,
     PI_CODING_AGENT_SESSION_DIR: layout.sessionsDir,
   };

@@ -61,12 +61,11 @@ def write_tone(path, duration_seconds=2):
         audio.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
 
 
-def prepare(root, cycle, preview=False):
-    plugin = "reaper_imgui-" + platform.machine() + ".dylib"
+def prepare(root, cycle, preview=False, web=True):
+    plugin = "reaper_reawebapi-" + platform.machine() + ".dylib"
     default = Path.home() / "Library/Application Support/REAPER/UserPlugins" / plugin
-    imgui = Path(os.environ.get("LAB_IMGUI", default)).expanduser().absolute()
+    webapi = Path(os.environ.get("LAB_WEBAPI", default)).expanduser().absolute()
     require(app.is_file(), "请安装 REAPER 到 /Applications")
-    require(imgui.is_file(), "未找到 ReaImGui，可用 LAB_IMGUI 指定本机 dylib 路径")
     require((repo / "packages/mcp-server/dist/tools/ping.js").is_file(), "请先 npm run build")
     profile = root / "profile"
     studio = root / ("agent-data" if preview else "home/.openreaper/studio")
@@ -78,7 +77,8 @@ def prepare(root, cycle, preview=False):
     require(not (profile / "Scripts/__startup.lua").exists(), "实验区出现额外启动脚本")
     target = profile / "UserPlugins" / plugin
     if not target.exists():
-        shutil.copy2(imgui, target)
+        require(webapi.is_file(), "请安装 ReaWebAPI 或指定 LAB_WEBAPI")
+        shutil.copy2(webapi, target)
     listen_source = repo / "vendor/openreaper-core/reaper/bridge/resources/OpenReaper_Listen_Buffer.jsfx"
     require(listen_source.is_file(), "缺少 OpenReaper Listen Buffer JSFX")
     shutil.copy2(listen_source, profile / "Effects/OpenReaper_Listen_Buffer.jsfx")
@@ -87,7 +87,7 @@ def prepare(root, cycle, preview=False):
             shutil.copy2(theme, profile / "ColorThemes")
     ini = profile / "REAPER.ini"
     if not ini.exists():
-        config = ["[reaimgui]", "dockingenable=1", "[REAPER]", "dockermode14=3",
+        config = ["[REAPER]", "dockermode14=3",
                   "dockermode0=0", "mixwnd_dock=1", "midiins=0", "midiouts=0",
                   "defsavepath=" + str(root / "runtime"), "autosavedir=" + str(root / "runtime"),
                   "autosavedir_unsaved=" + str(root / "runtime")]
@@ -96,13 +96,13 @@ def prepare(root, cycle, preview=False):
         if cycle:
             config.extend(["coreaudioindevnew=BlackHole 2ch", "coreaudiooutdevnew=BlackHole 2ch"])
         ini.write_text("\n".join(config) + "\n")
-    if preview:
-        # REAPER owns the width of a docked ReaImGui window. Seed only
+    if preview or web:
+        # REAPER owns the width of a docked ReaWebAPI window. Seed only
         # an unset right docker in the isolated preview, never a saved size.
         settings = ini.read_text()
         if not re.search(r"^dockheight_r=", settings, re.I | re.M):
             ini.write_text(settings.replace("[REAPER]\n", "[REAPER]\ndockheight_r=380\n", 1))
-    if cycle:
+    if cycle or web:
         # REAPER adds system VST3 paths when migrating a new profile. Keep
         # that scan out of the synthetic test process. Never edit the manual INI.
         text = ini.read_text()
@@ -112,6 +112,7 @@ def prepare(root, cycle, preview=False):
             text = re.sub("^" + key + "=.*$", lambda _: key + "=" + str(profile / "EmptyPlugins"),
                           text, flags=re.M | re.I)
         ini.write_text(text)
+    if cycle:
         for key in ("coreaudioindevnew", "coreaudiooutdevnew"):
             require(re.findall("^" + key + "=(.*)$", ini.read_text(), re.M | re.I) == ["BlackHole 2ch"],
                     "自动测试区声卡设置不符")
@@ -127,10 +128,10 @@ def prepare(root, cycle, preview=False):
     shutil.copytree(scripts / "reaper/dialog", dialog, dirs_exist_ok=True)
     shutil.copyfile(repo / "reaper/packs/core/lib/json.lua", dialog / "json.lua")
     shutil.copyfile(scripts / "reaper/openreaper_studio_dialog.lua", face / "openreaper_studio_dialog.lua")
-    return imgui
+    return webapi
 
 
-def build_launcher(root, imgui, node, pi):
+def build_launcher(root, webapi, node, pi):
     bundle = base / "OpenReaper Lab.app"
     require(not bundle.exists(), "启动器已存在，直接双击即可。源码会在启动时重新加载。")
     with tempfile.TemporaryDirectory(dir=base) as tmp:
@@ -139,7 +140,7 @@ def build_launcher(root, imgui, node, pi):
         info = dict(CFBundleExecutable="OpenReaperLab", CFBundleIdentifier="local.openreaper.lab." + workspace,
                     CFBundleName="OpenReaper Lab", CFBundlePackageType="APPL", CFBundleVersion="1",
                     NSHighResolutionCapable=True, LabRoot=str(root), LabScript=str(source / "lab.py"),
-                    LabPath=f"{node.parent}:{pi.parent}:/usr/bin:/bin:/usr/sbin:/sbin", LabImGui=str(imgui))
+                    LabPath=f"{node.parent}:{pi.parent}:/usr/bin:/bin:/usr/sbin:/sbin", LabWebAPI=str(webapi))
         (folder / "Info.plist").write_bytes(plistlib.dumps(info))
         sp.run(["xcrun", "clang", "-fobjc-arc", "-framework", "Cocoa", source / "launcher.m",
                 "-o", folder / "MacOS/OpenReaperLab"], check=True)
@@ -167,7 +168,7 @@ def wait_for(file, processes, timeout=30):
         time.sleep(0.2)
 
 
-def session(root, node, pi, mode, online=False, preview=False):
+def session(root, node, pi, mode, online=False, preview=False, web=True):
     cycle = mode == "cycle"
     profile = root / "profile"
     run = Path(tempfile.mkdtemp(prefix="lab-", dir=root / "runtime"))
@@ -221,7 +222,7 @@ def session(root, node, pi, mode, online=False, preview=False):
     require(bridge_script.is_file(), "缺少 practical OpenReaper live Bridge，请先运行 npm run core:sync")
     bridge_owner = "openreaper-lab-" + workspace
     env = dict(HOME=str(home), TMPDIR=str(run), PATH=str(node.parent) + ":/usr/bin:/bin:/usr/sbin:/sbin",
-               LANG="en_US.UTF-8", LAB_ROOT=str(root), LAB_RUN=str(run),
+               LANG="en_US.UTF-8", LAB_ROOT=str(root), LAB_RUN=str(run), LAB_WEB="1" if web else "0",
                OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR=str(transport),
                OPENREAPER_LIVE_BRIDGE_SCRIPT_PATH=str(bridge_script),
                OPENREAPER_LIVE_BRIDGE_OWNER=bridge_owner,
@@ -316,13 +317,19 @@ if(process.env.LAB_CYCLE==='1' && tracks.items.map(t=>t.name).join('|')!=='LAB -
             time.sleep(1)
             require("position=3" in (run / "panel").read_text(), "未停靠右侧")
             audio_probe = """import {getPracticalKernel} from './packages/pi-extension-openreaper/practical-kernel.mjs';
+import {executeDspAnalysis} from './packages/pi-extension-openreaper/tools.mjs';
 const kernel=await getPracticalKernel();
 const reply=await kernel.callTemplate({id:'template.analysis.listen_recent_audio',params:{seconds:0.5,offset_seconds:0.25}},10000);
 const result=reply?.result; const summary=result?.summary; const audio=result?.audio_content; const m=summary?.measurements;
 if(!reply?.ok || audio?.format!=='wav' || typeof audio.data!=='string') throw Error('audio_capture '+JSON.stringify(reply).slice(0,600));
 if(summary?.duration_seconds<0.5 || summary?.offset_seconds!==0.25 || summary?.mutation_occurred!==false) throw Error('audio_window '+JSON.stringify(summary).slice(0,400));
 if(!m || m.peak_dbfs < -30 || m.peak_dbfs > 0 || m.stereo_correlation < 0.95 || m.clipped_frames!==0) throw Error('audio_measurements '+JSON.stringify(m));
-console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,offset_seconds:summary.offset_seconds,playback_position_seconds:summary.playback_position_seconds,peak_dbfs:m.peak_dbfs,rms_dbfs:m.rms_dbfs,stereo_correlation:m.stereo_correlation,clipped_frames:m.clipped_frames,wav_bytes:Math.floor(audio.data.length*3/4)}));"""
+const dspReply=await executeDspAnalysis('lab',{source:'recent_master',seconds:0.5,offset_seconds:0.25});
+const analysis=JSON.parse(dspReply?.content?.[0]?.text ?? '{}');
+const metrics=analysis?.result?.dsp?.metrics;
+if(!analysis?.ok || analysis?.result?.audio_content!==undefined || analysis?.result?.dsp?.contract!=='openreaper.dsp_analysis.v1') throw Error('dsp_tool '+JSON.stringify(analysis).slice(0,800));
+if(!metrics || Math.abs(metrics.dominant_frequency_hz-440)>30 || metrics.peak_dbfs < -30 || metrics.peak_dbfs > 0 || metrics.stereo_correlation < 0.95 || metrics.clipped_frames!==0) throw Error('dsp_metrics '+JSON.stringify(metrics));
+console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,offset_seconds:summary.offset_seconds,playback_position_seconds:summary.playback_position_seconds,peak_dbfs:m.peak_dbfs,rms_dbfs:m.rms_dbfs,stereo_correlation:m.stereo_correlation,clipped_frames:m.clipped_frames,wav_bytes:Math.floor(audio.data.length*3/4),dsp:{duration_seconds:analysis.result.dsp.duration_seconds,rms_dbfs:metrics.rms_dbfs,peak_dbfs:metrics.peak_dbfs,dominant_frequency_hz:metrics.dominant_frequency_hz,stereo_correlation:metrics.stereo_correlation,clipped_frames:metrics.clipped_frames}}));"""
             captured = sp.run([node, "--input-type=module", "-e", audio_probe], env=env, cwd=repo,
                               check=True, capture_output=True, text=True, timeout=20)
             print("隔离合成音频回环验证通过：" + captured.stdout.strip(), flush=True)
@@ -332,6 +339,12 @@ console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,of
             (run / "finish").touch()
             wait_for(run / "clean-exit", [engine, host])
             engine.wait(timeout=30)
+            if web:
+                identity = json.loads((profile / "Scripts/OpenReaper/studio/dialog/web/.reawebapi/identity.json").read_text())
+                windows = profile / "ReaWebAPI/Apps" / identity["appId"] / "WindowState"
+                records = [json.loads(file.read_text()) for file in windows.glob("*-0.json")]
+                require(any(record.get("entry") == "index.html" and record.get("docked") and record.get("dockId") == 14
+                            for record in records), "WebView 未保存右侧停靠位置")
             print("实验副本已正常退出")
             return
         while engine.poll() is None:
@@ -344,6 +357,15 @@ console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,of
         if host is not None and host.poll() is None:
             host.terminate()
             host.wait(timeout=10)
+        if engine is not None and engine.poll() is None:
+            # Only stop the exact REAPER child this Lab started. A failed
+            # assertion must not leave its isolated instance running behind.
+            engine.terminate()
+            try:
+                engine.wait(timeout=10)
+            except sp.TimeoutExpired:
+                engine.kill()
+                engine.wait(timeout=10)
         if engine is not None:
             face.unlink(missing_ok=True)
         endpoint.unlink(missing_ok=True)
@@ -354,6 +376,7 @@ console.log(JSON.stringify({ok:true,duration_seconds:summary.duration_seconds,of
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["check", "app", "launch", "cycle"])
+    parser.add_argument("--web", action="store_true", help="isolated Studio WebView lab")
     parser.add_argument("--agent-preview", action="store_true",
                         help="isolated packaged Agent with its own persistent settings")
     parser.add_argument("--online", action="store_true",
@@ -367,6 +390,8 @@ def main():
     node, pi = executable("node"), executable("pi")
     cycle = args.mode == "cycle"
     root = (base.parent / "agent-preview-0.1.2") if args.agent_preview else base / ("lab-cycle" if cycle else "lab")
+    if not args.agent_preview:
+        root = base / ("lab-web-cycle" if cycle else "lab-web")
     root.mkdir(parents=True, exist_ok=True)
     require(root.resolve() == root and root.stat().st_mode & 0o077 == 0, "请检查独立目录位置与权限")
     with (root / "session.lock").open("a") as lock:
@@ -374,11 +399,11 @@ def main():
         ps = sp.check_output(["/bin/ps", "-A", "-o", "args="], text=True)
         require(not any(str(app) in line and str(root / "profile/REAPER.ini") in line
                         for line in ps.splitlines()), "此实验实例仍在运行，保留当前窗口")
-        imgui = prepare(root, cycle, preview=args.agent_preview)
+        webapi = prepare(root, cycle, preview=args.agent_preview, web=True)
         if args.mode == "app":
-            build_launcher(root, imgui, node, pi)
+            build_launcher(root, webapi, node, pi)
         else:
-            session(root, node, pi, args.mode, online=args.online, preview=args.agent_preview)
+            session(root, node, pi, args.mode, online=args.online, preview=args.agent_preview, web=True)
 
 
 if __name__ == "__main__":
