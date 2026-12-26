@@ -101,7 +101,10 @@ function M.list()
 end
 function M.apply(plan)
   local rec=rack.create(plan)
+  local policy=rack.savePolicy()
+  local saved=policy=="save" and rack.save(rec,"bundle") or nil
   local opened,why=pcall(M.open,rec.id)
-  return {ok=true,rack=rec,editor_open=opened,warning=not opened and tostring(why) or nil}
+  return {ok=true,rack=rec,editor_open=opened,save_policy=policy,saved=saved,
+    save_prompt=policy=="ask",warning=not opened and tostring(why) or nil}
 end
 return M

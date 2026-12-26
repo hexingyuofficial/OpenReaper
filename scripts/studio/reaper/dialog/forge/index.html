@@ -6,29 +6,7 @@
 <link rel="stylesheet" href="style.css">
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 32 30"><path d="M1 28 12 3h7L8 28zm11 0 11-25h7L19 28zm11 0 4-9 4 9z"/></svg>FORGE</div>
-  <select id="racks" aria-label="工程内的插件"></select>
-  <button id="refresh" title="刷新插件列表">↻</button>
-  <button id="add" title="新建插件">＋ 新建</button>
-</header>
-<section id="create" hidden>
-  <strong>从一个声音开始</strong>
-  <p>在新轨道加载，或在 Studio 对话中描述你要的声音。</p>
-  <button data-preset="bass">Sub Rosa · 可弹奏 808</button>
-  <button data-preset="dirt">Ember · 单旋钮失真</button>
-  <small>808 会开启新轨道的 MIDI 输入、监听和录音预备。</small>
-</section>
-<div id="error" role="status"></div>
-<main hidden>
-  <section class="display">
-    <canvas></canvas>
-    <div><small id="kind"></small><h1></h1></div>
-    <span id="shape">CONTOUR</span>
-  </section>
-
-  <section id="controls"></section>
-  <section id="keys" hidden></section>
-  <footer><span>拖动调节 · ⇧ 微调 · 双击复位</span>
+  <div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 32 30"><path d="M1 28 12 3h7L8 28zm11 0 11-25h7L19 28zm11 0 4-9 4 9z"/></svg>
     <svg class="wordmark" viewBox="0 0 89 10" shape-rendering="crispEdges" role="img" aria-label="OpenReaper">
           <title>OpenReaper</title>
           <defs>
@@ -54,7 +32,30 @@
           <use href="#letters" y="1" fill="#5c6995"/>
           <use href="#letters" class="wordmark-face" fill="#cdcdcd"/>
         </svg>
-  </footer>
+    <span>FORGE</span>
+  </div>
+  <select id="racks" aria-label="工程内的插件"></select>
+  <button id="refresh" title="刷新插件列表">↻</button>
+  <button id="add" title="新建插件">＋ 新建</button>
+</header>
+<section id="create" hidden>
+  <strong>从一个声音开始</strong>
+  <p>在新轨道加载，或在 Studio 对话中描述你要的声音。</p>
+  <button data-preset="bass">Sub Rosa · 可弹奏 808</button>
+  <button data-preset="dirt">Ember · 单旋钮失真</button>
+  <small>808 会开启新轨道的 MIDI 输入、监听和录音预备。</small>
+</section>
+<div id="error" role="status"></div>
+<main hidden>
+  <section class="display">
+    <canvas></canvas>
+    <div><small id="kind"></small><h1></h1></div>
+    <span id="shape">CONTOUR</span>
+  </section>
+
+  <section id="controls"></section>
+  <section id="keys" hidden></section>
+  <footer><span>拖动调节 · ⇧ 微调 · 双击复位</span></footer>
   <details><summary>内部结构</summary><div id="chain"></div><button id="native">原生界面 ↗</button></details>
 </main>
 <dialog>

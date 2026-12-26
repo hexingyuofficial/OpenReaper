@@ -6,6 +6,10 @@ local forge=dofile(dir.."/forge.lua")
 local themes=dofile(dir.."/themes.lua")
 local private=dofile(dir.."/paths.lua").studio_dir().."/private/"
 local M={openForge=forge.open}
+local function save_policy()
+  local f=io.open(private.."../pi/agent/settings.json","rb");if not f then return "ask" end
+  local raw=f:read("*a");f:close();return raw:match('"forgeSavePolicy"%s*:%s*"(save|skip|ask)"') or "ask"
+end
 local sections={main=0,midi_editor=32060,midi_event_list=32061,crossfade_editor=32062,media_explorer=32063}
 local labels={main="主窗口",midi_editor="MIDI 编辑器",midi_event_list="MIDI 事件列表"}
 
@@ -86,7 +90,7 @@ local function handle(tab,job,a,answer)
   if not plugin and not theme then section=assert(reaper.SectionFromUniqueID(assert(sections[r.section])),"找不到动作分区。") end
   if r.operation=="search" then return search(r,section) end
   assert(plugin or theme or r.operation=="run","未知动作请求。")
-  if answer==false then return {ok=false,message="用户拒绝本次操作，不要重试。"} end
+  if answer==false or (type(answer)=="table" and answer.confirmed==false) then return {ok=false,message="用户拒绝本次操作，不要重试。"} end
   local target=plugin and forge.prepare(r.patch) or theme and themes.resolve(r.file) or resolve(r,section)
   if a.target then
     local old=a.target
@@ -101,7 +105,8 @@ local function handle(tab,job,a,answer)
       waiting:close()
       a.target=target
       a.revision=reaper.GetProjectStateChangeCount(job.project)
-      a.prompt=plugin and {id=r.id,title=target.edit and "更新插件贴图？" or "生成 Forge 插件？",message=target.name.."\n"..target.message,actionList=true,forge=true,artwork=target.edit~=nil}
+      local policy=plugin and save_policy() or nil
+      a.prompt=plugin and {id=r.id,title=target.edit and "更新插件贴图？" or "生成 Forge 插件？",message=target.name.."\n"..target.message..(policy=="ask" and "\n\n完成后：保存为可复用 Forge Bundle、RfxChain 和贴图；或仅留在当前工程。" or ""),actionList=true,forge=true,artwork=target.edit~=nil,save=true}
         or theme and {id=r.id,title="切换 REAPER 主题？",message=target.previous.."\n→ "..target.name
         .."\n所有工程都会使用新主题。",actionList=true,theme=true} or {id=r.id,title="执行 REAPER 动作？",message=target.name.."\n"..labels[r.section].." · "
         ..(target.token and (target.token.." · ") or "")..target.id.."\n部分动作无法撤销。",actionList=true}
@@ -111,7 +116,13 @@ local function handle(tab,job,a,answer)
   -- Removing the request is the claim: a cancelled request must never run.
   assert(os.remove(a.file),"动作已取消。")
   a.claimed=true
-  if plugin then return forge.apply(target) end
+  if plugin then
+    if type(answer)=="table" and answer.saveChoice and answer.noRemind then
+      local f=io.open(private.."../pi/agent/settings.json","rb");local raw=f and f:read("*a");if f then f:close() end
+      if raw then raw=raw:gsub('"forgeSavePolicy"%s*:%s*"[%w]+"','"forgeSavePolicy":"'..answer.saveChoice..'"');local out=io.open(private.."../pi/agent/settings.json","wb");out:write(raw);out:close() end
+    end
+    return forge.apply(target)
+  end
   if theme then return themes.apply(target) end
   if target.editor then
     assert(reaper.MIDIEditor_OnCommand(target.editor,target.id),"MIDI 编辑器未接受动作。")

@@ -147,6 +147,7 @@ export async function preferences(dir, request, privateDir) {
       prefs.openreaperAudio = request.audio || null;
     }
     Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: thinkingLevel(model, level)});
+    if (["save","skip","ask"].includes(request.forgeSavePolicy)) prefs.forgeSavePolicy=request.forgeSavePolicy;
     if (request.permissionMode !== undefined) prefs.openreaperPermissionMode = request.permissionMode;
     await publishResponse(prefsPath, prefs);
   } else if (action === "permission") {
@@ -189,7 +190,7 @@ export async function preferences(dir, request, privateDir) {
       : fail("Pi 正常，模型测试失败：" + (result.error.http_status
         ? modelFailure({ provider: choice.provider, model: m.id, status: result.error.http_status }).text : result.error.message));
   }
-  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl },
+  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl }, forgeSavePolicy: ["save","skip","ask"].includes(prefs.forgeSavePolicy) ? prefs.forgeSavePolicy : "ask",
     imageSaved: action === "image" || undefined, providers: entries, models, model: choice?.id, provider: choice?.provider, levels, removed,
     level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
     audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false,

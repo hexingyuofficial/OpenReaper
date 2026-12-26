@@ -4,8 +4,8 @@
 body{margin:0;min-height:100vh;color:#eeeae1;background:linear-gradient(135deg,#313235,#202125 70%);font:13px -apple-system,sans-serif;user-select:none;-webkit-user-select:none}
 header,footer,.brand,#chain,form div{display:flex;align-items:center;gap:8px}
 header{padding:14px 4%;background:#1b1c1e;border-bottom:1px solid #494a4d;flex-wrap:wrap}
-.brand{font:900 16px -apple-system,sans-serif;letter-spacing:2px;margin-right:auto}
-.brand svg{width:24px;fill:var(--accent)}
+.brand{font:800 14px -apple-system,sans-serif;letter-spacing:2px;margin-right:auto}
+.brand .mark{width:24px;fill:var(--accent)}
 button,select,input{font:inherit;color:inherit;background:#2c2d30;border:1px solid #454649;border-radius:6px;padding:6px 10px;cursor:pointer}
 button:hover,select:hover{border-color:var(--accent);color:var(--accent)}
 select{width:min(37vw,270px);text-overflow:ellipsis}
@@ -66,5 +66,6 @@ summary{cursor:pointer;width:max-content}
 .display{margin-bottom:20px}
 .display.art{background-position:center;background-size:cover;text-shadow:0 2px 6px #000}
 .art canvas,.art #shape{visibility:hidden}
-footer{gap:14px;flex-wrap:wrap}
-.wordmark{width:clamp(107px,18vw,178px);flex:none;margin-left:auto}
+.brand .wordmark{width:clamp(107px,16vw,142px)}
+.brand span{color:var(--accent);line-height:1;border-left:1px solid #ffffff38;padding-left:9px}
+@media(max-width:630px){.brand{width:100%;margin-bottom:8px}header select{flex:1;min-width:0}}

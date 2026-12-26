@@ -72,7 +72,7 @@ local function snapshot(state)
   return {contract="openreaper.studio.web_state.v1",tabs=tabs,selected=state.book.selected,
     thread=state.thread,title=state.title or "新对话",messages=messages,chips=chips,input=state.input or "",
     pending=state.pending~=nil,status=state.status or "",colors=colors,
-    settingsData=config and {providers=config.providers,models=config.models,model=config.model,provider=config.provider,level=config.level,
+    settingsData=config and {providers=config.providers,models=config.models,model=config.model,provider=config.provider,level=config.level,forgeSavePolicy=config.forgeSavePolicy,
       levels=config.levels,permissionMode=config.permissionMode,audio=config.audio,image=config.image,computerUseEnabled=config.computerUseEnabled},
     settingsBusy=q.job~=nil,settingsError=q.error,settingsNotice=q.notice,settingsCatalog=q.catalog,reload=q.reload,
     saving=q.saving==true,pasting=state.clipboard_job~=nil,
@@ -151,7 +151,7 @@ function M.start()
           change_settings(state,{action="image",provider=p.provider,baseUrl=p.baseUrl,model=p.model,apiKey=p.apiKey,clear=p.clear})
         elseif p.action=="settings-save" and type(p.provider)=="string" and type(p.model)=="string" then
           change_settings(state,{action="save",provider=p.provider,model=p.model,level=p.level or "off",
-            audio=p.audio,permissionMode=p.permissionMode})
+            audio=p.audio,permissionMode=p.permissionMode,forgeSavePolicy=p.forgeSavePolicy})
         elseif p.action=="provider-save" and type(p.provider)=="string" then
           change_settings(state,{action="provider",provider=p.provider,baseUrl=p.baseUrl,api=p.api,
             create=p.create==true,apiKey=p.apiKey,models=p.models})
@@ -175,7 +175,7 @@ function M.start()
               chats.persist(state.book)
             else state.status="已取消。" end
             state.plan=nil
-          else face.respond_permission(state,bridge,p.id,p.confirmed) end
+          else face.respond_permission(state,bridge,p.id,p.confirmed,p.saveChoice,p.noRemind) end
         elseif p.action=="choose-file" then
           local ok,path=reaper.GetUserFileNameForRead("","添加附件","")
           if ok then

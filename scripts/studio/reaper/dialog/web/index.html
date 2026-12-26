@@ -35,10 +35,6 @@
           </defs>
           <use href="#letters" y="1" fill="var(--edge)"/>
           <use href="#letters" class="wordmark-face" fill="currentColor"/>
-          <use href="#letters" class="wordmark-ripple ripple-one"/>
-          <use href="#letters" class="wordmark-ripple ripple-two"/>
-          <use href="#letters" class="wordmark-ripple ripple-three"/>
-          <use href="#letters" class="wordmark-ripple ripple-four"/>
         </svg>
       </button>
     </header>
@@ -50,6 +46,7 @@
       </button>
       <div id="notice" role="status"></div>
       <div id="attach-menu" hidden>
+        <div class="popover-title">添加</div>
         <button data-kind="file">添加本机文件</button>
         <button data-kind="region">引用播放位置所在区域</button>
         <button data-kind="marker">引用最近的标记</button>
@@ -65,9 +62,12 @@
             <span class="choice-label" id="permission-label">完全访问</span><span class="choice-chevron">⌄</span>
           </button>
           <textarea id="input" rows="1" placeholder="跟 OpenReaper 说…" aria-label="消息" autocomplete="off"></textarea>
-          <button id="model-trigger" class="composer-choice model-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">
-            <span class="choice-label" id="model-label">选择模型</span><span class="choice-think" id="composer-think-label"></span><span class="choice-chevron">⌄</span>
-          </button>
+          <div class="model-control">
+            <button id="model-trigger" class="composer-choice model-trigger" type="button" aria-label="当前模型设置" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">
+              <span class="choice-label" id="model-label">选择模型</span><span class="choice-think" id="composer-think-label"></span>
+            </button>
+            <button id="model-menu-trigger" class="model-menu-trigger" type="button" aria-label="打开模型菜单" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">›</button>
+          </div>
           <button id="send" class="round" title="发送" aria-label="发送" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 19V5m-6 6 6-6 6 6"/>
@@ -132,6 +132,13 @@
         <legend>听音模型</legend>
         <label class="setting" id="audio-setting"><span>模型</span><select id="audio-choice"></select></label>
         <p class="muted">仅在你要求听音时发送选中的音频片段。聊天模型可以单独选择。</p>
+      </fieldset>
+      <fieldset id="forge-save-settings">
+        <legend>Forge 保存</legend>
+        <p class="muted">生成插件后，Forge 会把可复用文件和贴图一起整理好。</p>
+        <label><input type="radio" name="forge-save" value="save"><span>默认保存<small>自动保存 JSFX、FX Chain、贴图和描述文件</small></span></label>
+        <label><input type="radio" name="forge-save" value="skip"><span>默认不保存<small>只留在当前工程，不写入可复用资源</small></span></label>
+        <label><input type="radio" name="forge-save" value="ask"><span>每次询问我<small>生成完成后显示保存卡片</small></span></label>
       </fieldset>
       <fieldset id="image-model-settings" hidden>
         <legend>Forge · 插件贴图</legend>

@@ -4,6 +4,12 @@ local json=dofile(here.."../json.lua")
 local r=reaper
 local M={}
 local namespace="OpenReaper.Forge.v1"
+local function savePolicy()
+  local f=io.open(dofile(here.."../paths.lua").studio_dir().."/pi/agent/settings.json","rb")
+  if not f then return "ask" end
+  local raw=f:read("*a"); f:close()
+  return raw:match('"forgeSavePolicy"%s*:%s*"(save|skip|ask)"') or "ask"
+end
 local native={ReaPitch=5, ReaEQ=4, ReaVerbate=2, ReaDelay=0, ReaComp=0}
 local function integer(v,lo,hi)
   assert(type(v)=="number" and math.tointeger(v) and v>=lo and v<=hi,"无效编号。")
@@ -252,4 +258,22 @@ function M.create(plan)
   if not ok then error(why) end
   return rec
 end
+
+function M.save(rec, kind)
+  assert(rec and rec.id,"插件实例无效。")
+  local track=trackFor(rec.track_ref); assert(track,"插件轨道已失效。")
+  local root=r.GetResourcePath().."/Effects/OpenReaper/Forge/Saved"
+  r.RecursiveCreateDirectory(root,0)
+  local safe=(rec.name or "Forge"):gsub("[^%w%._%-]+","_"):sub(1,48)
+  local base=root.."/"..safe.."-"..rec.id:gsub("[^%w]",""):sub(-8)
+  local file=assert(io.open(base..".json","wb")); file:write(json.encode({version=1,kind=kind or "bundle",record=rec})); file:close()
+  local _,chunk=r.GetTrackStateChunk(track,"",false)
+  if chunk then local out=assert(io.open(base..".RTrackTemplate","wb"));out:write(chunk);out:close() end
+  local fx=chunk and chunk:match("(<FXCHAIN[%s%S]+)")
+  if fx then local out=assert(io.open(base..".RfxChain","wb"));out:write(fx,"\n");out:close() end
+  local art=rec.spec and rec.spec.artwork and M.readArt(rec.spec.artwork)
+  if art then local out=assert(io.open(base..".jpg.b64","wb"));out:write(art);out:close() end
+  return {path=base..".json",chain=fx and base..".RfxChain" or nil,template=chunk and base..".RTrackTemplate" or nil,artwork=art and base..".jpg.b64" or nil}
+end
+M.savePolicy=savePolicy
 return M

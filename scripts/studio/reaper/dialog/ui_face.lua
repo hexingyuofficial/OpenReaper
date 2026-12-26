@@ -61,11 +61,11 @@ function M.permission_for(tab)
   return pending
 end
 
-function M.respond_permission(tab,bridge,id,confirmed)
+function M.respond_permission(tab,bridge,id,confirmed,saveChoice,noRemind)
   local state=tab.permissions
   local pending=M.permission_for(tab)
   if not pending or pending.id~=id then return end
-  if pending.actionList then actions.poll(tab,confirmed==true); return end
+  if pending.actionList then actions.poll(tab, pending.save and {confirmed=confirmed==true,saveChoice=saveChoice,noRemind=noRemind} or confirmed==true); return end
   if state.permission_reply_job then return end
   local job,err=bridge.permission(state.config,{action="respond",id=id,confirmed=confirmed==true})
   if not job then tab.status=err or "权限选择未送达。" return end

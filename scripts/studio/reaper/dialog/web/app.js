@@ -276,8 +276,6 @@ function renderTurn(el, message, live) {
   const active = steps.at(-1);
   if (live) {
     html += '<div class="steps">'+history+'</div>';
-    if (!state.permissionPrompt?.id)
-      html += '<div class="pending"><span class="cook-mark" aria-hidden="true">✳</span><span>Cooking</span><span class="cook-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';
   } else if (history) {
     html += '<details class="steps" data-step="run" '+(expanded.has('run') ? 'open' : '')+'><summary>'+icon('time')+
       duration+'</summary><div>'+history+'</div></details>';
@@ -691,6 +689,7 @@ for (const action of ['diagnose','restart']) {
 let settingsTab = 'model', modelTab = 'chat', providerDraft = null;
 const permissionTrigger = $('#permission-trigger'), permissionPopover = $('#permission-popover');
 const modelTrigger = $('#model-trigger'), modelPopover = $('#model-popover');
+const modelMenuTrigger = $('#model-menu-trigger');
 const composerModel = $('#composer-model-choice'), composerSlider = $('#composer-think-choice');
 const modelPicker = $('#model-picker'), modelListPopover = $('#model-list-popover'), composerModelList = $('#composer-model-list');
 const labels = {off:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'极高',max:'最高'};
@@ -751,9 +750,10 @@ $('#settings-save').onclick = () => {
   const selected = models[model.selectedIndex];
   const listening = models[audio.value];
   const permissionMode = $('input[name="mode"]:checked')?.value;
+  const forgeSavePolicy = $('input[name="forge-save"]:checked')?.value;
   if (!selected) return sendLua('permission-save',{mode:permissionMode});
   sendLua('settings-save',{provider:selected.provider,model:selected.id,level:levels[slider.value],permissionMode,
-    audio:listening ? {provider:listening.provider,model:listening.id} : false});
+    audio:listening ? {provider:listening.provider,model:listening.id} : false,forgeSavePolicy});
 };
 function drawSettings(saved = false) {
   const d = state.settingsData || {};
@@ -768,6 +768,7 @@ function drawSettings(saved = false) {
   const idx = models.findIndex(m => m.provider === d.audio?.provider && m.id === d.audio?.model);
   audio.value = idx < 0 ? '' : idx;
   for (const mode of menu.querySelectorAll('[name="mode"]')) mode.checked = mode.value === d.permissionMode;
+  for (const mode of menu.querySelectorAll('[name="forge-save"]')) mode.checked = mode.value === (d.forgeSavePolicy || 'ask');
   for (const button of menu.querySelectorAll('[data-settings-tab]')) {
     button.setAttribute('aria-selected',String(button.dataset.settingsTab===settingsTab));
   }
@@ -965,6 +966,7 @@ function openModelPopover() {
   renderComposerModelList();
   modelPopover.hidden = false;
   modelTrigger.setAttribute('aria-expanded','true');
+  modelMenuTrigger.setAttribute('aria-expanded','false');
   modelListPopover.hidden = true;
   modelPicker.setAttribute('aria-expanded','false');
   closePermissionPopover();
@@ -972,6 +974,7 @@ function openModelPopover() {
 function closeModelPopover() {
   modelPopover.hidden = true;
   modelTrigger.setAttribute('aria-expanded','false');
+  modelMenuTrigger.setAttribute('aria-expanded','false');
   modelListPopover.hidden = true;
   modelPicker.setAttribute('aria-expanded','false');
   composerDraft = null;
@@ -999,6 +1002,15 @@ permissionPopover.onclick = event => {
   closePermissionPopover();
 };
 modelTrigger.onclick = event => { event.stopPropagation(); modelPopover.hidden ? openModelPopover() : closeModelPopover(); };
+modelMenuTrigger.onclick = event => {
+  event.stopPropagation();
+  if (!modelListPopover.hidden) { closeModelPopover(); return; }
+  openModelPopover();
+  modelPopover.hidden = true;
+  modelListPopover.hidden = false;
+  modelTrigger.setAttribute('aria-expanded','false');
+  modelMenuTrigger.setAttribute('aria-expanded','true');
+};
 modelPicker.onclick = event => {
   event.stopPropagation();
   if (modelListPopover.hidden) {
@@ -1049,7 +1061,7 @@ $('#model-popover-reset').onclick = () => {
 };
 document.addEventListener('click', event => {
   if (!event.target.closest('#permission-popover, #permission-trigger')) closePermissionPopover();
-  if (!event.target.closest('#model-popover, #model-list-popover, #model-trigger')) closeModelPopover();
+  if (!event.target.closest('#model-popover, #model-list-popover, #model-trigger, #model-menu-trigger')) closeModelPopover();
 });
 
 function renderApproval(prompt) {
@@ -1061,7 +1073,7 @@ function renderApproval(prompt) {
   card.id = 'approval-card';
   card.dataset.id = prompt.id;
   card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
-    '<div class="approval-text">'+escape(prompt.message)+'</div><div class="approval-actions">'+
+    '<div class="approval-text">'+escape(prompt.message)+'</div>'+(prompt.save?'<label class="save-choice"><span>保存结果</span><select id="approval-save"><option value="save">保存为可复用资源</option><option value="skip">仅保留当前工程</option></select></label><label class="save-choice"><input id="approval-no-remind" type="checkbox"><span>以后不再提醒</span></label>':'')+'<div class="approval-actions">'+
     '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
     (prompt.artwork ? '更新贴图' : prompt.forge ? '生成插件' : prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
   card.onclick = async e => {
@@ -1069,7 +1081,7 @@ function renderApproval(prompt) {
     if (!button) return;
     for (const b of card.querySelectorAll('button')) b.disabled = true;
     try {
-      await sendLua('permission-respond',{id:prompt.id,confirmed:button.dataset.answer === 'yes'});
+      await sendLua('permission-respond',{id:prompt.id,confirmed:button.dataset.answer === 'yes',saveChoice:$('#approval-save')?.value,noRemind:$('#approval-no-remind')?.checked});
     } catch {
       for (const b of card.querySelectorAll('button')) b.disabled = false;
       $('#notice').textContent = '未能提交，请重试。';
