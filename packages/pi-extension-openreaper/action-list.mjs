@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 export const searchActions = "openreaper_search_actions";
 export const runAction = "openreaper_run_action";
+export const themeTool = "openreaper_theme";
 const runnable = ["main", "midi_editor", "midi_event_list"];
 const sections = [...runnable, "media_explorer", "crossfade_editor"];
 const result = data => ({ content: [{ type: "text", text: JSON.stringify(data) }], isError: !data.ok });
@@ -23,8 +24,11 @@ export async function actionRequest(operation, args, signal, {
   try {
     const scope = JSON.parse(await readFile(scopeFile, "utf8"));
     if (!scope.project || !scope.thread || !/^[\w-]{1,80}$/.test(scope.turn || "")) throw Error("请从当前 Studio 对话调用。");
-    const { section = "main", command, query = "", cursor = 0 } = args;
-    if (operation === "run") {
+    const { section = "main", command, file, query = "", cursor = 0 } = args;
+    if (operation === "theme") {
+      if (file !== undefined && (typeof file !== "string" || !/^[^./\\][^/\\]*\.ReaperTheme(?:Zip)?$/i.test(file)))
+        throw Error("请使用已安装主题的完整文件名，不含路径。");
+    } else if (operation === "run") {
       if (!runnable.includes(section) || !((Number.isSafeInteger(command) && command > 0 && command <= 2147483647)
         || (typeof command === "string" && /^_?[a-zA-Z0-9_-]{1,255}$/.test(command))))
         throw Error("请使用可执行分区和准确的命令 ID。");
@@ -34,8 +38,8 @@ export async function actionRequest(operation, args, signal, {
     }
     await mkdir(dir, { recursive: true, mode: 0o700 });
     request = path.join(dir, "action-" + scope.turn + ".json");
-    const expires = Math.floor(Date.now()/1000) + (operation === "run" ? 180 : 10);
-    await writeFile(temp, JSON.stringify({ id, operation, section, command, query, cursor, expires,
+    const expires = Math.floor(Date.now()/1000) + (operation === "run" || file ? 180 : 10);
+    await writeFile(temp, JSON.stringify({ id, operation, section, command, file, query, cursor, expires,
       turn:scope.turn, project:scope.project, thread:scope.thread }), { flag:"wx", mode:0o600 });
     signal?.throwIfAborted();
     await link(temp, request);
@@ -53,7 +57,7 @@ export async function actionRequest(operation, args, signal, {
     }
     throw Error("面板未返回结果，请检查 Studio 面板和 REAPER 状态。执行结果未知，不要自动重试。");
   } catch (e) {
-    return result({ ok:false, message:e.code === "EEXIST" ? "请等待上一条 Action 完成后再调用。" : e.message });
+    return result({ ok:false, message:e.code === "EEXIST" ? "请等待上一条面板操作 完成后再调用。" : e.message });
   } finally {
     if (published) {
       const current = await readFile(request,"utf8").then(JSON.parse).catch(()=>null);
@@ -64,6 +68,12 @@ export async function actionRequest(operation, args, signal, {
 }
 
 export function registerActionList(pi) {
+  pi.registerTool({
+    name:themeTool, label:"REAPER 主题",
+    description:"Read the current REAPER skin, key colors, ColorThemes folder and installed theme filenames with {}. Only when requested, pass file exactly as listed to switch the global REAPER theme. Returns previous and verified current theme. Restore by switching to the previous installed file.",
+    parameters:{type:"object",additionalProperties:false,properties:{file:{type:"string"}}},
+    execute:(_id,args,signal)=>actionRequest("theme",args,signal),
+  });
   pi.registerTool({
     name: searchActions, label:"查找 REAPER 动作",
     description:"Search the installed REAPER Action List by words, command ID or named ID. Empty query browses; page with next_cursor. Defaults to main. Prefer named_command for custom actions, scripts and SWS.",

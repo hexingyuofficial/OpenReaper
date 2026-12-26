@@ -195,6 +195,7 @@ const actions = {
   openreaper_undo: ['undo','撤销操作'], openreaper_analyze_dsp: ['wave','分析音频'],
   openreaper_ping: ['pulse','检查 REAPER 连接'], openreaper_list_recipes: ['layers','查找操作流程'],
   openreaper_search_actions: ['book','查找 REAPER 动作'],
+  openreaper_theme: ['screen','REAPER 主题'],
   openreaper_run_action: ['layers','执行 REAPER 动作'],
   openreaper_computer_desktop_screenshot: ['screen','截取窗口画面'],
   restart_bridge: ['pulse','恢复 REAPER 连接'],
@@ -1009,7 +1010,7 @@ function renderApproval(prompt) {
   card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
     '<div class="approval-text">'+escape(prompt.message)+'</div><div class="approval-actions">'+
     '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
-    (prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
+    (prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
   card.onclick = async e => {
     const button = e.target.closest('button');
     if (!button) return;

@@ -26,7 +26,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { getBridgeClient } from "./kernel.mjs";
 import { registerStudioWebTools } from "./web-extension.mjs";
-import { registerActionList, searchActions, runAction } from "./action-list.mjs";
+import { registerActionList, searchActions, runAction, themeTool } from "./action-list.mjs";
 import { registerComputerUseTools } from "./computer-use.mjs";
 import { rankMemories, readMemories, rememberToolResult } from "./memory.mjs";
 
@@ -454,7 +454,7 @@ export async function createOpenReaperExtension(pi) {
     pi.on("tool_call", async (event, ctx) => {
       const mode = await getMode();
       // Action confirmation lives in REAPER, after resolving the real command name.
-      if (event.toolName === searchActions || event.toolName === runAction) return;
+      if (event.toolName === searchActions || event.toolName === runAction || event.toolName === themeTool) return;
       if (mode === "full") return;
       if (mode === "ask" && await readOnlyCall(event)) return;
       if (mode === "workspace") {

@@ -2,6 +2,7 @@
 -- are polled. Never execute action text, script paths or unregistered IDs.
 local dir=debug.getinfo(1,"S").source:match("^@(.+)/[^/]+$")
 local json=dofile(dir.."/json.lua")
+local themes=dofile(dir.."/themes.lua")
 local private=dofile(dir.."/paths.lua").studio_dir().."/private/"
 local M={}
 local sections={main=0,midi_editor=32060,midi_event_list=32061,crossfade_editor=32062,media_explorer=32063}
@@ -71,16 +72,19 @@ local function handle(tab,job,a,answer)
     and job.project==reaper.EnumProjects(-1,"") and not job.obsolete and not job.cancel_job
     and not job.cancel_requested and not job.finished_result,"工程已切换或本轮已停止。")
   assert(os.time()<r.expires,"动作请求已过期。")
-  local section=assert(reaper.SectionFromUniqueID(assert(sections[r.section])),"找不到动作分区。")
+  local theme=r.operation=="theme"
+  if theme and r.file==nil then return themes.read() end
+  local section
+  if not theme then section=assert(reaper.SectionFromUniqueID(assert(sections[r.section])),"找不到动作分区。") end
   if r.operation=="search" then return search(r,section) end
-  assert(r.operation=="run","未知动作请求。")
-  if answer==false then return {ok=false,message="用户拒绝执行此动作，不要重试。"} end
-  local target=resolve(r,section)
+  assert(theme or r.operation=="run","未知动作请求。")
+  if answer==false then return {ok=false,message="用户拒绝本次操作，不要重试。"} end
+  local target=theme and themes.resolve(r.file) or resolve(r,section)
   if a.target then
     local old=a.target
     assert(answer==true and old.id==target.id and old.token==target.token and old.name==target.name
-      and old.editor==target.editor and old.take==target.take and a.revision==reaper.GetProjectStateChangeCount(job.project),
-      "动作、选区或工程已变化，请重新确认。")
+      and old.previous==target.previous and old.editor==target.editor and old.take==target.take and a.revision==reaper.GetProjectStateChangeCount(job.project),
+      "主题、动作或工程已变化，请重新确认。")
   else
     local q=tab.book.quick
     if not (q and not q.job and q.value and q.value.permissionMode=="full") then
@@ -89,7 +93,8 @@ local function handle(tab,job,a,answer)
       waiting:close()
       a.target=target
       a.revision=reaper.GetProjectStateChangeCount(job.project)
-      a.prompt={id=r.id,title="执行 REAPER 动作？",message=target.name.."\n"..labels[r.section].." · "
+      a.prompt=theme and {id=r.id,title="切换 REAPER 主题？",message=target.previous.."\n→ "..target.name
+        .."\n所有工程都会使用新主题。",actionList=true,theme=true} or {id=r.id,title="执行 REAPER 动作？",message=target.name.."\n"..labels[r.section].." · "
         ..(target.token and (target.token.." · ") or "")..target.id.."\n部分动作无法撤销。",actionList=true}
       return
     end
@@ -97,6 +102,7 @@ local function handle(tab,job,a,answer)
   -- Removing the request is the claim: a cancelled request must never run.
   assert(os.remove(a.file),"动作已取消。")
   a.claimed=true
+  if theme then return themes.apply(target) end
   if target.editor then
     assert(reaper.MIDIEditor_OnCommand(target.editor,target.id),"MIDI 编辑器未接受动作。")
   else

@@ -54,6 +54,7 @@ function toolTarget(name, args = {}) {
   }
   const file = args?.path ?? args?.file_path ?? args?.attachment_path;
   if (typeof file === "string") return path.basename(file.split(/[?#]/)[0]).slice(0, 100);
+  if (name === "openreaper_theme") return args?.file ? path.basename(String(args.file)) : "读取主题";
   if (name === "openreaper_run_action") return String(args?.command ?? "").slice(0,80);
   if (["openreaper_search_actions","openreaper_list_templates"].includes(name) && typeof args?.query === "string")
     return args.query.replace(/[\r\n]/g, " ").slice(0, 64);
