@@ -91,6 +91,22 @@ function M.open(id)
   r.atexit(function() if r.ReaWeb_IsOpen(window) then r.ReaWeb_Close(window) end end)
   r.defer(tick)
 end
+-- Restore the Web editor after REAPER or a project was reopened. The audio
+-- container is persisted in the project; this only restores its companion UI.
+function M.restore()
+  if active and r.ReaWeb_IsOpen(active.window) then return true end
+  local list=rack.list()
+  if #list==0 then return false end
+  local selected=r.GetSelectedTrack(0,0)
+  local preferred
+  if selected then
+    for _,rec in ipairs(list) do
+      if rec.track_ref=="track:guid:"..r.GetTrackGUID(selected) then preferred=rec.id;break end
+    end
+  end
+  M.open(preferred or list[1].id)
+  return true
+end
 function M.list()
   local rows=rack.list()
   for _,row in ipairs(rows) do

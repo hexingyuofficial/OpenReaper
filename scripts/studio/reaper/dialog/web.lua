@@ -9,6 +9,7 @@ local face = dofile(dir.."/ui_face.lua")
 local window = dofile(dir.."/web_window.lua")
 local preferences = dofile(dir.."/preferences.lua")
 local skin = dofile(dir.."/studio_skin.lua")
+local forge = dofile(dir.."/forge.lua")
 
 local function css_color(packed)
   return string.format("#%02x%02x%02x", (packed>>24)&255,(packed>>16)&255,(packed>>8)&255)
@@ -84,12 +85,18 @@ function M.start()
   local state=chats.current(root)
   OpenReaperStudioDialog=state
   local id,dock,ready
+  local restoredProject
   window(function(value, dock_id) id,dock=value,dock_id end)
   local last=""
   local function loop()
     if not id then reaper.defer(loop); return end
     if not reaper.ReaWeb_IsOpen(id) then OpenReaperStudioDialog=nil; return end
     state=chats.current(root)
+    local currentProject=reaper.EnumProjects(-1,"")
+    if ready and currentProject~=restoredProject then
+      restoredProject=currentProject
+      pcall(forge.restore)
+    end
     chats.poll(root,face,bridge)
     preferences.update(state,bridge)
     context.follow(state)
