@@ -13,7 +13,7 @@ export const CONTEXT_CHIP_KINDS = Object.freeze([
 ]);
 
 /**
- * Minimal chip shape exchanged between the ReaImGui face and the agent seam.
+ * Minimal chip shape exchanged between the WebView face and the agent seam.
  * `data` is REAPER-specific; keep it JSON-serializable.
  */
 export function normalizeContextChip(raw) {

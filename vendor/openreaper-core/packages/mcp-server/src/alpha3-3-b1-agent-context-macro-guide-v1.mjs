@@ -250,7 +250,7 @@ const INTENT_ROUTES = deepFreeze([
     term("search sound library", 10), term("find a sound", 9), term("find a sample", 10), term("media explorer", 10), term("sound library", 9), term("find a kick", 10),
     term("import audio", 10), term("import media", 10), term("import sample", 9), term("place assets", 9), term("place media", 9),
     term("drop sample", 8), term("insert audio file", 9), term("bring in media", 8),
-    term("搜索音效库", 10), term("找音效", 9), term("找素材", 10), term("媒体浏览器", 10), term("找kick", 10),
+    term("音效库", 10), term("素材库", 10), term("搜索音效库", 10), term("找音效", 9), term("找素材", 10), term("媒体浏览器", 10), term("找kick", 10),
     term("导入音频", 10), term("导入媒体", 10), term("导入素材", 10), term("导入工程素材", 10), term("导入采样", 9), term("放置素材", 9), term("放音频", 8),
   ]),
   intent("macro.items.analyze", [

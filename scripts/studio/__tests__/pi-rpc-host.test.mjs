@@ -58,6 +58,7 @@ function fakePi(sessionDir, { finishPrompt = true, failure, events = [] } = {}) 
         } else if(command.type==="get_state") respond(command,{sessionFile:child.sessionFile,model:null});
         else if(command.type==="prompt") {
           child.prompts.push(command.message);
+          child.images = command.images;
           respond(command);
           for (const event of events) child.stdout.write(JSON.stringify(event)+"\n");
           if(finishPrompt) {
@@ -98,6 +99,18 @@ async function startHost(options={}) {
 }
 
 describe("Studio private conversation lifecycle",()=>{
+  it.each([true,false])("forwards image bytes only to a vision model (%s)",async vision=>{
+    const {host,child,agent}=await startHost();
+    const image=join(root,"test.png");
+    const data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    await writeFile(image,Buffer.from(data,"base64"));
+    await writeFile(join(agent,"settings.json"),JSON.stringify({defaultProvider:"local",defaultModel:"test"}));
+    await writeFile(join(agent,"models.json"),JSON.stringify({providers:{local:{models:[{id:"test",input:vision?["text","image"]:["text"]}]}}}));
+    const result=await streamPrompt(host.promptUrl,{scope:scopes,message:"看附件",chips:[{kind:"file",label:"test.png",data:{path:image}}]},async()=>{});
+    expect(result.ok).toBe(true);
+    expect(child.images ?? []).toEqual(vision?[{type:"image",mimeType:"image/png",data}]:[]);
+  });
+
   it.each([
     ["503 Service Unavailable", "HTTP 503", "网关"],
     ["429 insufficient_quota", "HTTP 429", "额度不足"],

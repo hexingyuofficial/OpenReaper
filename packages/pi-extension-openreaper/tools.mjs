@@ -4,7 +4,7 @@ import { createVideoContactSheet, extractVideoFrames, isVideoFile, sampleVideoTi
 import { studioProject } from "./practical-kernel.mjs";
 import { getBridgeClient } from "./kernel.mjs";
 import { analyzeCapturedAudio } from "./listen.mjs";
-import { analyzeAudioFile, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
 import { analyzeCapturedVideo } from "./video-analysis.mjs";
 
 export const TOOL_NAMES = Object.freeze({
@@ -187,16 +187,39 @@ export async function executeCallTemplate(_id, params = {}, options = {}) {
 export async function executeDspAnalysis(_id, params = {}, options = {}) {
   const source = params.source ?? "recent_master";
   try {
-    if (source === "file") {
-      if (typeof params.file_path !== "string") throw new Error("file_path 是必填的绝对路径。");
-      return toolResult({
-        ok: true,
-        contract: "openreaper.dsp_analysis.v1",
-        result: await analyzeAudioFile(params.file_path, {
-          maxSeconds: params.max_seconds,
-          startSeconds: params.start_seconds,
-        }),
-      });
+    const respond = async (payload, pcm, start, rate, base) => {
+      if (!params.audio_plot) return toolResult(payload);
+      const plot = await audioPlot(pcm, start, rate, base);
+      payload.result.audio_plot = plot.info;
+      const reply = toolResult(payload);
+      reply.content.push(plot.image);
+      return reply;
+    };
+    if (source === "file" || source === "take") {
+      let file = params.file_path, start = params.start_seconds ?? 0, rate = 1;
+      let offset = start, end = params.end_seconds;
+      if (source === "take") {
+        const reply = await executeCallTemplate("dsp-source", {
+          id:"template.media.read_take_source", input:{}, refs:{take_ref:params.take_ref},
+        });
+        const payload = JSON.parse(reply.content[0].text);
+        if (!payload.ok) return reply;
+        const take = payload.result.summary ?? payload.result;
+        file = take.filename;
+        start = params.start_seconds ?? take.item_position_seconds;
+        rate = take.playrate;
+        offset = sourceTime(take,start);
+        const limit = take.item_position_seconds + take.item_length_seconds;
+        end ??= limit;
+        if (end > limit) throw Error("音频区间超出片段范围。");
+        if (take.loop_source && offset + (end-start)*rate > take.length_seconds + 1e-6)
+          throw Error("请分段读取，不要跨越循环边界。");
+      }
+      if (end != null && !(end > start)) throw Error("音频区间无效。");
+      const maxSeconds = Math.min(params.max_seconds ?? 120, end == null ? 120 : (end-start)*rate);
+      const pcm = await readAudioFile(file, { startSeconds:offset, maxSeconds });
+      return await respond({ok:true,contract:"openreaper.dsp_analysis.v1",result:analyzePcm(pcm.samples,pcm)},
+        pcm,start,rate,source === "take" ? "timeline" : "source");
     }
     if (source === "items" || source === "track") {
       const targetRefs = Array.isArray(params.item_refs) ? params.item_refs : undefined;
@@ -246,7 +269,7 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
       }, options);
       try { result.result.midi = JSON.parse(midi.content?.[0]?.text ?? "{}").result ?? null; } catch { result.result.midi = null; }
     }
-    return toolResult(result);
+    return await respond(result,wav,-offsetSeconds-seconds,1,"cache");
   } catch (error) {
     return toolResult({ ok: false, contract: "openreaper.dsp_analysis.v1",
       error: { code: "DSP_ANALYSIS_FAILED", message: String(error?.message ?? error).slice(0, 360), recoverable: true } }, { isError: true });

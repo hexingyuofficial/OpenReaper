@@ -23,7 +23,7 @@ export function shouldCloseComputerUseAtAgentEnd(argv = process.argv) {
 function executable() {
   const configured = process.env.OPENREAPER_AGENT_DESKTOP_BIN?.trim();
   if (configured) return configured;
-    const root = process.env.OPENREAPER_STUDIO_REPO_ROOT;
+  const root = process.env.OPENREAPER_STUDIO_REPO_ROOT || path.resolve(import.meta.dirname, "../..");
   if (root) {
     const local = path.join(root, "node_modules", ".bin", process.platform === "win32" ? "agent-desktop.cmd" : "agent-desktop");
     if (existsSync(local)) return local;

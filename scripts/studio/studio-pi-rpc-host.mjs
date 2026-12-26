@@ -8,6 +8,7 @@
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { startPiRpcHost } from "./lib/agent-seam/pi-rpc-host.mjs";
 import { buildPiProcessEnv, buildPiStartPlan, resolvePiExecutable } from "./lib/pi.mjs";
@@ -100,7 +101,7 @@ async function main() {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${error?.stack ?? error}\n`);
     process.exit(1);

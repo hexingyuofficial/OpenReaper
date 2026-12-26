@@ -1,6 +1,6 @@
 # OpenReaper 与 Studio 开发总览
 
-2026-12-25 · 开发分支 codex/dev-handoff。方向以产品决定为准，完成度见当前证据。
+只维护 Web 面板。打包见[运行说明](../../scripts/studio/README.md#local-macos-arm64-bundle)。
 
 ## 产品决定
 
@@ -36,14 +36,14 @@
 | 0.1.2 | 0.1.1 基线；243 原子、15 Macro 全开；Pi coding tools、三档权限和免密联网搜索/读页 | build/test/Lab 与抽样通过；仍待另一台 Mac 试用 |
 | 30 秒 | 官方 deepseek-flash 新会话：查询 3.5、导入 6.4、移动 6.8、升调 9.1、降调 5.3、撤销 1、FX 4.2、空 MIDI 5.4、包络 14.2 秒 | 记录路由、首事件、工具和总耗时；未确认 4.1 版本号 |
 | 视频 | gpt-6.3-astra 视觉 Agent 实际调用拼图工具：2 秒合成片抽 8 帧并返回 2 张高清帧，识别约 1 秒处黄转蓝；约 3.7 秒。Astra thinking=off 自动映射为最低 low | 同一 SuiXiang 网关的 Responses `input_video` 返回 400（不支持该内容类型）；Chat Completions `video_url` 返回 200，但模型确认未收到视频。auto 只尝试显式声明 video 输入的模型，其余走 FFmpeg 拼图/局部高清帧 |
-| 对话 | 常驻 Agent 多会话跨工程延续，页签右键命名、×收起、…归档恢复。切工程停旧轮，桥核对本轮工程 | Pi 会话映射本机持久化；旧工程会话按打开次序迁入全局列表 |
-| 设置 | 齿轮配置 Responses、Chat Completions、Gemini v1beta；左下切模型。拖放、＋、粘贴传路径，视觉模型另收图片；截图缓存限 24 张 | 提供商变更后重启；Master 缓存回读通过，听音网关未过盲听，默认关闭 |
+| 对话 | 常驻 Agent 多会话跨工程延续，页签归档与恢复。切工程停旧轮，桥核对本轮工程 | Pi 会话映射本机持久化；旧工程会话按打开次序迁入全局列表 |
+| 设置 | OpenReaper 菜单配置 Responses、Chat Completions、Gemini v1beta；左下切模型。拖放、＋、粘贴传路径，视觉模型另收图片；截图缓存限 24 张 | 提供商变更后重启；Master 缓存回读通过，听音网关未过盲听，默认关闭 |
 
 ## 技术选择与验收
 
 ### 面板与响应
 
-首次停靠右侧，宽度可拖调；不移动 Mixer 或重置主题。暗色跟 Mixer，顶部显示 Agent 名称而不显示工程名；聊天用气泡、耗时和复制图标，工具、回复片段按事件顺序交错，设置用齿轮。Enter 发送、Shift+Enter 换行（1–6 行）。统一使用本机可验证的中文无衬线字体；正文 16、标题 20/18/16；等待状态 11 号字带轻量省略号；长名省略悬停，耗时可展开。
+Web 面板顶部 OpenReaper 菜单管理设置，不显示工程名。Enter 发送、Shift+Enter 换行。等待时显示 Cooking，执行记录按轮折叠，点击耗时展开。
 
 [发送](../../scripts/studio/reaper/dialog/agent_bridge.lua)用异步 ExecProcess；Studio 和外部 MCP 共用 practical core。按对话 ID 串行切 Pi 会话。发现先给 15 个 Macro；Core 根据原话生成意图路由和可直接执行的只读快速调用，catalog 提供 243 项 names-only 索引。只流式显示回答正文，约 80 毫秒轮询。支持标题、表格、列表、引用、围栏代码与原文复制。单轮上限 12 分钟；失败不重放。
 
@@ -71,6 +71,5 @@ Item 的 RMS/LUFS、峰值、静音和瞬态直接调用 REAPER 原生 `AudioAcc
 
 ## 核对依据
 
-- [ReaImGui 项目](https://github.com/cfillion/reaimgui) 和本机 ReaImGui_Demo.lua 的 DockName、SetNextWindowDockID 示例。
 - [REAPER API](https://www.reaper.fm/sdk/reascript/reascripthelp.html)、[JSFX 内存](https://www.reaper.fm/sdk/js/basiccode.php)、[播放状态](https://www.reaper.fm/sdk/js/vars.php)及本机 BirdBird_Global Sampler.jsfx。
-- 本机 Pi 0.84.4 文档 docs/rpc.md、docs/sdk.md 与 [Studio RPC 实现](../../scripts/studio/lib/agent-seam/pi-rpc-host.mjs)。
+- 内置 Pi 0.79.2 文档 docs/rpc.md、docs/sdk.md 与 [Studio RPC 实现](../../scripts/studio/lib/agent-seam/pi-rpc-host.mjs)。

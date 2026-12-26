@@ -117,6 +117,7 @@ async function schemas() {
         listening_question: Type.Optional(Type.String()),
       }),
       dspAnalysis: Type.Object({
+        audio_plot: Type.Optional(Type.Boolean()),
         source: Type.Optional(Type.String()),
         file_path: Type.Optional(Type.String()),
         seconds: Type.Optional(Type.Number()),
@@ -201,7 +202,8 @@ async function schemas() {
     dspAnalysis: {
       type: "object",
       properties: {
-        source: { type: "string", enum: ["recent_master", "midi_playback", "file", "items", "track"] },
+        audio_plot: { type: "boolean" },
+        source: { type: "string", enum: ["take", "recent_master", "midi_playback", "file", "items", "track"] },
         file_path: { type: "string" },
         seconds: { type: "number", minimum: 0.25, maximum: 3 },
         offset_seconds: { type: "number", minimum: 0, maximum: 29.75 },
@@ -350,30 +352,6 @@ export async function createOpenReaperExtension(pi) {
   });
   registerStudioWebTools(pi);
 
-  // Report what Pi actually registered, rather than treating slash-command
-  // discovery as evidence that callable tools are present.
-  if (typeof pi.getAllTools === "function") {
-    try {
-      const report = inspectOpenReaperToolRegistration(
-        pi.getAllTools().map((tool) => tool.name),
-        { studioScope: hasStudioScope },
-      );
-      if (report.ok) {
-        console.info(
-          `[OpenReaper] tool discovery ok required=${report.requiredCount} ` +
-            `registered=${report.discoveredCount} computer_use=${report.computerUseCount}`,
-        );
-      } else {
-        console.warn(
-          `[OpenReaper] tool discovery incomplete missing=${report.missing.join(",")} ` +
-            `registered=${report.discoveredCount}`,
-        );
-      }
-    } catch (error) {
-      console.warn(`[OpenReaper] tool discovery inspection failed: ${error.message}`);
-    }
-  }
-
   // Pi built-ins intentionally run as the current macOS user. Studio exposes
   // three explicit policies; workspace mode is a path gate plus no shell,
   // while ask mode confirms changes and unknown operations in the panel.
@@ -435,7 +413,13 @@ export async function createOpenReaperExtension(pi) {
       const mode = await getMode();
       pi.setActiveTools(mode === "workspace" ? all.filter((name) => name !== "bash") : all);
     };
-    pi.on("session_start", activateTools);
+    // Pi action methods become available only after the extension is bound.
+    pi.on("session_start", async () => {
+      await activateTools();
+      const names = (pi.getActiveTools?.() ?? pi.getAllTools().map(t => t.name));
+      const report = inspectOpenReaperToolRegistration(names, {studioScope:hasStudioScope});
+      if (!report.ok) console.warn("[OpenReaper] missing tools: " + report.missing.join(", "));
+    });
     pi.on("turn_start", activateTools);
     pi.on("tool_call", async (event, ctx) => {
       const mode = await getMode();

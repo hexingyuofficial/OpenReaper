@@ -11,11 +11,11 @@ rewiring Start/Stop.
 
 | Capability | What you get |
 |------------|----------------|
-| **Private Pi** | Stock `pi --mode rpc` on `~/.openreaper/studio/pi/*` (or `vendor/pi` when bundled). Personal `~/.pi` is unused. Spawned with cwd=`~/.openreaper/studio/workspace` and the explicit Studio extension (`openreaper_*`, `search`, `fetch`); Pi coding tools follow the selected full/workspace/ask permission policy. |
+| **Private Pi** | Stock `pi --mode rpc` on `~/.openreaper/studio/pi/*`. Personal `~/.pi` is unused. Spawned with cwd=`~/.openreaper/studio/workspace` and the explicit Studio extension (`openreaper_*`, `search`, `fetch`); Pi coding tools follow the selected full/workspace/ask permission policy. |
 | **Coupled lifecycle** | Start: face → bundled `openreaper-start` (REAPER + bridge) → steward (`studio-pi-rpc-host`) → session. Stop: SIGTERM steward + wait + drop endpoint file. The steward watches `session/reaper.pid` and stops Pi when REAPER exits (LaunchServices successor grace). If Pi fails after REAPER is up, Start fails with logs; REAPER stays running unless `OPENREAPER_STUDIO_STRICT_COUPLING=1`. |
 | **Native tools (not MCP)** | OpenReaper capabilities are Pi `registerTool`s that reuse the kernel file-queue client. Start does **not** write `mcp.json` and does **not** spawn `streetlight-mcp` stdio. If Bridge is down, tools return `BRIDGE_NOT_RUNNING`. |
 | **Bundled OpenReaper** | Start always uses `INSTALL_ROOT/bin/openreaper-start` (`~/.openreaper/current` by default). `engine-bundle-v1.json` records the packaged engine slot. |
-| **WebView dialog** | The installed entry starts `dialog/web.lua` and serves the bundled WebView face. Prompts and `/commands` use private Pi RPC; typing `/` shows Pi commands with Studio hints as fallback. |
+| **WebView dialog** | The installed entry starts `dialog/web.lua` and serves the bundled WebView face. Prompts use private Pi RPC. The command list is available via RPC only. |
 | **WebView skin** | CSS-based OpenReaper panel with theme colors supplied by `studio_skin.lua`. |
 
 ## Prerequisites
@@ -23,8 +23,8 @@ rewiring Start/Stop.
 - REAPER (macOS primary)
 - OpenReaper release install at `~/.openreaper/current` (`bin/openreaper-start` or `openreaper-start.sh`)
 - Node.js 20+
-- **ReaWebAPI** for the Studio WebView. The retired ReaImGui dialog is not a runtime fallback and must not ship in release packages or release branches. The extension currently lives in isolated lab profiles; the formal installer still needs a pinned, license-cleared way to provision it. Do not commit platform binaries to source branches.
-- **Pi** binary for the agent (on `PATH` during dev, or bundled under `INSTALL_ROOT/vendor/pi` in packaging)
+- **ReaWebAPI** for the Studio WebView. The retired ReaImGui dialog is not a runtime fallback and must not ship in release packages or release branches. Local builds pin the plugin by checksum; confirm redistribution rights before publication. Do not commit platform binaries to source branches.
+- **Pi** binary for the agent (on `PATH` during dev, or bundled under `INSTALL_ROOT/bin/pi` in packaging)
 
 macOS **Accessibility** for Terminal/osascript is optional. Studio Start uses
 soft dialog *inspection* (`OPENREAPER_STUDIO=1`): AX/osascript failures
@@ -123,7 +123,7 @@ paths (never OK/Apply/Cancel/license/missing-media).
 | `~/.openreaper/studio/workspace/` | Fixed Studio workspace — Pi **cwd**. Start copies the single `AGENTS.md` agent contract here if missing; Pi reads it with each new conversation. |
 | `~/.openreaper/studio/pi/agent/auth.json` | Provider auth for **in-app login** (next slice; not Terminal `/login`) |
 | `~/.openreaper/studio/pi/sessions/` | Private `PI_CODING_AGENT_SESSION_DIR` |
-| `INSTALL_ROOT/vendor/pi/` | Future one-click bundle (binary + layout); preferred when present |
+| `INSTALL_ROOT/bin/pi` | Bundled Pi launcher used by the installed panel |
 | `~/.openreaper/studio/pi-rpc-endpoint-v1.json` | Loopback HTTP URL for the dialog seam |
 
 Override roots with `OPENREAPER_STUDIO_PI_ROOT`. Override binary with `OPENREAPER_STUDIO_PI_BIN`.
@@ -205,9 +205,9 @@ reaper.ExecProcess → studio-pi-send.mjs → agent-seam/send-prompt.mjs
 |------|------|
 | `studio-orchestrate.mjs` | CLI: start / stop / status |
 | `studio-pi-send.mjs` | Agent seam CLI (called from REAPER) |
-| `studio-pi-commands.mjs` | Pi slash command list for the dialog palette |
+| `studio-pi-commands.mjs` | Pi command list CLI |
 | `studio-pi-rpc-host.mjs` | Steward: private `pi --mode rpc` + loopback HTTP (`/prompt`, `/commands`, `/health`); stops when REAPER exits. POST `/prompt` uses `promptAndWait`: settle on `agent_settled` **or** `agent_end` with `willRetry !== true` (Pi 0.79 never emits `agent_settled`). Dialog `extension_ui_request` is auto-cancelled. |
-| `packages/pi-extension-openreaper/` | Native Pi tools (`openreaper_ping` stub now; file-queue ping/get_state/call_* in P2) |
+| `packages/pi-extension-openreaper/` | Native Pi tools for Core, Bridge recovery, media, desktop and web |
 | `reaper/dialog/studio_skin.lua` | Step 1 default float skin |
 | `lib/pi/private-layout.mjs` | Studio Pi roots (never `~/.pi`) |
 | `lib/orchestration/pi-rpc-lifecycle.mjs` | Start host, health probe |
@@ -265,24 +265,24 @@ default and can be disabled with `OPENREAPER_STUDIO_COMPUTER_USE=0`.
 macOS needs Accessibility permission; Windows uses UI Automation. The tool
 schemas are discovered from the installed MCP server at Pi startup.
 
-## Packaging notes (installer spine)
+## Local macOS arm64 bundle
 
-A future one-click Studio installer should ship:
+Maintain shared tools in the sibling OpenReaper Core checkout. Commit there,
+run `npm run core:sync` and `npm run core:verify`, and track the updated vendor
+snapshot together with Studio changes. Run `npm run studio:package` with a clean
+Core checkout (override with `OPENREAPER_CORE_CHECKOUT`). The build reads the
+tracked Studio runtime paths from the working tree. Add new runtime files first.
 
-1. OpenReaper alpha layout under `~/.openreaper/current` (existing pattern).
-2. Stock Pi under `INSTALL_ROOT/vendor/pi/bin/pi` (no Studio-specific Pi fork yet).
-3. Studio face + orchestration scripts (this tree).
-4. First-run Start that creates `~/.openreaper/studio/pi/agent` and installs
-   `packages/pi-extension-openreaper` (native tools). **Do not** ship a default
-   `mcp.json` that launches `streetlight-mcp` stdio — that is not the Studio path.
+The builder uses npm ci with packaging/studio/runtime/package-lock.json and
+checks the hashes of Node 24.14.0 (STUDIO_NODE_ROOT, with LICENSE), FFmpeg
+(STUDIO_FFMPEG) and ReaWebAPI (STUDIO_REAWEBAPI). Keep binaries out of Git.
+It extracts the zip and tests installation, active Pi tools and RPC startup
+under a temporary HOME before replacing dist/OpenReaper-Studio-macOS-arm64.zip.
 
-## Remaining work
-
-- **P1 leftover:** Bundle a specialized Pi binary (not `~/.pi`); in-app login.
-- **P2 leftover:** More audio-specific tools; sweep leftover `mcp.json` on trial machines if present.
-- **Removed:** AX unique-Cancel / window auto-dismiss. User closes blocking REAPER windows; Start still continues face/Pi/steward.
-
-Dev machines can use global `pi` on PATH; `PI_CODING_AGENT_DIR` still isolates config from `~/.pi`.
+Quit REAPER and run install.command from the extracted folder. Runtime files
+live in ~/.openreaper/current; user settings, memory and history stay under
+~/.openreaper/studio. Only clean workspace templates ship. External MCP
+clients may use ~/.openreaper/current/bin/openreaper-mcp.
 
 ## Context chip model
 

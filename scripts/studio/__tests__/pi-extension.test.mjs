@@ -449,22 +449,30 @@ describe("Studio contract + no mcp.json writes", () => {
         repoRoot: repoRootFromStudio(),
       });
       expect(first.installed).toBe(true);
-      expect(first.copied).toEqual(["AGENTS.md"]);
+      expect(first.copied).toEqual([
+        "AGENTS.md", "MEMORY.md", "memories/mixing.md", "memories/sound_design.md",
+        "memories/plugins.md", "memories/libraries.md",
+      ]);
       const agents = await readFile(first.agentsDest, "utf8");
       expect(agents).toMatch(/openreaper_get_state/);
       expect(agents).toMatch(/reaper\/packs/);
       expect(agents).toMatch(/不重命名、移动或删除原音频/);
+      expect(agents).toMatch(/长期偏好和经验可写入工作区 `MEMORY\.md`/);
+      expect(await readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toMatch(/长期记忆/);
+      expect(await readFile(path.join(workspaceDir, "memories/mixing.md"), "utf8")).toMatch(/混音与审美/);
       expect(agents.length).toBeLessThan(16_384);
       expect(agents).not.toMatch(/全部能力索引|template\.project\.read_summary=/);
       expect(agents.length).toBeLessThan(4_000);
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
+      await writeFile(path.join(workspaceDir, "MEMORY.md"), "user memory\n", "utf8");
       const second = await installStudioWorkspaceContract({
         workspaceDir,
         repoRoot: repoRootFromStudio(),
       });
       expect(second.skippedExisting).toBe(true);
       expect(await readFile(first.agentsDest, "utf8")).toBe("user edited\n");
+      expect(await readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toBe("user memory\n");
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

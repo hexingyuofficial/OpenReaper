@@ -6,6 +6,7 @@
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
 import { publishResponse } from "./lib/agent-seam/read-payload.mjs";
 import { fetchPiCommands } from "./lib/agent-seam/fetch-pi-commands.mjs";
 import { readFaceConfig } from "./lib/face/runtime-config.mjs";
@@ -24,7 +25,7 @@ async function main() {
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${error?.stack ?? error}\n`);
     process.exit(1);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -107,28 +107,9 @@ async function main() {
     await rm(staging, { recursive: true, force: true });
     throw error;
   }
-  await syncStudioAgentCapabilityIndex(templates);
   process.stdout.write(
     `synced OpenReaper core ${commit.slice(0, 12)} (${templates.length} templates) from ${branch}\n`,
   );
-}
-
-async function syncStudioAgentCapabilityIndex(templates) {
-  const agentPath = path.join(repoRoot, "packaging", "studio", "AGENTS.md");
-  let text;
-  try {
-    text = await readFile(agentPath, "utf8");
-  } catch (error) {
-    if (error?.code === "ENOENT") return;
-    throw error;
-  }
-  const markerMatch = text.match(/\n## 全部能力索引（Core \d+）\n/u);
-  const marker = `\n## 全部能力索引（Core ${templates.length}）\n`;
-  const start = markerMatch?.index ?? -1;
-  const base = start >= 0 ? text.slice(0, start).trimEnd() : text.trimEnd();
-  const rows = templates.map((template) => `${template.id}=${template.title}`);
-  const section = `${marker}\nCore 每次同步自动生成此索引。需要原子能力时按用户原话搜索；命中后用 \`openreaper_list_templates({surface:"catalog",ids:["..."],fields:["id","inputSchema","examples"]})\` 展开。已覆盖的 Macro 优先。\n${rows.join(" | ")}\n`;
-  await writeFile(agentPath, `${base}${section}`, "utf8");
 }
 
 function pathToFileUrl(file) {

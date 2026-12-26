@@ -12,6 +12,7 @@ import { resolveStudioPiLayout } from "./lib/pi/private-layout.mjs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
 import { publishResponse, readPromptPayload } from "./lib/agent-seam/read-payload.mjs";
 import { sendStudioPrompt } from "./lib/agent-seam/send-prompt.mjs";
 import { readFaceConfig } from "./lib/face/runtime-config.mjs";
@@ -80,7 +81,7 @@ async function main() {
   if (process.argv[3] !== "--quiet") process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(async (error) => {
     const request = process.argv[2];
     if (process.argv[3] === "--quiet" && request?.endsWith(".request.json")) {

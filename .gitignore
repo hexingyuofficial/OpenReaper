@@ -47,3 +47,6 @@ __pycache__/
 *.rk
 apikey.txt
 OpenReaper Lab.app/
+
+# Finder metadata is not part of the Core snapshot.
+vendor/**/.DS_Store

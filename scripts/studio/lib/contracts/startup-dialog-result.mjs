@@ -21,7 +21,7 @@ export const STARTUP_DIALOG_SOFT_SAFE_RESULTS = Object.freeze([
 ]);
 
 /**
- * Exact ImGui/AX titles for the Studio face. These are not REAPER decision
+ * Exact WebView/AX titles for the Studio face. These are not REAPER decision
  * modals. Soft/Studio policy must not treat them as blocked_unknown_dialog.
  */
 export const STUDIO_FACE_SAFE_WINDOW_TITLES = Object.freeze(["OpenReaper Studio"]);

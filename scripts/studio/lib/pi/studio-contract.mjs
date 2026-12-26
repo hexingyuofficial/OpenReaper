@@ -47,6 +47,21 @@ export async function installStudioWorkspaceContract({
     await copyFile(agentsSrc, agentsDest);
     copied.push("AGENTS.md (updated)");
   }
+  const memoryFiles = [
+    "MEMORY.md",
+    "memories/mixing.md",
+    "memories/sound_design.md",
+    "memories/plugins.md",
+    "memories/libraries.md",
+  ];
+  for (const relative of memoryFiles) {
+    const source = path.join(studioContractTemplateDir(repoRoot), "workspace", relative);
+    const destination = path.join(workspaceDir, relative);
+    if (!existsSync(source) || existsSync(destination)) continue;
+    await mkdir(path.dirname(destination), { recursive: true });
+    await copyFile(source, destination);
+    copied.push(relative);
+  }
   const previousSystem = path.join(workspaceDir, ".pi", "SYSTEM.md");
   if (existsSync(previousSystem) && await hashFile(previousSystem) === previousSystemHash) {
     await rm(previousSystem);
