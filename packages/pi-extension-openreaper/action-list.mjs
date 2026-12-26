@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 export const searchActions = "openreaper_search_actions";
 export const runAction = "openreaper_run_action";
+export const forgeTool = "openreaper_forge";
 export const themeTool = "openreaper_theme";
 const runnable = ["main", "midi_editor", "midi_event_list"];
 const sections = [...runnable, "media_explorer", "crossfade_editor"];
@@ -25,7 +26,12 @@ export async function actionRequest(operation, args, signal, {
     const scope = JSON.parse(await readFile(scopeFile, "utf8"));
     if (!scope.project || !scope.thread || !/^[\w-]{1,80}$/.test(scope.turn || "")) throw Error("请从当前 Studio 对话调用。");
     const { section = "main", command, file, query = "", cursor = 0 } = args;
-    if (operation === "theme") {
+    const patch = operation === "forge" ? args : undefined;
+    if (patch) {
+      if (patch.action==="artwork" && (!patch.id || patch.artwork===undefined)) throw Error("请选择插件和图片 ID。");
+      if (!["list","open","create","artwork"].includes(patch.action)) throw Error("请选择 Forge 操作。");
+      if (patch.action === "create" && (!patch.track || !patch.name || !patch.knobs?.length)) throw Error("请提供目标轨、插件名和旋钮。");
+    } else if (operation === "theme") {
       if (file !== undefined && (typeof file !== "string" || !/^[^./\\][^/\\]*\.ReaperTheme(?:Zip)?$/i.test(file)))
         throw Error("请使用已安装主题的完整文件名，不含路径。");
     } else if (operation === "run") {
@@ -38,8 +44,8 @@ export async function actionRequest(operation, args, signal, {
     }
     await mkdir(dir, { recursive: true, mode: 0o700 });
     request = path.join(dir, "action-" + scope.turn + ".json");
-    const expires = Math.floor(Date.now()/1000) + (operation === "run" || file ? 180 : 10);
-    await writeFile(temp, JSON.stringify({ id, operation, section, command, file, query, cursor, expires,
+    const expires = Math.floor(Date.now()/1000) + (operation === "run" || file || ["create","artwork"].includes(patch?.action) ? 180 : 10);
+    await writeFile(temp, JSON.stringify({ id, operation, section, command, file, query, cursor, expires, patch,
       turn:scope.turn, project:scope.project, thread:scope.thread }), { flag:"wx", mode:0o600 });
     signal?.throwIfAborted();
     await link(temp, request);
@@ -67,7 +73,26 @@ export async function actionRequest(operation, args, signal, {
   }
 }
 
+const unit = {type:"number", minimum:0, maximum:1};
+const index = {type:"integer", minimum:1, maximum:8};
+const rows = (maxItems,required,properties) => ({
+  type:"array",maxItems,items:{type:"object",additionalProperties:false,required,properties}
+});
 export function registerActionList(pi) {
+  pi.registerTool({
+    name:forgeTool, label:"Forge · 生成乐器和效果器",
+    description:"Use plugin-designer for custom REAPER instruments and effects. list current racks, open editor by id, or create a standalone generated JSFX in an FX Container with optional serial Cockos FX. artwork by id replaces the banner with openreaper_image artwork (empty string clears). For 808 use track=new (arms all MIDI and enables monitoring). Effects use an exact track:guid:{...} or new. Knobs are 1-based, values normalized. Native param is 0-based. Creating inserts FX; never repeat an uncertain write.",
+    parameters:{type:"object",additionalProperties:false,required:["action"],properties:{
+      action:{type:"string",enum:["list","open","create","artwork"]}, id:{type:"string"},artwork:{type:"string",pattern:"^([0-9a-f]{32})?$"},
+      name:{type:"string"}, track:{type:"string"}, accent:{type:"string"},
+      instrument:{type:"string",enum:["808"]}, decay:index, punch:index,
+      knobs:rows(8,["label","value"],{label:{type:"string"},value:unit,cc:{type:"integer",minimum:0,maximum:119},channel:{type:"integer",minimum:1,maximum:16}}),
+      stages:rows(8,["type"],{type:{type:"string",enum:["drive","lowpass","tilt","tremolo","delay","gain"]},knob:index,amount:unit,min:unit,max:unit,
+        ms:{type:"number",minimum:5,maximum:1500},feedback:{type:"number",minimum:0,maximum:0.9},hz:{type:"number",minimum:0.1,maximum:30}}),
+      native:rows(4,["name"],{hidden:{type:"boolean"},label:{type:"string",maxLength:24},name:{type:"string",enum:["ReaPitch","ReaEQ","ReaVerbate","ReaDelay","ReaComp"]},param:{type:"integer",minimum:0},value:unit}),
+    }},
+    execute:(_id,args,signal)=>actionRequest("forge",args,signal),
+  });
   pi.registerTool({
     name:themeTool, label:"REAPER 主题",
     description:"Read the current REAPER skin, key colors, ColorThemes folder and installed theme filenames with {}. Only when requested, pass file exactly as listed to switch the global REAPER theme. Returns previous and verified current theme. Restore by switching to the previous installed file.",

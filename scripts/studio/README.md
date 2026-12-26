@@ -284,6 +284,27 @@ live in ~/.openreaper/current; user settings, memory and history stay under
 ~/.openreaper/studio. Only clean workspace templates ship. External MCP
 clients may use ~/.openreaper/current/bin/openreaper-mcp.
 
+## Forge instruments and effects
+
+OpenReaper → Forge opens the current project's rack list. The plugin-designer
+skill calls openreaper_forge with a structured patch. The Studio panel validates
+it against the live turn, generates a unique JSFX under Effects/OpenReaper/Forge,
+nests it and any requested stock FX inside one named REAPER 7 FX Container,
+maps controls to the parent for MIDI/automation, and saves the recipe and parameter
+bindings in project extension state. Web controls resolve by FX GUID; audio
+continues without the editor or Pi. Keep these JSFX files when moving a project.
+The optional openreaper_image tool reads private Pi forge-image.json (an
+existing provider reference with a pinned base URL, or an independent key), calls
+an OpenAI-compatible Images endpoint (b64_json), or edits images locally
+via FFmpeg. Only the artwork ID goes in the project; copy the matching
+~/.openreaper/studio/private/forge-art/<id>.b64 file when moving artwork.
+Never reuse an old filename for a new patch: other projects may depend on it.
+
+Check a new module with an isolated project tab: render one MIDI note or a test
+tone through the patch, inspect output and tail, map a CC, edit a knob, create
+an envelope, save/reopen, then verify the GUID and automation. For a hardware
+test enable MIDI control messages and select the target track.
+
 ## Context chip model
 
 Contract: `openreaper.studio.context_chip.v1` (see `lib/contracts/context-chip.mjs`).

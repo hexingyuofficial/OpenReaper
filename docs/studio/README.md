@@ -34,7 +34,7 @@
 | 项目 | 检查结果 | 尚需验证 |
 | --- | --- | --- |
 | 0.1.2 | 0.1.1 基线；243 原子、15 Macro 全开；Pi coding tools、三档权限和免密联网搜索/读页 | build/test/Lab 与抽样通过；仍待另一台 Mac 试用 |
-| 30 秒 | 官方 deepseek-flash 新会话：查询 3.5、导入 6.4、移动 6.8、升调 9.1、降调 5.3、撤销 1、FX 4.2、空 MIDI 5.4、包络 14.2 秒 | 记录路由、首事件、工具和总耗时；未确认 4.1 版本号 |
+| Forge | 核心功能：用自然语言生成可演奏的 808 或效果器，JSFX 与原生 FX 收进单个容器，Web 支持独立 API 生图和本地贴图；支持包络与 MIDI CC，随 Studio 安装 | 跨机需复制 Effects/OpenReaper/Forge；实体验证待接控制器 |
 | 视频 | gpt-6.3-astra 视觉 Agent 实际调用拼图工具：2 秒合成片抽 8 帧并返回 2 张高清帧，识别约 1 秒处黄转蓝；约 3.7 秒。Astra thinking=off 自动映射为最低 low | 同一 SuiXiang 网关的 Responses `input_video` 返回 400（不支持该内容类型）；Chat Completions `video_url` 返回 200，但模型确认未收到视频。auto 只尝试显式声明 video 输入的模型，其余走 FFmpeg 拼图/局部高清帧 |
 | 对话 | 常驻 Agent 多会话跨工程延续，页签归档与恢复。切工程停旧轮，桥核对本轮工程 | Pi 会话映射本机持久化；旧工程会话按打开次序迁入全局列表 |
 | 设置 | OpenReaper 菜单配置 Responses、Chat Completions、Gemini v1beta；左下切模型。拖放、＋、粘贴传路径，视觉模型另收图片；截图缓存限 24 张 | 提供商变更后重启；Master 缓存回读通过，听音网关未过盲听，默认关闭 |

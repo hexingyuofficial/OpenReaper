@@ -195,6 +195,8 @@ const actions = {
   openreaper_undo: ['undo','撤销操作'], openreaper_analyze_dsp: ['wave','分析音频'],
   openreaper_ping: ['pulse','检查 REAPER 连接'], openreaper_list_recipes: ['layers','查找操作流程'],
   openreaper_search_actions: ['book','查找 REAPER 动作'],
+  openreaper_image: ['image','生成与处理图片'],
+  openreaper_forge: ['wave','Forge 插件'],
   openreaper_theme: ['screen','REAPER 主题'],
   openreaper_run_action: ['layers','执行 REAPER 动作'],
   openreaper_computer_desktop_screenshot: ['screen','截取窗口画面'],
@@ -652,8 +654,9 @@ function handleTabs(event, closeMenu = false) {
 }
 if ($('#tabs')) $('#tabs').onclick = event => handleTabs(event, true);
 $('#tabs-main').onclick = event => handleTabs(event);
+$('#forge').onclick = () => { sendLua('forge'); hideMenu(); };
 $('#export').onclick = () => { sendLua('export'); hideMenu(); };
-for (const [id,kind] of [['new','new'],['archive-current','archive'],['export','export']]) {
+for (const [id,kind] of [['new','new'],['archive-current','archive'],['forge','wave'],['export','export']]) {
   $('#'+id).insertAdjacentHTML('afterbegin',icon(kind));
 }
 for (const sheet of [menu, preview]) {
@@ -711,7 +714,39 @@ function updateLevels(level) {
   slider.oninput();
 }
 model.onchange = () => updateLevels(levels[slider.value]);
+let imageConfig, imageCatalogSource;
+const imageProvider=$('#image-provider');
+function imageSource(){
+  const shared=!!imageProvider.value;
+  for(const field of ['#image-url','#image-key']) $(field).closest('label').hidden=shared;
+  $('#image-fetch').hidden=!shared;
+  const ids=imageCatalogSource===imageProvider.value ? list(state.settingsCatalog) : [];
+  const choices=ids.filter(id=>/image|banana|flux|dall|imagen|seedream/i.test(id));
+  $('#image-list').closest('label').hidden=!ids.length;
+  $('#image-list').replaceChildren(new Option('选择或手动输入模型 ID',''),...(choices.length?choices:ids).map(id=>new Option(id,id)));
+}
+imageProvider.onchange=()=>{
+  imageCatalogSource=null;
+  $('#image-key').value='';
+  imageSource();
+};
+$('#image-fetch').onclick=()=>{
+  const p=list(state.settingsData?.providers).find(p=>p.id===imageProvider.value);
+  if(!p)return;
+  imageCatalogSource=p.id;
+  sendLua('provider-catalog',{provider:p.id,api:p.api,baseUrl:p.baseUrl,create:false});
+};
+$('#image-list').onchange=e=>{if(e.target.value)$('#image-model').value=e.target.value;};
+menu.addEventListener('close',()=>{ imageConfig=undefined; imageCatalogSource=null; $('#image-key').value=''; });
+$('#image-clear').onclick=()=>{
+  if(confirm('清除本机的生图 API 配置和密钥？已生成的图片会保留。')) sendLua('image-save',{clear:true});
+};
 $('#settings-save').onclick = () => {
+  if(settingsTab==='model' && modelTab==='image'){
+    sendLua('image-save',imageProvider.value ? {provider:imageProvider.value,model:$('#image-model').value.trim()} : {baseUrl:$('#image-url').value.trim(),model:$('#image-model').value.trim(),apiKey:$('#image-key').value.trim()});
+    $('#image-key').value='';
+    return;
+  }
   const models = list(state.settingsData?.models);
   const selected = models[model.selectedIndex];
   const listening = models[audio.value];
@@ -743,6 +778,24 @@ function drawSettings(saved = false) {
   }
   $('#chat-model-settings').hidden = modelTab !== 'chat';
   $('#audio-model-settings').hidden = modelTab !== 'audio';
+  $('#image-model-settings').hidden = modelTab !== 'image';
+  const image=d.image||{};
+  const providers=list(d.providers).filter(p=>p.configured && p.api!=='google-generative-ai');
+  const currentImageConfig=JSON.stringify([image,providers.map(p=>p.id)]);
+  if(imageConfig!==currentImageConfig){
+    imageConfig=currentImageConfig;
+    imageProvider.replaceChildren(new Option('独立 API',''),...providers.map(p=>new Option('复用 '+p.id,p.id)));
+    imageProvider.value=image.provider||'';
+    if(imageProvider.selectedIndex<0)imageProvider.value='';
+    $('#image-url').value=(!image.provider && image.baseUrl)||'https://api.openai.com/v1';
+    $('#image-model').value=image.model||'gpt-image-2';
+    $('#image-key').value='';
+    $('#image-key').placeholder=image.configured&&!image.provider?'已配置 · 留空保留现有密钥':'输入生图 API Key';
+  }
+  imageSource();
+  $('#image-fetch').disabled=!!state.settingsBusy;
+  $('#image-clear').hidden=!image.configured;
+  $('#image-clear').disabled=!!state.settingsBusy;
   $('#provider-settings').hidden = modelTab !== 'providers';
   $('#settings-save').disabled = !!state.settingsBusy;
   $('.setting-actions').hidden = settingsTab==='model' && modelTab==='providers';
@@ -1010,7 +1063,7 @@ function renderApproval(prompt) {
   card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
     '<div class="approval-text">'+escape(prompt.message)+'</div><div class="approval-actions">'+
     '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
-    (prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
+    (prompt.artwork ? '更新贴图' : prompt.forge ? '生成插件' : prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
   card.onclick = async e => {
     const button = e.target.closest('button');
     if (!button) return;

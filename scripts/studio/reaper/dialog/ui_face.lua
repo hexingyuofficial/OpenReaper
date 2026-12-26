@@ -10,7 +10,7 @@ local chats = load_sibling("conversations")
 local settings = load_sibling("preferences")
 local actions = load_sibling("action_list")
 local edits = load_sibling("selection_edit")
-local M = {}
+local M = { openForge = actions.openForge }
 
 function M.poll_permissions(state,agent_bridge,active)
   local now=reaper.time_precise()

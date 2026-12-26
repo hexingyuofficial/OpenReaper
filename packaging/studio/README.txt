@@ -8,3 +8,9 @@ OpenReaper Studio · macOS Apple Silicon · 本地测试包
 运行文件：~/.openreaper/current
 模型配置、会话和记忆：~/.openreaper/studio
 安装器不修改外部 MCP 客户端配置。需要接入时使用 ~/.openreaper/current/bin/openreaper-mcp。
+
+OpenReaper → Forge 可打开工程中的生成插件。808 新轨会启用 MIDI 输入和监听。
+工程移机时，请一并复制 REAPER 资源目录中的 Effects/OpenReaper/Forge 文件。
+请使用新版 REAPER 7。插件内部的原生 FX 收在一个具名容器中。
+设置 → 模型 → 生图可复用现有提供商或填独立 OpenAI Images 兼容 API（Base64）。处理本地图片无需密钥。
+跨机带贴图时，复制 ~/.openreaper/studio/private/forge-art/ 下对应 .b64 图片。

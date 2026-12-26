@@ -106,6 +106,7 @@
     <div class="menu-actions">
       <button id="new">新建对话</button>
       <button id="archive-current">归档当前</button>
+      <button id="forge">Forge</button>
       <button id="export">导出对话</button>
     </div>
     <nav class="settings-tabs" aria-label="设置类别">
@@ -116,6 +117,7 @@
       <nav class="settings-subtabs" aria-label="模型设置">
         <button type="button" data-model-tab="chat" aria-selected="true">对话</button>
         <button type="button" data-model-tab="audio" aria-selected="false">听音</button>
+        <button type="button" data-model-tab="image" aria-selected="false">生图</button>
         <button type="button" data-model-tab="providers" aria-selected="false">API 提供商</button>
       </nav>
       <fieldset id="chat-model-settings">
@@ -130,6 +132,18 @@
         <legend>听音模型</legend>
         <label class="setting" id="audio-setting"><span>模型</span><select id="audio-choice"></select></label>
         <p class="muted">仅在你要求听音时发送选中的音频片段。聊天模型可以单独选择。</p>
+      </fieldset>
+      <fieldset id="image-model-settings" hidden>
+        <legend>Forge · 插件贴图</legend>
+        <p class="muted">支持 OpenAI Images 兼容接口（Base64）。生成时会将画面描述发给服务商，可能产生费用。</p>
+        <label class="setting"><span>密钥来源</span><select id="image-provider"></select></label>
+        <label class="setting"><span>API 地址</span><input id="image-url" type="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+        <label class="setting"><span>模型 ID</span><input id="image-model" autocomplete="off" placeholder="gpt-image-2"></label>
+        <div class="provider-actions"><button type="button" id="image-fetch">获取生图模型</button></div>
+        <label class="setting" hidden><span>可选模型</span><select id="image-list"></select></label>
+        <label class="setting"><span>独立密钥</span><input id="image-key" type="password" autocomplete="new-password"></label>
+        <p class="muted">密钥仅保存在本机。裁切、缩放和调色无需密钥。</p>
+        <button type="button" id="image-clear" class="provider-delete" hidden>清除生图配置</button>
       </fieldset>
       <section id="provider-settings" hidden>
       <p class="muted">添加兼容的模型 API。密钥保存在本机 Studio 配置中。</p>

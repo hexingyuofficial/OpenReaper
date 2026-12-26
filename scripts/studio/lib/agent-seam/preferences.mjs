@@ -46,6 +46,8 @@ export async function preferences(dir, request, privateDir) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const modelsPath = path.join(dir, "models.json");
   const prefsPath = path.join(dir, "settings.json");
+  const imagePath = path.join(dir, "forge-image.json");
+  let image = await read(imagePath, {});
   const config = await read(modelsPath, {});
   const prefs = await read(prefsPath, {});
   const providers = config.providers ??= {};
@@ -53,7 +55,24 @@ export async function preferences(dir, request, privateDir) {
   const existing = Object.hasOwn(providers, provider) ? providers[provider] : null;
   let restart = false;
   let removed = false;
-  if (action === "provider" || action === "catalog" || action === "test") {
+  if (action === "image") {
+    if (request.clear === true) image = {};
+    else if (provider) {
+      const baseUrl = existing && endpoint(existing.baseUrl, existing.api);
+      if (!baseUrl || !modelCredential(existing.apiKey) || existing.api === "google-generative-ai")
+        return fail("请选择已有的 OpenAI 兼容提供商。");
+      if (!validModel(model)) return fail("请填写有效的生图模型 ID。");
+      image = { provider, baseUrl, model };
+    }
+    else {
+      const baseUrl = endpoint(request.baseUrl)?.replace(/\/images\/generations$/, "");
+      if (!baseUrl || !validModel(model)) return fail("请填写 HTTPS 或本机 API 地址和有效的生图模型 ID。");
+      const apiKey = request.apiKey?.trim() || (baseUrl === image.baseUrl && image.apiKey);
+      if (!apiKey || !/^[!-~]{1,4096}$/.test(apiKey)) return fail("请填写生图密钥，更换地址时需要重新输入。");
+      image = { baseUrl, model, apiKey };
+    }
+    await publishResponse(imagePath, image);
+  } else if (action === "provider" || action === "catalog" || action === "test") {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(provider || "") || provider in Object.prototype) {
       return fail("名称仅支持英文、数字、下划线和短横线。");
     }
@@ -109,6 +128,7 @@ export async function preferences(dir, request, privateDir) {
     }
   } else if (action === "remove_provider") {
     if (typeof provider !== "string" || !Object.hasOwn(providers, provider)) return fail("模型提供商不存在或配置已变化。");
+    if (image.provider === provider) return fail("请先清除或切换生图配置。");
     if (prefs.defaultProvider === provider) return fail("请先切换对话模型，再删除当前提供商。");
     if (prefs.openreaperAudio?.provider === provider) return fail("请先关闭或切换听音模型，再删除此提供商。");
     delete providers[provider];
@@ -169,7 +189,8 @@ export async function preferences(dir, request, privateDir) {
       : fail("Pi 正常，模型测试失败：" + (result.error.http_status
         ? modelFailure({ provider: choice.provider, model: m.id, status: result.error.http_status }).text : result.error.message));
   }
-  return { ok: true, providers: entries, models, model: choice?.id, provider: choice?.provider, levels, removed,
+  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl },
+    imageSaved: action === "image" || undefined, providers: entries, models, model: choice?.id, provider: choice?.provider, levels, removed,
     level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
     audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false,
     permissionMode: ["full", "workspace", "ask"].includes(prefs.openreaperPermissionMode)

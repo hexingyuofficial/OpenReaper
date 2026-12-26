@@ -73,7 +73,7 @@ local function snapshot(state)
     thread=state.thread,title=state.title or "新对话",messages=messages,chips=chips,input=state.input or "",
     pending=state.pending~=nil,status=state.status or "",colors=colors,
     settingsData=config and {providers=config.providers,models=config.models,model=config.model,provider=config.provider,level=config.level,
-      levels=config.levels,permissionMode=config.permissionMode,audio=config.audio,computerUseEnabled=config.computerUseEnabled},
+      levels=config.levels,permissionMode=config.permissionMode,audio=config.audio,image=config.image,computerUseEnabled=config.computerUseEnabled},
     settingsBusy=q.job~=nil,settingsError=q.error,settingsNotice=q.notice,settingsCatalog=q.catalog,reload=q.reload,
     saving=q.saving==true,pasting=state.clipboard_job~=nil,
     archived=archived,permissionPrompt=prompt}
@@ -121,6 +121,9 @@ function M.start()
         elseif p.action=="delete-archive" and type(p.thread)=="string" then chats.delete(state.book,p.thread)
         elseif p.action=="archive-current" and not state.plan then chats.archive(state.book,state.thread)
         elseif p.action=="archive" and type(p.thread)=="string" and not state.plan then chats.archive(state.book,p.thread)
+        elseif p.action=="forge" then
+          local success,err=pcall(face.openForge)
+          if not success then state.status=tostring(err) end
         elseif p.action=="export" then markdown.export(state)
         elseif p.action=="paste" and not state.clipboard_job then
           state.clipboard_job,state.status=bridge.paste_clipboard_image(state.config)
@@ -144,6 +147,8 @@ function M.start()
           if busy then state.book.quick.error="请先完成或停止其他对话中的任务。"
           else change_settings(state,{action="restart"}) end
         elseif p.action=="settings-open" then change_settings(state,{action="load"})
+        elseif p.action=="image-save" then
+          change_settings(state,{action="image",provider=p.provider,baseUrl=p.baseUrl,model=p.model,apiKey=p.apiKey,clear=p.clear})
         elseif p.action=="settings-save" and type(p.provider)=="string" and type(p.model)=="string" then
           change_settings(state,{action="save",provider=p.provider,model=p.model,level=p.level or "off",
             audio=p.audio,permissionMode=p.permissionMode})

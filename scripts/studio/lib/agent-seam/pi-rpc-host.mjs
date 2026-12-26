@@ -54,6 +54,8 @@ function toolTarget(name, args = {}) {
   }
   const file = args?.path ?? args?.file_path ?? args?.attachment_path;
   if (typeof file === "string") return path.basename(file.split(/[?#]/)[0]).slice(0, 100);
+  if (name === "openreaper_image") return args?.action==="generate" ? "生成贴图" : "处理贴图";
+  if (name === "openreaper_forge") return args?.name || ({list:"读取插件",open:"打开面板",artwork:"更换贴图"})[args?.action];
   if (name === "openreaper_theme") return args?.file ? path.basename(String(args.file)) : "读取主题";
   if (name === "openreaper_run_action") return String(args?.command ?? "").slice(0,80);
   if (["openreaper_search_actions","openreaper_list_templates"].includes(name) && typeof args?.query === "string")

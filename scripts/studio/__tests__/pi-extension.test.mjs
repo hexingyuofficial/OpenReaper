@@ -45,11 +45,12 @@ describe("OpenReaper Pi extension tools", () => {
     vi.stubEnv("LAB_ROOT", "");
     const tools = [];
     await createOpenReaperExtension({ registerTool: tool => tools.push(tool) });
-    expect(tools.find(tool => tool.name === "restart_bridge")?.execute).toBeTypeOf("function");
+    for(const name of ["restart_bridge","openreaper_image","openreaper_forge"])
+      expect(tools.find(tool => tool.name === name)?.execute).toBeTypeOf("function");
     vi.stubEnv("LAB_ROOT", "/isolated/lab");
     const lab = [];
     await createOpenReaperExtension({ registerTool: tool => lab.push(tool.name) });
-    expect(lab).not.toContain("restart_bridge");
+    for(const name of ["restart_bridge","openreaper_image","openreaper_forge"]) expect(lab).not.toContain(name);
   });
   it("registers ping, get_state, list_*, and call_template", async () => {
     vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", "");
@@ -459,7 +460,7 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(first.copied).toEqual([
         "AGENTS.md", "MEMORY.md", "memories/mixing.md", "memories/sound_design.md",
         "memories/plugins.md", "memories/libraries.md",
-        "skills/theme-designer/SKILL.md", "skills/theme-designer/recolor.mjs", "skills/skill-creator/SKILL.md",
+        "skills/theme-designer/SKILL.md", "skills/theme-designer/recolor.mjs", "skills/skill-creator/SKILL.md", "skills/plugin-designer/SKILL.md",
       ]);
       const agents = await readFile(first.agentsDest, "utf8");
       expect(agents).toMatch(/openreaper_get_state/);

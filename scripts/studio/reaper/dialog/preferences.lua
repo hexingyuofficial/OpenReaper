@@ -29,7 +29,8 @@ function M.update(state,bridge)
       q.notice,q.error=result.text,nil
       q.reload=result.restarted
     else
-      local notice=result.removed and "提供商已删除；请重启 Agent 后生效。"
+      local notice=result.imageSaved and (result.image.configured and "生图配置已保存，立即生效。" or "已清除生图配置。")
+        or result.removed and "提供商已删除；请重启 Agent 后生效。"
         or result.restart and "提供商已保存；请重启 Agent 后使用。" or nil
       q.value,q.catalog,q.notice,q.error=result,nil,notice,nil
     end

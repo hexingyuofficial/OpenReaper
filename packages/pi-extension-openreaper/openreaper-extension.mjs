@@ -26,7 +26,8 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { getBridgeClient } from "./kernel.mjs";
 import { registerStudioWebTools } from "./web-extension.mjs";
-import { registerActionList, searchActions, runAction, themeTool } from "./action-list.mjs";
+import { registerImage } from "./forge-image.mjs";
+import { registerActionList, searchActions, runAction, themeTool, forgeTool } from "./action-list.mjs";
 import { registerComputerUseTools } from "./computer-use.mjs";
 
 export { TOOL_NAMES };
@@ -316,7 +317,7 @@ export async function createOpenReaperExtension(pi) {
   });
   const hasStudioScope = Boolean(process.env.OPENREAPER_STUDIO_SCOPE_FILE);
   if (hasStudioScope) {
-    if (!process.env.LAB_ROOT) registerActionList(pi);
+    if (!process.env.LAB_ROOT) { registerActionList(pi); registerImage(pi); }
     pi.registerTool({
       name: TOOL_NAMES.undo, label: "撤销上一步",
       description: "Explicit undo only. Request one native REAPER undo. The panel will verify and report the actual result.",
@@ -432,7 +433,7 @@ export async function createOpenReaperExtension(pi) {
     pi.on("tool_call", async (event, ctx) => {
       const mode = await getMode();
       // Action confirmation lives in REAPER, after resolving the real command name.
-      if (event.toolName === searchActions || event.toolName === runAction || event.toolName === themeTool) return;
+      if (event.toolName === searchActions || event.toolName === runAction || event.toolName === themeTool || event.toolName === forgeTool) return;
       if (mode === "full") return;
       if (mode === "ask" && await readOnlyCall(event)) return;
       if (mode === "workspace") {

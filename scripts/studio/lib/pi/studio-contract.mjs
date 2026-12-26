@@ -59,7 +59,7 @@ export async function installStudioWorkspaceContract({
     "memories/libraries.md",
     "skills/theme-designer/SKILL.md",
     "skills/theme-designer/recolor.mjs",
-    "skills/skill-creator/SKILL.md",
+    "skills/skill-creator/SKILL.md", "skills/plugin-designer/SKILL.md",
   ];
   for (const relative of seedFiles) {
     const source = path.join(studioContractTemplateDir(repoRoot), "workspace", relative);
