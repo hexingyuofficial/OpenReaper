@@ -70,6 +70,32 @@ describe("OpenReaper DSP analysis", () => {
     }
   }, 20000);
 
+  it("keeps an opt-in per-channel detail path for multichannel WAV sources", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "openreaper-channel-"));
+    try {
+      const samples = new Float32Array(48000 * 4);
+      for (let frame = 0; frame < 48000; frame++) {
+        samples[frame*4] = .5 * Math.sin(2 * Math.PI * 1000 * frame / 48000);
+        samples[frame*4+1] = .25 * Math.sin(2 * Math.PI * 2000 * frame / 48000);
+        samples[frame*4+2] = .125 * Math.sin(2 * Math.PI * 500 * frame / 48000);
+      }
+      const file = path.join(dir, "surround.wav");
+      await writeFile(file, wav16(samples, 48000, 4));
+      const response = await executeDspAnalysis("channels", {
+        source: "file", file_path: file, channel_detail: true,
+      });
+      const { result } = JSON.parse(response.content[0].text);
+      expect(result.channels).toBe(4);
+      expect(result.channel_detail).toHaveLength(4);
+      expect(result.channel_detail.map(channel => channel.label)).toEqual(["CH1", "CH2", "CH3", "CH4"]);
+      expect(result.channel_detail[0].rms_dbfs).toBeCloseTo(-9.03, 1);
+      expect(result.channel_detail[1].peak_dbfs).toBeCloseTo(-12.04, 1);
+      expect(result.channel_detail[2].dominant_frequency_hz).toBeCloseTo(515.63, 1);
+      expect(result.channel_detail[3].dominant_frequency_hz).toBeNull();
+      expect(result.metrics.rms_dbfs).toBeCloseTo(-13.87, 1);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
   it("measures a sine, stereo relation, and bounded loudness segments", () => {
     const samples = new Float32Array(48000 * 2);
     for (let frame = 0; frame < 48000; frame += 1) {

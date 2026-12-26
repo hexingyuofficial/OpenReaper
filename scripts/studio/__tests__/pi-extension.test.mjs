@@ -130,6 +130,7 @@ describe("OpenReaper Pi extension tools", () => {
       expect(active).toContain("openreaper_analyze_dsp");
       const dsp = tools.find(t => t.name === "openreaper_analyze_dsp");
       expect(dsp.parameters.properties.full_song.type).toBe("boolean");
+      expect(dsp.parameters.properties.channel_detail.type).toBe("boolean");
       expect(dsp.description).toContain("全曲");
       await handlers.turn_start();
       expect(active).toContain(dsp.name);

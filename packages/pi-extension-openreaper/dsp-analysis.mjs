@@ -26,7 +26,7 @@ const FFT_SIZE = 1024;
 const fftCos = Float64Array.from({ length: FFT_SIZE / 2 }, (_, i) => Math.cos(-2 * Math.PI * i / FFT_SIZE));
 const fftSin = Float64Array.from({ length: FFT_SIZE / 2 }, (_, i) => Math.sin(-2 * Math.PI * i / FFT_SIZE));
 
-function spectrum(samples, sampleRate, channels, frameCount, aggregate) {
+function spectrum(samples, sampleRate, channels, frameCount, aggregate, selectedChannel = null) {
   const n = FFT_SIZE;
   if (frameCount < n) return { centroid_hz: null, dominant_frequency_hz: null, bands_db: {} };
   const windows = Math.min(24, Math.max(1, Math.floor(frameCount / n)));
@@ -44,7 +44,7 @@ function spectrum(samples, sampleRate, channels, frameCount, aggregate) {
   const imag = new Float64Array(n);
   for (let window = 0; window < windows; window += 1) {
     const start = Math.min(frameCount - n, window * hop);
-    for (let channel = 0; channel < channels; channel += 1) {
+    for (let channel = selectedChannel ?? 0; channel < (selectedChannel == null ? channels : selectedChannel + 1); channel += 1) {
       for (let i = 0; i < n; i += 1) {
         const value = (samples[(start + i) * channels + channel] ?? 0) * hann[i];
         real[bitReversed[i]] = value;
@@ -69,7 +69,7 @@ function spectrum(samples, sampleRate, channels, frameCount, aggregate) {
         }
       }
       for (let bin = 1; bin < n / 2; bin += 1) {
-        const magnitude = Math.sqrt(real[bin] * real[bin] + imag[bin] * imag[bin]) / channels;
+        const magnitude = Math.sqrt(real[bin] * real[bin] + imag[bin] * imag[bin]) / (selectedChannel == null ? channels : 1);
         sums[bin] += magnitude;
       }
     }
@@ -113,7 +113,7 @@ function summarizeSpectrum(sums, windows, sampleRate) {
   };
 }
 
-export function analyzePcm(samples, { sampleRate, channels, source = "unknown", maxSegments = 120 } = {}) {
+export function analyzePcm(samples, { sampleRate, channels, source = "unknown", maxSegments = 120, channelDetail = false } = {}) {
   if (!(samples instanceof Float32Array) || !Number.isInteger(sampleRate) || sampleRate <= 0 ||
       !Number.isInteger(channels) || channels < 1) throw new Error("DSP samples are invalid.");
   const frameCount = Math.floor(samples.length / channels);
@@ -186,6 +186,18 @@ export function analyzePcm(samples, { sampleRate, channels, source = "unknown", 
   const correlation = correlationDenominator > EPSILON ? clamp(cross / correlationDenominator, -1, 1) : 0;
   const duration = frameCount / sampleRate;
   const spectrumFacts = spectrum(samples, sampleRate, channels, frameCount);
+  const perChannel = channelDetail ? Array.from({ length: channels }, (_, channel) => {
+    let power = 0, channelPeak = 0;
+    for (let frame = 0; frame < frameCount; frame++) {
+      const value = clamp(finite(samples[frame * channels + channel]), -1, 1);
+      power += value * value;
+      channelPeak = Math.max(channelPeak, Math.abs(value));
+    }
+    return { channel: channel + 1, label: channels === 2 ? (channel === 0 ? "L" : "R") : `CH${channel + 1}`,
+      rms_dbfs: Number(db(Math.sqrt(power / frameCount)).toFixed(2)),
+      peak_dbfs: Number(db(channelPeak).toFixed(2)),
+      ...spectrum(samples, sampleRate, channels, frameCount, undefined, channel) };
+  }) : undefined;
   const levels = segments.map(segment => segment.rms_dbfs).sort((a, b) => a - b);
   const lowLevel = levels[Math.floor((levels.length - 1) * 0.1)] ?? db(rms);
   const highLevel = levels[Math.floor((levels.length - 1) * 0.95)] ?? db(rms);
@@ -194,6 +206,7 @@ export function analyzePcm(samples, { sampleRate, channels, source = "unknown", 
     source,
     sample_rate: sampleRate,
     channels,
+    ...(perChannel ? { channel_detail: perChannel } : {}),
     duration_seconds: Number(duration.toFixed(3)),
     frames: frameCount,
     measurement_basis: "RMS and spectrum use channel-averaged power; stereo correlation uses the first two channels; true peak is a linear-interpolation approximation",

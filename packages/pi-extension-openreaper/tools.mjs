@@ -256,7 +256,7 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
       }
       const maxSeconds = Math.min(params.max_seconds ?? 120, end == null ? 120 : (end-start)*rate);
       const pcm = await readAudioFile(file, { startSeconds:offset, maxSeconds });
-      return await respond({ok:true,contract:"openreaper.dsp_analysis.v1",result:analyzePcm(pcm.samples,pcm)},
+      return await respond({ok:true,contract:"openreaper.dsp_analysis.v1",result:analyzePcm(pcm.samples,{...pcm,channelDetail:params.channel_detail})},
         pcm,start,rate,source === "take" ? "timeline" : "source");
     }
     if (source === "items" || source === "track") {

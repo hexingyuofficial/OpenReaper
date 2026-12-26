@@ -40,7 +40,10 @@ FFmpeg streams the first audio stream locally (48 kHz stereo, 180 s execution ti
 no 120 s content cutoff. Returns continuous EBU R128 integrated LUFS and LRA,
 RMS, sample peak and its time, clipping count, stereo correlation, sampled FFT bands,
 and up to 24 timed level summaries. The optional single image shows peak envelope
-and seven frequency bands with seconds and quarter notes. For details, omit
+and seven frequency bands with seconds and quarter notes. Set `channel_detail: true`
+only when a source-level multichannel breakdown is useful; channel-preserving WAV
+input reports one RMS, peak and spectrum per channel. Generic FFmpeg file decoding
+and full-song mode currently normalize to stereo. For details, omit
 `full_song` and request a window of up to 120 source seconds. Take timestamps are
 project seconds, measurements are at source speed before FX. Use a rendered file
 for final master analysis; recent playback cache cannot stand in for a full song.
