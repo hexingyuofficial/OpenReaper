@@ -81,7 +81,7 @@ const rows = (maxItems,required,properties) => ({
 export function registerActionList(pi) {
   pi.registerTool({
     name:forgeTool, label:"Forge · 生成乐器和效果器",
-    description:"Forge creates a plugin from the requested sound design. The model may write DSP, use native Cockos FX, combine them in a Container, or choose another supported route; examples and native suggestions are optional, never a limitation. 808, synth, supersaw, lead and bass are examples only. artwork by id replaces the banner. For instruments use track=new; effects use an exact track:guid:{...} or new. Knobs are 1-based. Creating inserts FX; never repeat an uncertain write.",
+    description:"Forge creates a plugin from the requested sound design. The model may write DSP and @gfx, draw Web panels, add spectrum or waveform views, XY and hand-drawn controls, particles, granular or slicing helpers, use native Cockos FX, combine routes in a Container, or invent another supported implementation. These are capability examples, never a limitation. If the current schema is insufficient, write a new bounded JSFX/Lua/Web helper and explain what is missing before using it. 808, synth, supersaw, lead and bass are examples only. artwork by id replaces the banner. For instruments use track=new; effects use an exact track:guid:{...} or new. Knobs are 1-based. Creating inserts FX; never repeat an uncertain write.",
     parameters:{type:"object",additionalProperties:false,required:["action"],properties:{
       action:{type:"string",enum:["list","open","create","artwork"]}, id:{type:"string"},artwork:{type:"string",pattern:"^([0-9a-f]{32})?$"},
       name:{type:"string"}, track:{type:"string"}, accent:{type:"string"},
