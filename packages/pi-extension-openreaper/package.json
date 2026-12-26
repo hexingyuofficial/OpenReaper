@@ -10,7 +10,7 @@
   },
   "files": [
     "openreaper-extension.mjs",
-    "memory.mjs",
+    "action-list.mjs",
     "tools.mjs",
     "kernel.mjs",
     "practical-kernel.mjs",

@@ -28,7 +28,6 @@ import { getBridgeClient } from "./kernel.mjs";
 import { registerStudioWebTools } from "./web-extension.mjs";
 import { registerActionList, searchActions, runAction, themeTool } from "./action-list.mjs";
 import { registerComputerUseTools } from "./computer-use.mjs";
-import { rankMemories, readMemories, rememberToolResult } from "./memory.mjs";
 
 export { TOOL_NAMES };
 export const OPENREAPER_PING_TOOL_NAME = TOOL_NAMES.ping;
@@ -272,27 +271,6 @@ async function schemas() {
 }
 
 export async function createOpenReaperExtension(pi) {
-  const agentDirForMemory = process.env.PI_CODING_AGENT_DIR;
-  if (agentDirForMemory && typeof pi.on === "function") {
-    const memoryFile = path.join(agentDirForMemory, "openreaper-memory.jsonl");
-    pi.on("before_agent_start", async (event) => {
-      const prompt = typeof event?.prompt === "string" ? event.prompt : "";
-      if (!prompt) return;
-      try {
-        const matches = rankMemories(await readMemories(memoryFile), prompt, 3);
-        if (!matches.length) return;
-        const memoryText = matches.map((row, index) => `${index + 1}. ${row.action} — ${row.note ?? ""}`).join("\n");
-        const addition = `\n\nRelevant OpenReaper operation memories (past outcomes; verify current project state before applying):\n${memoryText}`;
-        return { systemPrompt: `${event.systemPrompt ?? ""}${addition}` };
-      } catch (error) {
-        console.warn(`[OpenReaper] memory recall failed: ${error.message}`);
-      }
-    });
-    pi.on("tool_result", async (event) => {
-      try { await rememberToolResult(memoryFile, event); }
-      catch (error) { console.warn(`[OpenReaper] memory write failed: ${error.message}`); }
-    });
-  }
   const s = await schemas();
   pi.registerTool({
     name: TOOL_NAMES.ping,

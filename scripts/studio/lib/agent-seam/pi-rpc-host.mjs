@@ -389,7 +389,10 @@ export async function startPiRpcHost({
         try {
 
           const routeStarted = performance.now();
-          const routeHint = await localCoreRouteHint(message);
+          // Pi expands /skill:name only at byte zero, before the project context.
+          const skill = scope && message.match(/^\s*(\/skill:[a-z0-9-]+)(?:\s+|$)/);
+          const requestText = skill ? message.slice(skill[0].length) : message;
+          const routeHint = skill ? null : await localCoreRouteHint(message);
           const routeMs = Math.round(performance.now() - routeStarted);
           const attachmentStarted = performance.now();
           const vision = Boolean(scope && await visionEnabled());
@@ -401,8 +404,8 @@ export async function startPiRpcHost({
             scope.attachments = chips.filter(c => c.kind === "file").map(c => c.data.path);
           }
           const attachmentMs = Math.round(performance.now() - attachmentStarted);
-          const question = formatStudioPromptMessage(message, chips, ambient);
-          const promptText = scope ? [
+          const question = formatStudioPromptMessage(requestText, chips, ambient);
+          const promptText = scope ? (skill ? skill[1] + " " : "") + [
             "请使用标准 Markdown 回复，使用中文。当前 REAPER 前台工程只作为本轮上下文；对话不绑定工程，切换工程不会切换对话。所有查询和编辑仅作用于本轮工程。",
             JSON.stringify({ active_project: scope.name }),
             "可用 openreaper_call_template 直接执行明确要求的局部操作。删除、覆盖或目标不明确先确认。仅预览用提案。",

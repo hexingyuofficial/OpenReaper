@@ -149,7 +149,11 @@ export function buildPiStartPlan({
       .filter((token) => token !== "--no-tools" && token !== "-nt");
     args.push(...extra);
   }
-  const cwd = layout?.workspaceDir ?? env.OPENREAPER_STUDIO_WORKSPACE?.trim() ?? null;
+  const cwd = env.OPENREAPER_STUDIO_PI_CWD?.trim() || layout?.workspaceDir || env.OPENREAPER_STUDIO_WORKSPACE?.trim() || null;
+  // Explicit paths still load under --no-skills. Exclude personal/ancestor skills.
+  if (cwd && !args.includes("--no-skills")) {
+    args.push("--no-skills", "--skill", path.resolve(cwd, "skills"));
+  }
   return {
     mode: "start",
     piExecutable,

@@ -71,13 +71,10 @@ source and cache plots use a supplied `bpm` or the initial project tempo as
 a reference. Missing tempo values are shown as dashes. The compact comparison
 spectrum uses half its height for 0–3 kHz and half for 3–24 kHz.
 
-### Local operation memory
+### Studio workspace
 
-When `PI_CODING_AGENT_DIR` is set, the extension appends successful
-`openreaper_call_template` operations to `openreaper-memory.jsonl` in that
-directory. At the start of a later agent turn, it adds up to three keyword
-matches to the system prompt as past outcomes to check against current project
-state. The file is plain JSON Lines: it can be inspected, edited, or deleted
-with any text editor. Failed calls are not stored. This first version stores
-tool inputs and a short result excerpt; it does not infer user intent or use
-embeddings.
+Studio uses MEMORY.md and memories/*.md for user preferences. Tool results
+are not automatically saved or replayed as memory. Pi discovers only the
+workspace skills/ directory by default. Use /skill:theme-designer or
+/skill:skill-creator to invoke a skill directly. Restart Studio Pi after
+adding a skill. The installer seeds missing files and preserves local edits.

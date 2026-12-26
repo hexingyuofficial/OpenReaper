@@ -59,7 +59,10 @@ try {
   assert.equal(JSON.parse(await readFile(path.join(profile,"face-config-v1.json"))).piRpcUrl,info.promptUrl);
   const check=await fetch(info.promptUrl.replace(/prompt$/,"check"),{signal:AbortSignal.timeout(12000)});
   assert.equal((await check.json()).ok,true);
-  console.log("Isolated Studio + Pi RPC: OK");
+  const response = await fetch(info.commandsUrl,{signal:AbortSignal.timeout(10000)});
+  const skills = (await response.json()).commands.filter(c=>c.source==="skill").map(c=>c.name).sort();
+  assert.deepEqual(skills,["skill:skill-creator","skill:theme-designer"]);
+  console.log("Isolated Studio + Pi RPC: OK", skills);
 } finally {
   if (Number.isSafeInteger(hostPid) && hostPid>1) {
     try { process.kill(hostPid,"SIGTERM"); } catch {}

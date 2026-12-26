@@ -180,6 +180,15 @@ describe("Studio private conversation lifecycle",()=>{
     expect(child.prompts[0]).not.toContain("no-file-content");
   });
 
+  it("keeps explicit skill invocation first without losing the project or task",async()=>{
+    const {host,child}=await startHost();
+    await streamPrompt(host.promptUrl,{scope:scopes,message:"/skill:theme-designer 做一个浅色副本"},async()=>{});
+    expect(child.prompts[0]).toMatch(/^\/skill:theme-designer /);
+    expect(child.prompts[0]).toContain("Studio-LAB.RPP");
+    expect(child.prompts[0]).toContain("做一个浅色副本");
+    expect(child.prompts[0]).not.toContain("[Core route hint]");
+  });
+
   it("stops only the active scoped prompt and returns its partial answer",async()=>{
     const {host,child}=await startHost({finishPrompt:false});
     const reply=streamPrompt(host.promptUrl,{scope:scopes,message:"long reply"},async()=>{});

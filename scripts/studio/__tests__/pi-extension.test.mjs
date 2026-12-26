@@ -459,11 +459,12 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(first.copied).toEqual([
         "AGENTS.md", "MEMORY.md", "memories/mixing.md", "memories/sound_design.md",
         "memories/plugins.md", "memories/libraries.md",
+        "skills/theme-designer/SKILL.md", "skills/theme-designer/recolor.mjs", "skills/skill-creator/SKILL.md",
       ]);
       const agents = await readFile(first.agentsDest, "utf8");
       expect(agents).toMatch(/openreaper_get_state/);
       expect(agents).toMatch(/openreaper_analyze_dsp.*full_song=true/);
-      expect(agents).toMatch(/reaper\/packs/);
+      expect(agents).toMatch(/macro\.render\.targets/);
       expect(agents).toMatch(/不重命名、移动或删除原音频/);
       expect(agents).toMatch(/长期偏好和经验可写入工作区 `MEMORY\.md`/);
       expect(await readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toMatch(/长期记忆/);
@@ -474,11 +475,14 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
       await writeFile(path.join(workspaceDir, "MEMORY.md"), "user memory\n", "utf8");
+      const skill = path.join(workspaceDir, "skills/theme-designer/SKILL.md");
+      await writeFile(skill, "custom skill");
       const second = await installStudioWorkspaceContract({
         workspaceDir,
         repoRoot: repoRootFromStudio(),
       });
       expect(second.skippedExisting).toBe(true);
+      expect(await readFile(skill,"utf8")).toBe("custom skill");
       expect(await readFile(first.agentsDest, "utf8")).toBe("user edited\n");
       expect(await readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toBe("user memory\n");
     } finally {
@@ -500,7 +504,7 @@ describe("Studio contract + no mcp.json writes", () => {
       expect(existsSync(path.join(installed.destDir, "kernel.mjs"))).toBe(true);
       expect(existsSync(path.join(installed.destDir, "dsp-analysis.mjs"))).toBe(true);
       expect(existsSync(path.join(installed.destDir, "video-analysis.mjs"))).toBe(true);
-      expect(existsSync(path.join(installed.destDir, "memory.mjs"))).toBe(true);
+      expect(existsSync(path.join(installed.destDir, "action-list.mjs"))).toBe(true);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

@@ -5,6 +5,8 @@ import path from "node:path";
 import { repoRootFromStudio } from "../paths.mjs";
 
 const previousAgentHashes = new Set([
+  "ad63c38e1c812ff6ef16acab4b9e898de2a9483cc65f90defae514b15d11a2cc",
+  "6fac361a2daee3e421db39d305a8bb33de138afb34cf6a48c642bf85cf9a41da",
   "1b8dfd6615bda9238f22b88973f1f7e6138b281740d0e6f0a1714ff8d4bf29be",
   "500bd3615da5bdf2a2bc6fc58eb21502d47609a5d5ba24a84ee9f56d4682cf8c",
   "8470a5206d471c29271d29e82f05a40a002eff62f1f8dab81422895e02dde124",
@@ -49,17 +51,23 @@ export async function installStudioWorkspaceContract({
     await copyFile(agentsSrc, agentsDest);
     copied.push("AGENTS.md (updated)");
   }
-  const memoryFiles = [
+  const seedFiles = [
     "MEMORY.md",
     "memories/mixing.md",
     "memories/sound_design.md",
     "memories/plugins.md",
     "memories/libraries.md",
+    "skills/theme-designer/SKILL.md",
+    "skills/theme-designer/recolor.mjs",
+    "skills/skill-creator/SKILL.md",
   ];
-  for (const relative of memoryFiles) {
+  for (const relative of seedFiles) {
     const source = path.join(studioContractTemplateDir(repoRoot), "workspace", relative);
     const destination = path.join(workspaceDir, relative);
-    if (!existsSync(source) || existsSync(destination)) continue;
+    if (!existsSync(source)) continue;
+    // Replace only the previous blank index, never a user's notes.
+    if (existsSync(destination) && !(relative === "MEMORY.md" &&
+      await hashFile(destination) === "8fe51a3c7310c437fdd28d5acd1e40eadd890e00b6c8be5129d751bad9ffd0dd")) continue;
     await mkdir(path.dirname(destination), { recursive: true });
     await copyFile(source, destination);
     copied.push(relative);
