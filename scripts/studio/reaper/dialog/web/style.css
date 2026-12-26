@@ -40,14 +40,18 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 }
 header {
   flex: none;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   place-items: center;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
-#brand { padding: 15px 0; line-height: 0; color: var(--ink); transition: transform .13s; }
+#brand { position:relative; z-index:1; padding: 15px 0; line-height: 0; color: var(--ink); transition: transform .13s; }
 .wordmark { width: min(70vw, 300px); height: auto; display: block; }
 #brand:hover { --edge: var(--accent); }
+#brand:hover .wordmark-face, #brand:focus-visible .wordmark-face { animation: wordmark-breathe 1.5s ease-in-out infinite; }
 #brand:active { transform: translateY(2px); --edge: transparent; }
 .wordmark-ripple {
   fill: none;
@@ -60,13 +64,19 @@ header {
   pointer-events: none;
 }
 #brand:hover .wordmark-ripple, #brand:focus-visible .wordmark-ripple {
-  animation: wordmark-ripple 1.8s ease-out infinite;
+  animation: wordmark-ripple 2.8s cubic-bezier(.12,.5,.26,1) infinite;
 }
-#brand:hover .ripple-two, #brand:focus-visible .ripple-two { animation-delay: .42s; }
-#brand:hover .ripple-three, #brand:focus-visible .ripple-three { animation-delay: .84s; }
+#brand:hover .ripple-two, #brand:focus-visible .ripple-two { animation-delay: .7s; }
+#brand:hover .ripple-three, #brand:focus-visible .ripple-three { animation-delay: 1.4s; }
+#brand:hover .ripple-four, #brand:focus-visible .ripple-four { animation-delay: 2.1s; }
+@keyframes wordmark-breathe {
+  0%, 100% { opacity: .62; }
+  50% { opacity: 1; }
+}
 @keyframes wordmark-ripple {
-  0% { opacity: .36; transform: scale(1); }
-  78%, 100% { opacity: 0; transform: scale(1.18); }
+  0% { opacity: .52; transform: scale(.96); }
+  62% { opacity: .3; }
+  100% { opacity: 0; transform: scale(3.35); }
 }
 #chat {
   flex: 1;
