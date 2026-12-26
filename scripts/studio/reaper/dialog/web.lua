@@ -88,10 +88,15 @@ function M.start()
   local restoredProject
   window(function(value, dock_id) id,dock=value,dock_id end)
   local last=""
+  local nextForgeFocus=0
   local function loop()
     if not id then reaper.defer(loop); return end
     if not reaper.ReaWeb_IsOpen(id) then OpenReaperStudioDialog=nil; return end
     state=chats.current(root)
+    if ready and reaper.time_precise()>=nextForgeFocus then
+      nextForgeFocus=reaper.time_precise()+0.12
+      pcall(forge.followFocus)
+    end
     local currentProject=reaper.EnumProjects(-1,"")
     if ready and currentProject~=restoredProject then
       restoredProject=currentProject

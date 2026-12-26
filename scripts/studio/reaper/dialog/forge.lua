@@ -107,6 +107,23 @@ function M.restore()
   M.open(preferred or list[1].id)
   return true
 end
+-- When the user clicks a Forge container in REAPER's FX chain, route that
+-- focus to the Web editor and hide the native container window.
+function M.followFocus()
+  local ok,trackNo,itemNo,fxNo=pcall(r.GetFocusedFX2)
+  if not ok or not trackNo or trackNo<1 or itemNo and itemNo>=0 then return false end
+  local track=r.GetTrack(0,trackNo-1)
+  if not track or not fxNo or fxNo<0 then return false end
+  local guid=r.TrackFX_GetFXGUID(track,fxNo)
+  for _,rec in ipairs(rack.list()) do
+    if rec.id==guid then
+      r.TrackFX_Show(track,fxNo,2)
+      M.open(rec.id)
+      return true
+    end
+  end
+  return false
+end
 function M.list()
   local rows=rack.list()
   for _,row in ipairs(rows) do
