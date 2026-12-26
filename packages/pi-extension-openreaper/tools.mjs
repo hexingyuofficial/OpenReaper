@@ -4,7 +4,7 @@ import { createVideoContactSheet, extractVideoFrames, isVideoFile, sampleVideoTi
 import { studioProject } from "./practical-kernel.mjs";
 import { getBridgeClient } from "./kernel.mjs";
 import { analyzeCapturedAudio } from "./listen.mjs";
-import { beatAxis, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { analyzeSong, beatAxis, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
 import { analyzeComparison } from "./mix-analysis.mjs";
 import { analyzeCapturedVideo } from "./video-analysis.mjs";
 
@@ -196,7 +196,15 @@ async function readAnalysisData(id, input, refs = {}) {
 export async function executeDspAnalysis(_id, params = {}, options = {}) {
   const source = params.source ?? "recent_master";
   try {
-    if (source === "mix" || source === "media_explorer") {
+    if (params.full_song) {
+      if (!["file", "take", "media_explorer"].includes(source))
+        throw Error("全曲分析请用 file、take 或单个 media_explorer 素材。整首母带请提供导出文件。");
+      if (["start_seconds", "end_seconds", "max_seconds", "seconds", "offset_seconds", "query", "cursor"].some(k => params[k] != null)
+          || params.preview || params.listen) throw Error("全曲分析请勿同时指定区间、搜索或试听。");
+      if (source === "media_explorer" && !params.file_ref?.startsWith("file:path:"))
+        throw Error("全曲分析需要单个素材 file_ref。");
+    }
+    if (source === "mix" || (source === "media_explorer" && !params.full_song)) {
       const scope = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
       const vision = !scope || Boolean(JSON.parse(await readFile(scope, "utf8")).vision);
       const { result, image } = await analyzeComparison(params, readAnalysisData, vision,
@@ -214,8 +222,9 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
       reply.content.push(plot.image);
       return reply;
     };
-    if (source === "file" || source === "take") {
-      let file = params.file_path, start = params.start_seconds ?? 0, rate = 1;
+    if (source === "file" || source === "take" || source === "media_explorer") {
+      let file = source === "media_explorer" ? params.file_ref.slice(10) : params.file_path;
+      let start = params.start_seconds ?? 0, rate = 1;
       let offset = start, end = params.end_seconds;
       if (source === "take") {
         const reply = await executeCallTemplate("dsp-source", {
@@ -224,6 +233,7 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
         const payload = JSON.parse(reply.content[0].text);
         if (!payload.ok) return reply;
         const take = payload.result.summary ?? payload.result;
+        if (params.full_song && take.loop_source) throw Error("循环 Take 暂不支持全曲分析；请提供已渲染音频文件。");
         file = take.filename;
         start = params.start_seconds ?? take.item_position_seconds;
         rate = take.playrate;
@@ -235,6 +245,15 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
           throw Error("请分段读取，不要跨越循环边界。");
       }
       if (end != null && !(end > start)) throw Error("音频区间无效。");
+      if (params.full_song) {
+        const timeline = source === "take";
+        const axis = params.audio_plot ? await beatAxis(readAnalysisData, params.bpm, timeline) : null;
+        const { result, image } = await analyzeSong(file, { offset, start, rate, timeline, axis,
+          length: timeline ? (end-start)*rate : null, signal: options instanceof AbortSignal ? options : options.signal });
+        const reply = toolResult({ ok: true, contract: result.contract, result });
+        if (image) reply.content.push(image);
+        return reply;
+      }
       const maxSeconds = Math.min(params.max_seconds ?? 120, end == null ? 120 : (end-start)*rate);
       const pcm = await readAudioFile(file, { startSeconds:offset, maxSeconds });
       return await respond({ok:true,contract:"openreaper.dsp_analysis.v1",result:analyzePcm(pcm.samples,pcm)},

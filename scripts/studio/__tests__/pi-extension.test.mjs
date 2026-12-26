@@ -127,6 +127,12 @@ describe("OpenReaper Pi extension tools", () => {
       await createOpenReaperExtension(pi);
       await handlers.session_start();
       expect(active).toContain("search");
+      expect(active).toContain("openreaper_analyze_dsp");
+      const dsp = tools.find(t => t.name === "openreaper_analyze_dsp");
+      expect(dsp.parameters.properties.full_song.type).toBe("boolean");
+      expect(dsp.description).toContain("全曲");
+      await handlers.turn_start();
+      expect(active).toContain(dsp.name);
       expect(active).not.toContain("bash");
       const deniedShell = await handlers.tool_call({ toolName: "bash", input: { command: "pwd" } }, { ui: {} });
       expect(deniedShell).toMatchObject({ block: true });
@@ -455,6 +461,7 @@ describe("Studio contract + no mcp.json writes", () => {
       ]);
       const agents = await readFile(first.agentsDest, "utf8");
       expect(agents).toMatch(/openreaper_get_state/);
+      expect(agents).toMatch(/openreaper_analyze_dsp.*full_song=true/);
       expect(agents).toMatch(/reaper\/packs/);
       expect(agents).toMatch(/不重命名、移动或删除原音频/);
       expect(agents).toMatch(/长期偏好和经验可写入工作区 `MEMORY\.md`/);

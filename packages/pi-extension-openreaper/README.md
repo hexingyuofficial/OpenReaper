@@ -30,6 +30,21 @@ tools; missing required registrations are reported by name in the steward log.
 
 If REAPER/Bridge is down, ping/get_state/call_template return `BRIDGE_NOT_RUNNING` (or kernel load errors) as JSON. Do not spawn `streetlight-mcp`.
 
+### Whole-song DSP
+
+Call `openreaper_analyze_dsp` with e.g.
+`{"source":"file","file_path":"/absolute/master.wav","full_song":true,"audio_plot":true,"bpm":120}`.
+Also accepts `source: "take"` with a non-wrapping `take_ref` (entire trimmed Take), or
+`source: "media_explorer"` with one `file_ref`. Omit range, search and audition options.
+FFmpeg streams the first audio stream locally (48 kHz stereo, 180 s execution timeout);
+no 120 s content cutoff. Returns continuous EBU R128 integrated LUFS and LRA,
+RMS, sample peak and its time, clipping count, stereo correlation, sampled FFT bands,
+and up to 24 timed level summaries. The optional single image shows peak envelope
+and seven frequency bands with seconds and quarter notes. For details, omit
+`full_song` and request a window of up to 120 source seconds. Take timestamps are
+project seconds, measurements are at source speed before FX. Use a rendered file
+for final master analysis; recent playback cache cannot stand in for a full song.
+
 ### Comparing audio
 
 Use `openreaper_analyze_dsp` with `source: "mix"` for all tracks, `track_refs` for a subset,

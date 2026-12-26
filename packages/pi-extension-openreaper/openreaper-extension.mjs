@@ -117,6 +117,7 @@ async function schemas() {
         listening_question: Type.Optional(Type.String()),
       }),
       dspAnalysis: Type.Object({
+        full_song: Type.Optional(Type.Boolean({ description: "整首歌 / full song: scan entire file, Take or single Media Explorer asset locally." })),
         track_refs: Type.Optional(Type.Array(Type.String())),
         folder_ref: Type.Optional(Type.String()),
         page: Type.Optional(Type.Number()),
@@ -214,6 +215,7 @@ async function schemas() {
     dspAnalysis: {
       type: "object",
       properties: {
+        full_song: { type: "boolean", description: "整首歌 / full song: scan entire file, Take or single Media Explorer asset locally." },
         bpm: { type: "number", exclusiveMinimum: 0, maximum: 1000 },
         audio_plot: { type: "boolean" },
         track_refs: { type: "array", items: { type: "string" } },
@@ -363,7 +365,7 @@ export async function createOpenReaperExtension(pi) {
   pi.registerTool({
     name: TOOL_NAMES.dspAnalysis,
     label: "OpenReaper DSP Analysis",
-    description: "Local DSP, independent of listening. source=mix: one timeline-aligned waveform/spectrogram sheet with estimated static levels (LUFS/RMS/peak), NOT rendered FX or buses. All tracks or track_refs / folder_ref descendants. page from 1, page_size 1–12 (6 default). media_explorer: query library with query and cursor, or one file_ref from search. Only on explicit user request for that file: preview=true plays locally, listen=true sends up to 3s to configured listening model with listening_question. Plots show seconds and elapsed beats (quarter notes); pass bpm for source tempo, otherwise project tempo reference. mix/library start_seconds/end_seconds default 0–10, max 120s; audio_plot=false for numbers only. Existing sources: file (file_path), take (take_ref, project seconds), recent_master/midi_playback (seconds, offset_seconds) support audio_plot=true; items/track measure selected Items or item_refs via Core.",
+    description: "Local DSP, independent of listening. 整首歌/全曲/full song: full_song=true with source=file + absolute file_path (including rendered master), take + take_ref, or media_explorer + file_ref. No time limits/preview parameters in this mode. Returns integrated LUFS, LRA, peak, RMS, stereo correlation, bands and timed sections. audio_plot=true for one overview; omit full_song for detailed windows up to 120s. source=mix: one timeline-aligned waveform/spectrogram sheet with estimated static levels (LUFS/RMS/peak), NOT rendered FX or buses. All tracks or track_refs / folder_ref descendants. page from 1, page_size 1–12 (6 default). media_explorer: query library with query and cursor, or one file_ref from search. Only on explicit user request for that file: preview=true plays locally, listen=true sends up to 3s to configured listening model with listening_question. Plots show seconds and elapsed beats (quarter notes); pass bpm for source tempo, otherwise project tempo reference. mix/library start_seconds/end_seconds default 0–10, max 120s; audio_plot=false for numbers only. Existing sources: file (file_path), take (take_ref, project seconds), recent_master/midi_playback (seconds, offset_seconds) support audio_plot=true; items/track measure selected Items or item_refs via Core.",
     parameters: s.dspAnalysis,
     execute: executeDspAnalysis,
   });

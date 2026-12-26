@@ -6,6 +6,7 @@ import { analyzeAudioFile, analyzePcm, parseWav } from "../../../packages/pi-ext
 import { requestVideo, describeVideo } from "../../../packages/pi-extension-openreaper/model-protocol.mjs";
 import { analyzeCapturedVideo } from "../../../packages/pi-extension-openreaper/video-analysis.mjs";
 import { findFfmpeg } from "../../../packages/pi-extension-openreaper/media-frames.mjs";
+import { createOpenReaperExtension } from "../../../packages/pi-extension-openreaper/openreaper-extension.mjs";
 import { executeDspAnalysis } from "../../../packages/pi-extension-openreaper/tools.mjs";
 import { resetMcpKernelCache, setBridgeClientForTests } from "../../../packages/pi-extension-openreaper/kernel.mjs";
 
@@ -22,6 +23,53 @@ function wav16(samples, sampleRate = 48000, channels = 1) {
 }
 
 describe("OpenReaper DSP analysis", () => {
+  it.runIf(findFfmpeg())("discovers and scans beyond 120s via the registered tool, including a trimmed Take", async () => {
+    const tools = [];
+    await createOpenReaperExtension({ registerTool: tool => tools.push(tool) });
+    const dsp = tools.find(t => t.description?.includes("full_song=true"));
+    expect(dsp.name).toBe("openreaper_analyze_dsp");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "song-"));
+    try {
+      const filename = path.join(dir, "tail.wav");
+      const samples = new Float32Array(123.125 * 8000 * 2);
+      for (let i = 121 * 8000; i < samples.length / 2; i++) {
+        samples[i*2] = 0.5 * Math.sin(i * Math.PI / 4);
+        samples[i*2+1] = -samples[i*2];
+      }
+      await writeFile(filename, wav16(samples, 8000, 2));
+      const params = { source: "file", file_path: filename, full_song: true, bpm: 120, audio_plot: true };
+      const reply = await dsp.execute("song", params);
+      const { result } = JSON.parse(reply.content[0].text);
+      expect(result, reply.content[0].text).toMatchObject({ duration_seconds: 123.125,
+        metrics: { stereo_correlation: -1 }, audio_plot: { end_seconds: 123.125, beat_axis: { bpm: 120 } } });
+      expect(result.metrics.peak_seconds).toBeGreaterThan(120);
+      expect(result.metrics.peak_dbfs).toBeCloseTo(-6, 0);
+      expect(result.metrics.integrated_lufs).toBeGreaterThan(-20);
+      expect(result.metrics.lra_lu).toBeGreaterThanOrEqual(0);
+      expect(result.metrics.dominant_frequency_hz).toBeCloseTo(984.38, 1);
+      expect(result.segments.length).toBeLessThanOrEqual(24);
+      expect(result.segments.at(-1).end_seconds).toBe(123.125);
+      expect(reply.content[1]?.mimeType).toBe("image/jpeg");
+      const asset = await dsp.execute("asset", { source: "media_explorer", file_ref: "file:path:" + filename, full_song: true });
+      expect(JSON.parse(asset.content[0].text).result.metrics).toEqual(result.metrics);
+      setBridgeClientForTests({ kernel: { mode: "practical", async callTemplate() {
+        return { ok: true, result: { summary: { filename, playrate: 2, item_position_seconds: 11,
+          item_length_seconds: 1, start_offset_seconds: 120, loop_source: false } } };
+      } } });
+      const take = await dsp.execute("take", { source: "take", take_ref: "take:guid:{A}", full_song: true });
+      const trimmed = JSON.parse(take.content[0].text).result;
+      expect(trimmed).toMatchObject({ start_seconds: 11, end_seconds: 12, time_base: "timeline" });
+      expect(trimmed.metrics.peak_seconds).toBeCloseTo(11.5, 1);
+      for (const invalid of [{ source: "recent_master" }, { start_seconds: 1 }, { listen: true }]) {
+        expect((await dsp.execute("invalid", { ...params, ...invalid })).details.isError).toBe(true);
+      }
+    } finally {
+      setBridgeClientForTests(null);
+      resetMcpKernelCache();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
   it("measures a sine, stereo relation, and bounded loudness segments", () => {
     const samples = new Float32Array(48000 * 2);
     for (let frame = 0; frame < 48000; frame += 1) {
