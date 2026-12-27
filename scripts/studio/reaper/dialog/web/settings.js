@@ -43,6 +43,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
   const audioProvider = $('#audio-provider'), imageProvider = $('#image-provider');
   const language = $('#language'), size = $('#chat-font-size');
   const mode = $('#permission-choice'), busy = $('#busy-mode'), policy = $('#forge-policy');
+  const archives = $('#archives'), archiveToggle = $('#archive-toggle');
   const data = () => getState()?.settingsData || {};
   const t = (zh,en) => language.value === 'en' ? en : zh;
   const translations = [...menu.querySelectorAll('[data-en],[data-label-en]')].map(el => {
@@ -69,6 +70,46 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     busy.value = d.busyMode || 'queue';
     size.value = d.chatFontSize || 14;
   }
+  function showArchives(expanded = !archives.hidden) {
+    const chats = list(getState().archived);
+    const count = chats.length;
+    $('#archive-count').textContent = count
+      ? t('已归档 '+count+' 个会话',count+' archived '+(count===1?'chat':'chats'))
+      : t('暂无归档会话','No archived chats');
+    archives.hidden = !expanded || !count;
+    archiveToggle.disabled = !count;
+    archiveToggle.setAttribute('aria-expanded',String(!archives.hidden));
+    archiveToggle.textContent = archives.hidden ? t('查看归档','View archive') : t('收起列表','Hide archive');
+    if (archives.hidden) return archives.replaceChildren();
+    archives.innerHTML = chats.map(chat => {
+      const title = escape(chat.title || t('新对话','New chat'));
+      const thread = escape(chat.thread);
+      return `<li class="archive">
+        <span title="${title}">${title}</span>
+        <button data-restore="${thread}" aria-label="${t('恢复','Restore')} ${title}">${t('恢复','Restore')}</button>
+        <button data-delete-archive="${thread}" aria-label="${t('删除','Delete')} ${title}">${t('删除','Delete')}</button>
+      </li>`;
+    }).join('');
+  }
+  archiveToggle.onclick = () => {
+    showArchives(archives.hidden);
+    if (!archives.hidden) $('#archive-setting').scrollIntoView({block:'start'});
+  };
+  archives.onclick = async event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const {restore,deleteArchive} = button.dataset;
+    const title = button.closest('li').querySelector('span').textContent;
+    if (deleteArchive && !confirm(t('彻底删除会话“'+title+'”？删除后无法恢复。','Permanently delete “'+title+'”? This cannot be undone.'))) return;
+    try {
+      await sendLua(restore ? 'restore' : 'delete-archive',{thread:restore || deleteArchive});
+      if (restore) menu.close();
+    } catch {
+      failed = true;
+      notice = t('无法连接面板，请重试。','Connection failed. Try again.');
+      footer();
+    }
+  };
   function generalLabels() {
     $('#permission-help').textContent = {
       ask:t('修改文件或执行命令前确认','Confirm edits and commands first'),
@@ -335,6 +376,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     size.replaceChildren(...Array.from({length:11},(_,i) => new Option((12+i)+' px'+(i===2?t('（默认）',' (default)'):''),12+i)));
     size.value = px;
     generalLabels();
+    showArchives();
     refreshModels();
     if (editor) {
       const rows = readModels();
@@ -393,6 +435,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
   brand.onclick = () => {
     if (!getState()) return;
     loadedPresets=false;
+    archives.hidden=true;
     navigate('general');
     reset();
     brand.setAttribute('aria-expanded','true');
@@ -409,6 +452,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
   };
 
   function update(prev,next,changed) {
+    if (menu.open && changed('archived')) showArchives();
     if (changed('settingsData') && (!menu.open || prev?.settingsData?.chatFontSize!==data().chatFontSize))
       previewSize(data().chatFontSize);
     const done = !next.settingsBusy && (changed('settingsSequence') || prev?.settingsBusy);

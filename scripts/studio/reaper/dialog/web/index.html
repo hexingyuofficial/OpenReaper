@@ -40,7 +40,7 @@
     </header>
     <div class="tabs-shell">
       <nav id="tabs-main" class="tabs" aria-label="最近会话"></nav>
-      <button id="history" type="button" title="归档与导出" aria-label="归档与导出" aria-haspopup="dialog" aria-controls="sessions"></button>
+      <button id="export" type="button" title="导出当前会话" aria-label="导出当前会话" disabled></button>
     </div>
     <section id="chat" aria-label="对话记录" tabindex="0"></section>
     <div class="dock">
@@ -102,11 +102,6 @@
       </div>
     </div>
   </main>
-  <dialog id="sessions" aria-label="归档与导出">
-    <div class="menu-head"><strong>归档与导出</strong><button aria-label="关闭">×</button></div>
-    <button id="export">导出当前对话</button>
-    <section class="sessions"><h3>归档会话</h3><div id="archives"></div></section>
-  </dialog>
   <dialog id="menu" aria-label="OpenReaper 设置">
     <div class="menu-head">
       <h2>OpenReaper</h2>
@@ -147,6 +142,11 @@
           <span><strong data-en="Quick open">快捷打开</strong><small data-en="Open or focus Studio in REAPER">在 REAPER 中打开或聚焦面板</small></span>
           <button id="shortcut" class="secondary"></button>
         </div>
+        <div class="preference" id="archive-setting">
+          <span><strong id="archive-label" data-en="Archived chats">会话归档</strong><small id="archive-count"></small></span>
+          <button id="archive-toggle" class="secondary" aria-controls="archives" aria-expanded="false"></button>
+        </div>
+        <ul id="archives" aria-labelledby="archive-label" hidden></ul>
       </section>
       <section id="model-settings" role="tabpanel" hidden>
         <nav class="settings-subtabs" role="tablist" aria-label="模型设置" data-label-en="Model settings">

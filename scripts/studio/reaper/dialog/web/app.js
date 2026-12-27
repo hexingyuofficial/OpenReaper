@@ -622,30 +622,21 @@ function drawChips(items) {
   observeMedia(chips);
 }
 
-const sessions = $('#sessions');
-$('#history').innerHTML = icon('archive');
-$('#history').onclick = () => sessions.showModal();
-$('#sessions .menu-head button').onclick = () => sessions.close();
+$('#export').innerHTML = icon('export');
+$('#export').onclick = () => sendLua('export');
 $('#tabs-main').onclick = event => {
   const tab = event.target.closest('[data-index]');
   if (tab && event.target.closest('[data-close]')) sendLua('archive', {thread:tab.dataset.thread});
   else if (tab) sendLua('select', {index:Number(tab.dataset.index)});
   else if (event.target.closest('[data-new]')) sendLua('new');
 };
-$('#export').onclick = () => { sendLua('export'); sessions.close(); };
-for (const sheet of [menu, preview, sessions]) {
+for (const sheet of [menu, preview]) {
   sheet.onclick = e => {
     if (e.target !== sheet) return;
     const b = sheet.getBoundingClientRect();
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) sheet.close();
   };
 }
-$('#archives').onclick = e => {
-  const row = e.target.closest('[data-restore]');
-  if (row) { sendLua('restore', {thread: row.dataset.restore}); sessions.close(); }
-  const remove = e.target.closest('[data-delete-archive]');
-  if (remove) sendLua('delete-archive', {thread: remove.dataset.deleteArchive});
-};
 const settings = createSettings({sendLua, escape, levelsFor, getState:()=>state, syncScroll});
 const permissionTrigger = $('#permission-trigger'), permissionPopover = $('#permission-popover');
 const modelTrigger = $('#model-trigger'), modelPopover = $('#model-popover');
@@ -678,6 +669,9 @@ function drawComposerSettings() {
   const data = state?.settingsData || {};
   brand.title = localized('设置','Settings');
   brand.setAttribute('aria-label','OpenReaper · '+brand.title);
+  const exportButton = $('#export');
+  exportButton.title = localized('导出当前会话','Export current chat');
+  exportButton.setAttribute('aria-label',exportButton.title);
   const permissions = {
     full:[localized('完全访问','Full access'),localized('允许执行命令和读写本机文件','Run commands and edit local files')],
     workspace:[localized('工作区内修改','Workspace only'),localized('允许操作工程和工作区文件，禁用 Shell','Project and workspace only, no shell')],
@@ -904,11 +898,6 @@ function draw(next) {
       '<div><small>'+(item.stale ? '已取消' : '待发送')+'</small><span>'+escape(item.text)+'</span>'+
       '<button data-dequeue="'+escape(item.id)+'" aria-label="移除排队消息" title="移除">'+icon('close')+'</button></div>'
     ).join('');
-  }
-  if (changed('archived')) {
-    $('#archives').innerHTML = list(next.archived).map(t =>
-      '<div class="archive"><span>'+escape(t.title)+'</span><span class="archive-actions"><button data-restore="'+escape(t.thread)+'">恢复</button><button data-delete-archive="'+escape(t.thread)+'">彻底删除</button></span></div>'
-    ).join('') || '<span class="muted">暂无归档对话</span>';
   }
   const messages = list(next.messages);
   $('#app').classList.toggle('empty', !messages.length && !next.pending);
