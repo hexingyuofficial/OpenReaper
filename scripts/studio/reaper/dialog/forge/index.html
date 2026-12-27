@@ -67,5 +67,12 @@
     <div><button value="cancel" formnovalidate>取消</button><button value="remove" formnovalidate>清除</button><button value="ok">绑定</button></div>
   </form>
 </dialog>
+<dialog id="save-preset" aria-labelledby="save-title">
+  <form method="dialog">
+    <strong id="save-title">保存为可复用资源？</strong>
+    <p>两种方式都会把插件加入当前工程。保存资源后，也能在其他工程中使用。</p>
+    <div><button value="cancel">取消</button><button value="skip">仅当前工程</button><button value="save">保存资源</button></div>
+  </form>
+</dialog>
 <script type="module" src="app.js"></script>
 </body></html>

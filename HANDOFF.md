@@ -18,7 +18,7 @@ npm test
 
 公司基线为 macOS arm64、Node 24.14、npm 11.9、Pi 0.84.4、REAPER 7.85、ReaImGui 0.10.0.5。先检查已有工具。缺少 Pi 时可用 `npm install -g @earendil-works/pi-coding-agent@0.84.4`。已有其它版本可用独立 npm 前缀并调整 PATH。Mac 原生实验区需要 Xcode 命令行工具、/Applications/REAPER.app 和本机 ReaImGui。先执行 [Lab 检查](docs/studio/LAB.md)，再按需运行窗口。其它系统先构建测试，单独适配隔离入口。
 
-Git 同步源码、测试、启动器源文件和产品决定。模型密钥、REAPER 许可、个人工程、录音、会话和机器配置只保留在本机。新电脑在面板的「设置 → 模型」添加有权限使用的提供商，重启实验版后在「通用设置」选模型。公司环境试过 DeepSeek V4 Flash 和 Pro，默认 Flash、关闭思考。不要自行把公司凭据转移到其它设备。需要登录或授权时再找用户。
+Git 同步源码、测试、启动器源文件和产品决定。模型密钥、REAPER 许可、个人工程、录音、会话和机器配置只保留在本机。新电脑在面板的「OpenReaper → 模型 → API 提供商」添加有权限使用的提供商，重启实验版后在「模型 → 对话」选默认模型。公司环境试过 DeepSeek V4 Flash 和 Pro，默认 Flash、关闭思考。不要自行把公司凭据转移到其它设备。需要登录或授权时再找用户。
 
 ## 每次换电脑
 

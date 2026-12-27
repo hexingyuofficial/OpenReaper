@@ -5,11 +5,7 @@ local json=dofile(dir.."/json.lua")
 local forge=dofile(dir.."/forge.lua")
 local themes=dofile(dir.."/themes.lua")
 local private=dofile(dir.."/paths.lua").studio_dir().."/private/"
-local M={openForge=forge.open}
-local function save_policy()
-  local f=io.open(private.."../pi/agent/settings.json","rb");if not f then return "ask" end
-  local raw=f:read("*a");f:close();return raw:match('"forgeSavePolicy"%s*:%s*"(save|skip|ask)"') or "ask"
-end
+local M={forge=forge}
 local sections={main=0,midi_editor=32060,midi_event_list=32061,crossfade_editor=32062,media_explorer=32063}
 local labels={main="主窗口",midi_editor="MIDI 编辑器",midi_event_list="MIDI 事件列表"}
 
@@ -94,19 +90,21 @@ local function handle(tab,job,a,answer)
   local target=plugin and forge.prepare(r.patch) or theme and themes.resolve(r.file) or resolve(r,section)
   if a.target then
     local old=a.target
-    assert(answer==true and old.id==target.id and old.token==target.token and old.name==target.name
+    assert((answer==true or (plugin and type(answer)=="table" and answer.confirmed==true))
+      and old.id==target.id and old.token==target.token and old.name==target.name
       and old.track==target.track and old.previous==target.previous and old.editor==target.editor and old.take==target.take and a.revision==reaper.GetProjectStateChangeCount(job.project),
       "主题、动作或工程已变化，请重新确认。")
   else
     local q=tab.book.quick
-    if not (q and not q.job and q.value and q.value.permissionMode=="full") then
+    a.policy=plugin and (q and q.value and q.value.forgeSavePolicy or "ask")
+    if a.policy=="ask" or not (q and not q.job and q.value and q.value.permissionMode=="full") then
       local waiting=assert(io.open(a.reply..".waiting","w"))
       waiting:write(r.id)
       waiting:close()
       a.target=target
       a.revision=reaper.GetProjectStateChangeCount(job.project)
-      local policy=plugin and save_policy() or nil
-      a.prompt=plugin and {id=r.id,title=target.edit and "更新插件贴图？" or "生成 Forge 插件？",message=target.name.."\n"..target.message..(policy=="ask" and "\n\n完成后：保存为可复用 Forge Bundle、RfxChain 和贴图；或仅留在当前工程。" or ""),actionList=true,forge=true,artwork=target.edit~=nil,save=true}
+      a.prompt=plugin and {id=r.id,title=target.edit and "更新插件贴图？" or "生成 Forge 插件？",
+        message=target.name.."\n"..target.message,actionList=true,forge=true,artwork=target.edit~=nil,save=a.policy=="ask"}
         or theme and {id=r.id,title="切换 REAPER 主题？",message=target.previous.."\n→ "..target.name
         .."\n所有工程都会使用新主题。",actionList=true,theme=true} or {id=r.id,title="执行 REAPER 动作？",message=target.name.."\n"..labels[r.section].." · "
         ..(target.token and (target.token.." · ") or "")..target.id.."\n部分动作无法撤销。",actionList=true}
@@ -117,11 +115,11 @@ local function handle(tab,job,a,answer)
   assert(os.remove(a.file),"动作已取消。")
   a.claimed=true
   if plugin then
-    if type(answer)=="table" and answer.saveChoice and answer.noRemind then
-      local f=io.open(private.."../pi/agent/settings.json","rb");local raw=f and f:read("*a");if f then f:close() end
-      if raw then raw=raw:gsub('"forgeSavePolicy"%s*:%s*"[%w]+"','"forgeSavePolicy":"'..answer.saveChoice..'"');local out=io.open(private.."../pi/agent/settings.json","wb");out:write(raw);out:close() end
+    if a.policy=="ask" then
+      a.policy=answer.saveChoice
+      if answer.noRemind then tab.remember_policy=a.policy end
     end
-    return forge.apply(target)
+    return forge.apply(target,a.policy)
   end
   if theme then return themes.apply(target) end
   if target.editor then

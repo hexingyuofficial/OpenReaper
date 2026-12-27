@@ -151,7 +151,16 @@ $('#native').onclick=()=>send('show',{index:1});
 $('#racks').onchange=e=>send('select',{id:e.target.value});
 $('#refresh').onclick=()=>send('refresh',{id:null});
 $('#add').onclick=()=>$('#create').hidden=!$('#create').hidden;
-for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>send('preset',{name:b.dataset.preset});
+const saveDialog=$('#save-preset');
+for(const button of document.querySelectorAll('[data-preset]'))button.onclick=()=>{
+  const name=button.dataset.preset;
+  if(state.savePolicy!=='ask')return send('preset',{name});
+  saveDialog.returnValue='cancel';
+  saveDialog.onclose=()=>{
+    if(saveDialog.returnValue!=='cancel')send('preset',{name,saveChoice:saveDialog.returnValue});
+  };
+  saveDialog.showModal();
+};
 await reaper.lifecycle.ready;
 await reaper.events.on('message',raw=>draw(typeof raw==='string'?JSON.parse(raw):raw));
 await send('ready');

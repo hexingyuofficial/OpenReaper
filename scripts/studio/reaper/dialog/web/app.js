@@ -1,3 +1,4 @@
+import { createSettings, levelLabel } from './settings.js';
 const $ = selector => document.querySelector(selector);
 const chat = $('#chat'), input = $('#input'), go = $('#send'), menu = $('#menu');
 const brand = $('#brand'), preview = $('#preview'), chips = $('#chips');
@@ -447,11 +448,12 @@ const resize = new ResizeObserver(syncScroll);
 resize.observe(chat);
 
 function updateGo() {
-  const stop = !!state?.pending;
-  go.classList.toggle('stop', stop);
-  go.title = stop ? '停止生成' : '发送';
-  go.setAttribute('aria-label', go.title);
   const empty = !input.value.trim() && !list(state?.chips).some(c => c.kind === 'file');
+  const stop = !!state?.pending && empty;
+  go.classList.toggle('stop', stop);
+  const interrupt = state?.settingsData?.busyMode === 'interrupt';
+  go.title = stop ? '停止生成' : state?.pending ? (interrupt ? '打断并发送' : '排队发送') : '发送';
+  go.setAttribute('aria-label', go.title);
   go.disabled = !state || (!stop && (state.saving || state.pasting || !!state.permissionPrompt?.edit || empty));
 }
 function grow() {
@@ -561,20 +563,24 @@ document.addEventListener('keydown',event=>{
 input.onkeydown = e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || composing || e.keyCode === 229) return;
   e.preventDefault();
-  if (performance.now() - composedAt > 80 && !state?.pending) go.click();
+  if (performance.now() - composedAt > 80 && !go.classList.contains('stop') && !e.repeat) go.click();
 };
 go.onclick = async () => {
-  if (state.pending) return sendLua('cancel');
+  if (go.classList.contains('stop')) return sendLua('cancel',{thread:state.thread});
   const message = input.value, thread = state.thread;
   following = true;
   input.value = '';
   grow();
   try {
-    await sendLua('send', {message});
+    await sendLua('send', {message,thread,project:state.project});
   } catch {
     if (state.thread === thread && !input.value) { input.value = message; grow(); }
     $('#notice').textContent = '发送失败，请重试。';
   }
+};
+$('#queue').onclick = event => {
+  const button = event.target.closest('[data-dequeue]');
+  if (button) sendLua('dequeue',{thread:state.thread,id:button.dataset.dequeue});
 };
 input.onpaste = e => {
   if (e.clipboardData?.files.length || e.clipboardData?.types.includes('Files')) {
@@ -616,48 +622,18 @@ function drawChips(items) {
   observeMedia(chips);
 }
 
-function hideMenu() {
-  menu.close();
-  input.focus();
-}
-brand.onclick = () => {
-  if (!state) return;
-  settingsTab = 'model'; modelTab = 'chat'; providerDraft = null;
-  drawSettings();
-  brand.setAttribute('aria-expanded', 'true');
-  menu.showModal();
-  menu.scrollTop = 0;
-  sendLua('settings-open');
-};
-menu.onclose = () => brand.setAttribute('aria-expanded', 'false');
-$('#menu-close').onclick = hideMenu;
-$('#new').onclick = () => { sendLua('new'); hideMenu(); };
-$('#archive-current').onclick = () => { sendLua('archive-current'); hideMenu(); };
-function handleTabs(event, closeMenu = false) {
-  const close = event.target.closest('[data-close]');
+const sessions = $('#sessions');
+$('#history').innerHTML = icon('archive');
+$('#history').onclick = () => sessions.showModal();
+$('#sessions .menu-head button').onclick = () => sessions.close();
+$('#tabs-main').onclick = event => {
   const tab = event.target.closest('[data-index]');
-  if (close && tab) {
-    event.stopPropagation();
-    sendLua('archive', {thread: tab.dataset.thread});
-    if (closeMenu) hideMenu();
-    return;
-  }
-  if (tab) {
-    sendLua('select', {index: Number(tab.dataset.index)});
-    if (closeMenu) hideMenu();
-  } else if (event.target.closest('[data-new]')) {
-    sendLua('new');
-    if (closeMenu) hideMenu();
-  }
-}
-if ($('#tabs')) $('#tabs').onclick = event => handleTabs(event, true);
-$('#tabs-main').onclick = event => handleTabs(event);
-$('#forge').onclick = () => { sendLua('forge'); hideMenu(); };
-$('#export').onclick = () => { sendLua('export'); hideMenu(); };
-for (const [id,kind] of [['new','new'],['archive-current','archive'],['forge','wave'],['export','export']]) {
-  $('#'+id).insertAdjacentHTML('afterbegin',icon(kind));
-}
-for (const sheet of [menu, preview]) {
+  if (tab && event.target.closest('[data-close]')) sendLua('archive', {thread:tab.dataset.thread});
+  else if (tab) sendLua('select', {index:Number(tab.dataset.index)});
+  else if (event.target.closest('[data-new]')) sendLua('new');
+};
+$('#export').onclick = () => { sendLua('export'); sessions.close(); };
+for (const sheet of [menu, preview, sessions]) {
   sheet.onclick = e => {
     if (e.target !== sheet) return;
     const b = sheet.getBoundingClientRect();
@@ -666,236 +642,21 @@ for (const sheet of [menu, preview]) {
 }
 $('#archives').onclick = e => {
   const row = e.target.closest('[data-restore]');
-  if (row) { sendLua('restore', {thread: row.dataset.restore}); hideMenu(); }
+  if (row) { sendLua('restore', {thread: row.dataset.restore}); sessions.close(); }
   const remove = e.target.closest('[data-delete-archive]');
   if (remove) sendLua('delete-archive', {thread: remove.dataset.deleteArchive});
 };
-const model = $('#model-choice'), audio = $('#audio-choice'), slider = $('#think-choice');
-let maintenance = '';
-for (const action of ['diagnose','restart']) {
-  $('#'+action).onclick = async () => {
-    if (state.settingsBusy || maintenance) return;
-    maintenance = action;
-    $('#restart').disabled = $('#diagnose').disabled = true;
-    $('#runtime-result').textContent = action === 'restart' ? '正在重启面板与 Pi…' : '正在检查连接和模型…';
-    try { await sendLua(action); }
-    catch {
-      maintenance = '';
-      $('#restart').disabled = $('#diagnose').disabled = false;
-      $('#runtime-result').textContent = '无法连接面板，请重试。';
-    }
-  };
-}
-let settingsTab = 'model', modelTab = 'chat', providerDraft = null;
+const settings = createSettings({sendLua, escape, levelsFor, getState:()=>state, syncScroll});
 const permissionTrigger = $('#permission-trigger'), permissionPopover = $('#permission-popover');
 const modelTrigger = $('#model-trigger'), modelPopover = $('#model-popover');
 const modelMenuTrigger = $('#model-menu-trigger');
 const composerModel = $('#composer-model-choice'), composerSlider = $('#composer-think-choice');
 const modelPicker = $('#model-picker'), modelListPopover = $('#model-list-popover'), composerModelList = $('#composer-model-list');
-const labels = {off:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'极高',max:'最高'};
-const permissionLabels = {full:'完全访问',workspace:'工作区访问',ask:'更改前询问'};
-let levels = [];
+const localized = (zh,en) => state?.settingsData?.language === 'en' ? en : zh;
+const chooseModel = () => localized('选择模型','Choose a model');
+const emptyModels = () => localized('暂无已配置的模型','No models configured');
 let composerLevels = [];
 let composerDraft = null;
-slider.oninput = () => {
-  const label = labels[levels[slider.value]] || levels[slider.value];
-  $('#think-label').textContent = label;
-  slider.setAttribute('aria-valuetext',label);
-};
-function updateLevels(level) {
-  const d = state.settingsData || {};
-  const selected = list(d.models)[model.selectedIndex];
-  $('#think-setting').hidden = !selected?.reasoning;
-  levels = selected?.reasoning ? list(d.levels).filter(x => selected.minimum !== 'low' || !['off','minimal'].includes(x)) : ['off'];
-  if (!levels.length) levels = ['off'];
-  slider.max = levels.length-1;
-  slider.value = Math.max(0,levels.indexOf(level));
-  slider.oninput();
-}
-model.onchange = () => updateLevels(levels[slider.value]);
-let imageConfig, imageCatalogSource;
-const imageProvider=$('#image-provider');
-function imageSource(){
-  const shared=!!imageProvider.value;
-  for(const field of ['#image-url','#image-key']) $(field).closest('label').hidden=shared;
-  $('#image-fetch').hidden=!shared;
-  const ids=imageCatalogSource===imageProvider.value ? list(state.settingsCatalog) : [];
-  const choices=ids.filter(id=>/image|banana|flux|dall|imagen|seedream/i.test(id));
-  $('#image-list').closest('label').hidden=!ids.length;
-  $('#image-list').replaceChildren(new Option('选择或手动输入模型 ID',''),...(choices.length?choices:ids).map(id=>new Option(id,id)));
-}
-imageProvider.onchange=()=>{
-  imageCatalogSource=null;
-  $('#image-key').value='';
-  imageSource();
-};
-$('#image-fetch').onclick=()=>{
-  const p=list(state.settingsData?.providers).find(p=>p.id===imageProvider.value);
-  if(!p)return;
-  imageCatalogSource=p.id;
-  sendLua('provider-catalog',{provider:p.id,api:p.api,baseUrl:p.baseUrl,create:false});
-};
-$('#image-list').onchange=e=>{if(e.target.value)$('#image-model').value=e.target.value;};
-menu.addEventListener('close',()=>{ imageConfig=undefined; imageCatalogSource=null; $('#image-key').value=''; });
-$('#image-clear').onclick=()=>{
-  if(confirm('清除本机的生图 API 配置和密钥？已生成的图片会保留。')) sendLua('image-save',{clear:true});
-};
-$('#settings-save').onclick = () => {
-  if(settingsTab==='model' && modelTab==='image'){
-    sendLua('image-save',imageProvider.value ? {provider:imageProvider.value,model:$('#image-model').value.trim()} : {baseUrl:$('#image-url').value.trim(),model:$('#image-model').value.trim(),apiKey:$('#image-key').value.trim()});
-    $('#image-key').value='';
-    return;
-  }
-  const models = list(state.settingsData?.models);
-  const selected = models[model.selectedIndex];
-  const listening = models[audio.value];
-  const permissionMode = $('input[name="mode"]:checked')?.value;
-  const forgeSavePolicy = $('input[name="forge-save"]:checked')?.value;
-  if (!selected) return sendLua('permission-save',{mode:permissionMode});
-  sendLua('settings-save',{provider:selected.provider,model:selected.id,level:levels[slider.value],permissionMode,
-    audio:listening ? {provider:listening.provider,model:listening.id} : false,forgeSavePolicy});
-};
-function drawSettings(saved = false) {
-  const d = state.settingsData || {};
-  const models = list(d.models);
-  const option = (m,i) => new Option((m.name || m.id)+' · '+m.provider,i);
-  model.replaceChildren(...(models.length ? models.map(option) : [new Option('暂无已配置的模型')]));
-  model.disabled = !models.length;
-  model.selectedIndex = Math.max(0,models.findIndex(m => m.provider === d.provider && m.id === d.model));
-  updateLevels(d.level);
-  audio.replaceChildren(new Option('未启用',''),...models.flatMap((m,i) => m.audioProtocol ? [option(m,i)] : []));
-  $('#audio-setting').hidden = audio.options.length === 1;
-  const idx = models.findIndex(m => m.provider === d.audio?.provider && m.id === d.audio?.model);
-  audio.value = idx < 0 ? '' : idx;
-  for (const mode of menu.querySelectorAll('[name="mode"]')) mode.checked = mode.value === d.permissionMode;
-  for (const mode of menu.querySelectorAll('[name="forge-save"]')) mode.checked = mode.value === (d.forgeSavePolicy || 'ask');
-  for (const button of menu.querySelectorAll('[data-settings-tab]')) {
-    button.setAttribute('aria-selected',String(button.dataset.settingsTab===settingsTab));
-  }
-  $('#model-settings').hidden = settingsTab !== 'model';
-  $('#general-settings').hidden = settingsTab !== 'general';
-  for (const button of menu.querySelectorAll('[data-model-tab]')) {
-    button.setAttribute('aria-selected',String(button.dataset.modelTab===modelTab));
-  }
-  $('#chat-model-settings').hidden = modelTab !== 'chat';
-  $('#audio-model-settings').hidden = modelTab !== 'audio';
-  $('#image-model-settings').hidden = modelTab !== 'image';
-  const image=d.image||{};
-  const providers=list(d.providers).filter(p=>p.configured && p.api!=='google-generative-ai');
-  const currentImageConfig=JSON.stringify([image,providers.map(p=>p.id)]);
-  if(imageConfig!==currentImageConfig){
-    imageConfig=currentImageConfig;
-    imageProvider.replaceChildren(new Option('独立 API',''),...providers.map(p=>new Option('复用 '+p.id,p.id)));
-    imageProvider.value=image.provider||'';
-    if(imageProvider.selectedIndex<0)imageProvider.value='';
-    $('#image-url').value=(!image.provider && image.baseUrl)||'https://api.openai.com/v1';
-    $('#image-model').value=image.model||'gpt-image-2';
-    $('#image-key').value='';
-    $('#image-key').placeholder=image.configured&&!image.provider?'已配置 · 留空保留现有密钥':'输入生图 API Key';
-  }
-  imageSource();
-  $('#image-fetch').disabled=!!state.settingsBusy;
-  $('#image-clear').hidden=!image.configured;
-  $('#image-clear').disabled=!!state.settingsBusy;
-  $('#provider-settings').hidden = modelTab !== 'providers';
-  $('#settings-save').disabled = !!state.settingsBusy;
-  $('.setting-actions').hidden = settingsTab==='model' && modelTab==='providers';
-  $('#settings-note').textContent = state.settingsError || state.settingsNotice || (state.settingsBusy ? '正在同步…' :
-    saved ? '已保存，下次发送生效' : '');
-  drawProviders(d);
-}
-
-function drawProviders(data) {
-  const providers = list(data.providers);
-  $('#provider-notice').textContent = state.settingsError || (state.settingsBusy ? '正在处理…' : state.settingsNotice || '');
-  const listEl = $('#provider-list');
-  listEl.innerHTML = providers.length ? providers.map(p =>
-    '<article class="provider-card"><div class="provider-summary"><div><strong>'+escape(p.id)+'</strong><small>'+escape(p.baseUrl||'')+'</small></div><span class="provider-state '+(p.configured?'configured':'')+'">'+(p.configured?'已配置':'密钥缺失')+'</span></div><div class="provider-card-bottom"><span>'+escape(p.api||'')+' · '+list(p.models).length+' 个模型</span><span><button type="button" data-provider-edit="'+escape(p.id)+'">编辑</button><button type="button" class="provider-delete" data-provider-delete="'+escape(p.id)+'">删除</button></span></div></article>'
-  ).join('') : '<div class="provider-empty"><strong>还没有模型 API</strong><span>添加兼容的 API 地址和密钥，再选择可用模型。</span></div>';
-  if (!state.settingsBusy && state.settingsNotice?.startsWith('提供商已保存')) providerDraft = null;
-  const editor = $('#provider-editor');
-  editor.hidden = !providerDraft;
-  listEl.hidden = !!providerDraft;
-  $('#provider-add').hidden = !!providerDraft;
-  if (providerDraft) {
-    $('#provider-editor-title').textContent = providerDraft.create ? '添加模型 API' : '编辑 '+providerDraft.id;
-    $('#provider-id').value = providerDraft.id;
-    $('#provider-id').disabled = !providerDraft.create;
-    $('#provider-url').value = providerDraft.baseUrl;
-    $('#provider-url').disabled = !providerDraft.create;
-    $('#provider-api').value = providerDraft.api;
-    $('#provider-key').value = providerDraft.apiKey;
-    const catalog = list(state.settingsCatalog);
-    const catalogEl = $('#provider-catalog');
-    catalogEl.replaceChildren(new Option(catalog.length ? '选择模型加入清单…' : '先获取模型目录',''),...catalog.map(id=>new Option(id,id)));
-    catalogEl.disabled = !catalog.length;
-    $('#provider-models').innerHTML = providerDraft.models.map((m,i)=>
-      '<div class="provider-model" data-provider-model="'+i+'"><label><span>模型 ID</span><input data-model-field="id" value="'+escape(m.id)+'" placeholder="例如 gpt-4.1"></label><label><span>显示名称</span><input data-model-field="name" value="'+escape(m.name||m.id)+'" placeholder="选填"></label><label class="check"><input data-model-field="reasoning" type="checkbox" '+(m.reasoning?'checked':'')+'> 思考</label><label class="check"><input data-model-field="vision" type="checkbox" '+(m.vision?'checked':'')+'> 视觉</label><button type="button" data-model-remove="'+i+'" aria-label="移除模型">×</button></div>'
-    ).join('');
-  }
-}
-
-function readProviderDraft() {
-  if (!providerDraft) return null;
-  providerDraft.id = $('#provider-id').value.trim();
-  providerDraft.baseUrl = $('#provider-url').value.trim();
-  providerDraft.api = $('#provider-api').value;
-  providerDraft.apiKey = $('#provider-key').value.trim();
-  providerDraft.models = [...$('#provider-models').querySelectorAll('.provider-model')].map(row=>({
-    id:row.querySelector('[data-model-field="id"]').value.trim(),
-    name:row.querySelector('[data-model-field="name"]').value.trim(),
-    reasoning:row.querySelector('[data-model-field="reasoning"]').checked,
-    vision:row.querySelector('[data-model-field="vision"]').checked,
-  }));
-  return providerDraft;
-}
-
-function sendProviderAction(action) {
-  const draft=readProviderDraft();
-  if (!draft) return;
-  sendLua('provider-'+action,{provider:draft.id,baseUrl:draft.baseUrl,api:draft.api,
-    create:draft.create,apiKey:draft.apiKey,models:draft.models});
-}
-
-function openProviderEditor(provider) {
-  const existing=provider && list(state.settingsData?.providers).find(p=>p.id===provider);
-  providerDraft=existing ? {id:existing.id,baseUrl:existing.baseUrl,api:existing.api,apiKey:'',create:false,
-    models:list(existing.models).map(m=>({id:m.id,name:m.name,reasoning:m.reasoning,vision:m.vision}))}
-    : {id:'',baseUrl:'',api:'openai-completions',apiKey:'',create:true,models:[]};
-  state.settingsCatalog=[];
-  drawProviders(state.settingsData||{});
-}
-
-for (const button of menu.querySelectorAll('[data-settings-tab]')) button.onclick=()=>{settingsTab=button.dataset.settingsTab;drawSettings();};
-for (const button of menu.querySelectorAll('[data-model-tab]')) button.onclick=()=>{modelTab=button.dataset.modelTab;drawSettings();};
-$('#provider-add').onclick=()=>openProviderEditor(null);
-$('#provider-list').onclick=event=>{
-  const button=event.target.closest('[data-provider-edit]');
-  if (button) openProviderEditor(button.dataset.providerEdit);
-  const remove=event.target.closest('[data-provider-delete]');
-  if (remove && confirm('删除模型提供商“'+remove.dataset.providerDelete+'”？本机保存的密钥和模型清单也会一并删除。')) {
-    sendLua('provider-remove',{provider:remove.dataset.providerDelete});
-  }
-};
-$('#provider-cancel').onclick=()=>{providerDraft=null;state.settingsCatalog=[];drawSettings();};
-$('#provider-model-add').onclick=()=>{
-  readProviderDraft();providerDraft.models.push({id:'',name:'',reasoning:false,vision:false});drawProviders(state.settingsData||{});
-};
-$('#provider-models').onclick=event=>{
-  const button=event.target.closest('[data-model-remove]');
-  if (!button) return;
-  readProviderDraft();providerDraft.models.splice(Number(button.dataset.modelRemove),1);drawProviders(state.settingsData||{});
-};
-$('#provider-catalog').onchange=event=>{
-  const id=event.target.value;
-  if (!id || !providerDraft || providerDraft.models.some(m=>m.id===id)) return;
-  readProviderDraft();providerDraft.models.push({id,name:id,reasoning:/gpt-[456]|astra/i.test(id),vision:/gpt-[456]|astra|gemini/i.test(id)});
-  drawProviders(state.settingsData||{});
-};
-$('#provider-fetch').onclick=()=>sendProviderAction('catalog');
-$('#provider-test').onclick=()=>sendProviderAction('test');
-$('#provider-save').onclick=()=>sendProviderAction('save');
-
 function selectedModel(data, select) {
   return list(data?.models)[select.selectedIndex];
 }
@@ -905,37 +666,55 @@ function levelsFor(data, selected) {
   return values.length ? values : ['off'];
 }
 
-function modelText(data, select, level) {
-  const selected = selectedModel(data, select);
-  if (!selected) return {name:'选择模型', level:''};
-  return {name:selected.name || selected.id, level:selected.reasoning ? (labels[level] || level || '关闭') : ''};
-}
-
 function renderComposerModelList() {
   const data = state?.settingsData || {};
   const selected = selectedModel(data, composerModel);
   composerModelList.innerHTML = list(data.models).map((m, index) =>
     `<button type="button" role="menuitemradio" data-model-index="${index}" aria-checked="${String(m === selected)}"><span>${escape(m.name || m.id)}</span><small>${escape(m.provider || '')}</small>${m === selected ? '<span class="model-check">✓</span>' : ''}</button>`
-  ).join('') || '<div class="muted model-list-empty">暂无已配置的模型</div>';
+  ).join('') || '<div class="muted model-list-empty">'+emptyModels()+'</div>';
 }
 
 function drawComposerSettings() {
   const data = state?.settingsData || {};
-  const permission = permissionLabels[data.permissionMode] || permissionLabels.full;
+  brand.title = localized('设置','Settings');
+  brand.setAttribute('aria-label','OpenReaper · '+brand.title);
+  const permissions = {
+    full:[localized('完全访问','Full access'),localized('允许执行命令和读写本机文件','Run commands and edit local files')],
+    workspace:[localized('工作区内修改','Workspace only'),localized('允许操作工程和工作区文件，禁用 Shell','Project and workspace only, no shell')],
+    ask:[localized('更改前询问','Ask first'),localized('更改与命令在对话内确认','Confirm changes and commands in chat')],
+  };
+  const permission = (permissions[data.permissionMode] || permissions.full)[0];
   $('#permission-label').textContent = permission;
+  const title = localized('访问权限','Permissions');
+  permissionPopover.setAttribute('aria-label',title);
+  permissionPopover.querySelector('.popover-title').textContent = title;
   permissionTrigger.title = permission;
   for (const button of permissionPopover.querySelectorAll('[data-mode]')) {
+    const [label,detail] = permissions[button.dataset.mode];
+    button.querySelector('strong').textContent = label;
+    button.querySelector('small').textContent = detail;
     const checked = button.dataset.mode === (data.permissionMode || 'full');
     button.classList.toggle('selected', checked);
     button.setAttribute('aria-checked', String(checked));
   }
   const selected = list(data.models).find(m => m.provider === data.provider && m.id === data.model);
-  const name = selected?.name || selected?.id || '选择模型';
-  const level = selected?.reasoning ? (labels[data.level] || data.level || '关闭') : '';
+  const name = selected?.name || selected?.id || chooseModel();
+  const level = selected?.reasoning ? levelLabel(data.level,data.language) : '';
+  modelTrigger.setAttribute('aria-label',localized('当前模型设置','Model settings'));
+  modelMenuTrigger.setAttribute('aria-label',localized('打开模型菜单','Open model menu'));
+  modelPopover.setAttribute('aria-label',localized('模型与思考强度','Model and reasoning effort'));
+  modelListPopover.setAttribute('aria-label',chooseModel());
+  modelListPopover.querySelector('.popover-title').textContent = chooseModel();
+  const reset = $('#model-popover-reset');
+  reset.title = localized('恢复当前设置','Restore saved settings');
+  reset.setAttribute('aria-label',reset.title);
+  $('.thinking-field span').firstChild.textContent = localized('思考强度','Reasoning effort');
+  $('#model-popover-cancel').textContent = localized('取消','Cancel');
+  $('#model-popover-save').textContent = localized('保存','Save');
   $('#model-label').textContent = name;
   $('#composer-think-label').textContent = level;
   $('#model-popover-model').textContent = name;
-  $('#model-popover-level').textContent = level || '思考关闭';
+  $('#model-popover-level').textContent = level || localized('思考关闭','Reasoning off');
   $('#model-picker-label').textContent = name;
 }
 
@@ -959,7 +738,7 @@ function openModelPopover() {
     option.dataset.provider = m.provider;
     option.dataset.model = m.id;
     return option;
-  }) : [new Option('暂无已配置的模型')]));
+  }) : [new Option(emptyModels())]));
   const index = list(data.models).findIndex(m => m.provider === data.provider && m.id === data.model);
   composerModel.selectedIndex = Math.max(0,index);
   updateComposerLevels(composerDraft.level);
@@ -985,14 +764,9 @@ function updateComposerLevels(level) {
   composerLevels = levelsFor(data, selected);
   composerSlider.max = composerLevels.length - 1;
   composerSlider.value = Math.max(0, composerLevels.indexOf(level));
-  const label = labels[composerLevels[composerSlider.value]] || composerLevels[composerSlider.value] || '关闭';
-  $('#composer-think-output').textContent = label;
-  composerSlider.setAttribute('aria-valuetext',label);
+  composerSlider.oninput();
   $('.thinking-field').hidden = !selected?.reasoning;
-  const text = modelText(data, composerModel, composerLevels[composerSlider.value]);
-  $('#model-popover-model').textContent = text.name;
-  $('#model-popover-level').textContent = text.level || '思考关闭';
-  $('#model-picker-label').textContent = text.name;
+  $('#model-popover-model').textContent = $('#model-picker-label').textContent = selected?.name || selected?.id || chooseModel();
 }
 permissionTrigger.onclick = event => { event.stopPropagation(); permissionPopover.hidden ? openPermissionPopover() : closePermissionPopover(); };
 permissionPopover.onclick = event => {
@@ -1038,18 +812,17 @@ composerModelList.onclick = event => {
 };
 composerModel.onchange = () => updateComposerLevels(composerLevels[composerSlider.value] || 'off');
 composerSlider.oninput = () => {
-  const label = labels[composerLevels[composerSlider.value]] || composerLevels[composerSlider.value] || '关闭';
-  $('#composer-think-output').textContent = label;
+  const label = levelLabel(composerLevels[composerSlider.value],state?.settingsData?.language);
   composerSlider.setAttribute('aria-valuetext',label);
-  const text = modelText(state?.settingsData, composerModel, composerLevels[composerSlider.value]);
-  $('#model-popover-level').textContent = text.level || '思考关闭';
+  composerSlider.title = label;
+  $('#composer-think-output').textContent = label;
+  $('#model-popover-level').textContent = selectedModel(state?.settingsData, composerModel)?.reasoning ? label : localized('思考关闭','Reasoning off');
 };
 $('#model-popover-save').onclick = () => {
   const data = state?.settingsData || {};
   const selected = selectedModel(data, composerModel);
   if (!selected) return;
-  sendLua('settings-save',{provider:selected.provider,model:selected.id,level:composerLevels[composerSlider.value] || 'off',permissionMode:data.permissionMode,
-    audio:data.audio || false});
+  sendLua('settings-save',{provider:selected.provider,model:selected.id,level:composerLevels[composerSlider.value] || 'off'});
   closeModelPopover();
 };
 $('#model-popover-cancel').onclick = closeModelPopover;
@@ -1099,22 +872,17 @@ function draw(next) {
       sessionStorage.setItem(restartKey, JSON.stringify([...drafts]));
       location.reload();
     } catch {
-      $('#runtime-result').textContent = 'Pi 已重启，无法暂存草稿，已保留当前面板。';
+      $('#notice').textContent = 'Pi 已重启，无法暂存草稿，已保留当前面板。';
       sendLua('ready');
     }
     return;
-  }
-  $('#restart').disabled = $('#diagnose').disabled = !!next.settingsBusy;
-  if (maintenance && !next.settingsBusy && (next.settingsError || next.settingsNotice)) {
-    $('#runtime-result').textContent = next.settingsError || next.settingsNotice;
-    maintenance = '';
   }
   const changed = key => JSON.stringify(prev?.[key]) !== JSON.stringify(next[key]);
   if (changed('colors')) applyTheme(next.colors);
   if (!prev || prev.thread !== next.thread) {
     if (prev) drafts.set(prev.thread, input.value);
     if (preview.open) preview.close();
-    input.value = drafts.get(next.thread) ?? next.input ?? '';
+    input.value = drafts.get(next.thread) || next.input || '';
     for (const turn of chat.querySelectorAll(".msg")) resize.unobserve(turn);
     chat.replaceChildren();
     following = true;
@@ -1129,6 +897,14 @@ function draw(next) {
     $('#tabs-main .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   if (changed('chips')) drawChips(list(next.chips));
+  if (changed('queue')) {
+    const queue = list(next.queue);
+    $('#queue').hidden = !queue.length;
+    $('#queue').innerHTML = queue.map(item =>
+      '<div><small>'+(item.stale ? '已取消' : '待发送')+'</small><span>'+escape(item.text)+'</span>'+
+      '<button data-dequeue="'+escape(item.id)+'" aria-label="移除排队消息" title="移除">'+icon('close')+'</button></div>'
+    ).join('');
+  }
   if (changed('archived')) {
     $('#archives').innerHTML = list(next.archived).map(t =>
       '<div class="archive"><span>'+escape(t.title)+'</span><span class="archive-actions"><button data-restore="'+escape(t.thread)+'">恢复</button><button data-delete-archive="'+escape(t.thread)+'">彻底删除</button></span></div>'
@@ -1153,11 +929,8 @@ function draw(next) {
   releaseDetached();
   $('#notice').textContent = next.status || (next.pasting ? '正在添加截图…' : '');
   if (restarted) { $('#notice').textContent = '面板与 Pi 已重启。'; restarted = false; }
-  $('#archive-current').disabled = !!next.pending || !!next.permissionPrompt;
   $('#export').disabled = messages.length === 0;
-  if (menu.open && ['settingsData','settingsBusy','settingsError','settingsNotice','settingsCatalog','saving'].some(changed)) {
-    drawSettings(prev?.saving && !next.settingsBusy);
-  }
+  settings.update(prev,next,changed);
   if (changed('settingsData') || !prev) drawComposerSettings();
   if (!modelPopover.hidden && composerModel.options.length === 1 && !composerModel.options[0].dataset.provider && list(next.settingsData?.models).length) {
     openModelPopover();

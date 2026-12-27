@@ -8,6 +8,10 @@ const levels = ["off", "minimal", "low", "medium", "high"];
 const protocols = MODEL_PROTOCOLS;
 const validModel = id => typeof id === "string" && /^[\w./:@+-]{1,180}$/.test(id);
 const fail = text => ({ ok: false, text });
+const savePolicies = ["ask", "save", "skip"];
+const languages = ["zh-CN", "en"];
+const busyModes = ["queue", "interrupt"];
+const validSize = n => Number.isInteger(n) && n >= 12 && n <= 22;
 
 async function read(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); }
@@ -55,7 +59,27 @@ export async function preferences(dir, request, privateDir) {
   const existing = Object.hasOwn(providers, provider) ? providers[provider] : null;
   let restart = false;
   let removed = false;
-  if (action === "image") {
+  if (action === "general") {
+    const { permissionMode, language, chatFontSize, busyMode } = request;
+    if (!["full", "workspace", "ask"].includes(permissionMode) || !languages.includes(language) ||
+        !validSize(chatFontSize) || !busyModes.includes(busyMode)) return fail("请核对通用设置。");
+    Object.assign(prefs, { openreaperPermissionMode: permissionMode, openreaperLanguage: language,
+      openreaperChatFontSize: chatFontSize, openreaperBusyMode: busyMode });
+    await publishResponse(prefsPath, prefs);
+  } else if (action === "forge") {
+    if (!savePolicies.includes(request.forgeSavePolicy)) return fail("请选择保存方式。");
+    prefs.forgeSavePolicy = request.forgeSavePolicy;
+    await publishResponse(prefsPath, prefs);
+  } else if (action === "audio") {
+    if (request.audio !== false && !audioChoice(providers, request.audio)) return fail("请核对听音模型和协议。");
+    prefs.openreaperAudio = request.audio || null;
+    await publishResponse(prefsPath, prefs);
+  } else if (action === "image_catalog") {
+    const base = endpoint(request.baseUrl)?.replace(/\/images\/generations$/, "");
+    const key = request.apiKey?.trim() || (base && base === image.baseUrl && image.apiKey);
+    if (!base || !key || !/^[!-~]{1,4096}$/.test(key)) return fail("请填写生图密钥，更换地址时需要重新输入。");
+    return discover(base, key, "openai-completions");
+  } else if (action === "image") {
     if (request.clear === true) image = {};
     else if (provider) {
       const baseUrl = existing && endpoint(existing.baseUrl, existing.api);
@@ -106,11 +130,11 @@ export async function preferences(dir, request, privateDir) {
     if (!Array.isArray(list) || !list.length || !list.every(m => validModel(m.id)) ||
         new Set(list.map(m => m.id)).size !== list.length) return fail("请填写有效且不重复的模型 ID。");
     if (prefs.defaultProvider === provider && !list.some(m => m.id === prefs.defaultModel)) {
-      return fail("请先在通用设置中切换当前模型。");
+      return fail("请先切换对话模型。");
     }
     if (prefs.openreaperAudio?.provider === provider &&
         (!list.some(m => m.id === prefs.openreaperAudio.model) || !AUDIO_PROTOCOLS.includes(request.api))) {
-      return fail("请先在通用设置中更换或关闭听音模型。");
+      return fail("请先更换或关闭听音模型。");
     }
     const models = list.map(m => {
       const prev = existing?.models?.find(old => old.id === m.id);
@@ -147,7 +171,7 @@ export async function preferences(dir, request, privateDir) {
       prefs.openreaperAudio = request.audio || null;
     }
     Object.assign(prefs, {defaultProvider: provider, defaultModel: model, defaultThinkingLevel: thinkingLevel(model, level)});
-    if (["save","skip","ask"].includes(request.forgeSavePolicy)) prefs.forgeSavePolicy=request.forgeSavePolicy;
+    if (savePolicies.includes(request.forgeSavePolicy)) prefs.forgeSavePolicy=request.forgeSavePolicy;
     if (request.permissionMode !== undefined) prefs.openreaperPermissionMode = request.permissionMode;
     await publishResponse(prefsPath, prefs);
   } else if (action === "permission") {
@@ -190,7 +214,11 @@ export async function preferences(dir, request, privateDir) {
       : fail("Pi 正常，模型测试失败：" + (result.error.http_status
         ? modelFailure({ provider: choice.provider, model: m.id, status: result.error.http_status }).text : result.error.message));
   }
-  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl }, forgeSavePolicy: ["save","skip","ask"].includes(prefs.forgeSavePolicy) ? prefs.forgeSavePolicy : "ask",
+  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl },
+    forgeSavePolicy: savePolicies.includes(prefs.forgeSavePolicy) ? prefs.forgeSavePolicy : "ask",
+    language: languages.includes(prefs.openreaperLanguage) ? prefs.openreaperLanguage : "zh-CN",
+    busyMode: busyModes.includes(prefs.openreaperBusyMode) ? prefs.openreaperBusyMode : "queue",
+    chatFontSize: validSize(prefs.openreaperChatFontSize) ? prefs.openreaperChatFontSize : 14,
     imageSaved: action === "image" || undefined, providers: entries, models, model: choice?.id, provider: choice?.provider, levels, removed,
     level: choice?.reasoning ? thinkingLevel(choice.id, prefs.defaultThinkingLevel) : "off", restart,
     audio: audioChoice(providers, prefs.openreaperAudio) ? prefs.openreaperAudio : false,

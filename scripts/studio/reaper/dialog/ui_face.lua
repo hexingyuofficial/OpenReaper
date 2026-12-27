@@ -10,7 +10,7 @@ local chats = load_sibling("conversations")
 local settings = load_sibling("preferences")
 local actions = load_sibling("action_list")
 local edits = load_sibling("selection_edit")
-local M = { openForge = actions.openForge }
+local M = { forge = actions.forge }
 
 function M.poll_permissions(state,agent_bridge,active)
   local now=reaper.time_precise()
@@ -149,6 +149,7 @@ function M.poll_jobs(state, agent_bridge)
   job.entry.tool=nil
   job.entry.elapsed = math.max(0,reaper.time_precise()-(job.started or reaper.time_precise()))
   local function restore_draft()
+    if job.interrupted or (state.queue and #state.queue>0) then return end
     if state.input~="" or state.project~=reaper.EnumProjects(-1,"") then return end
     for _,chip in ipairs(state.manual) do if chip.kind=="file" then return end end
     state.input=job.message
@@ -206,11 +207,54 @@ function M.poll_jobs(state, agent_bridge)
   chats.persist(state.book)
 end
 
-function M.submit_prompt(state, agent_bridge)
-  local message = state.input:match("^%s*(.-)%s*$")
-  if state.pending or settings.switching(state) then return end
+local function start_turn(state, bridge, item)
+  for _,file in ipairs(item.attachments) do
+    if not reaper.file_exists(file.path) then return false,"附件已失效："..file.label end
+  end
+  local job,err=bridge.send_prompt(state.config,item.message,item.chips,item.scope,item.ambient)
+  if not job then return false,err or "发送失败。" end
+  job.project,job.message,job.turn,job.scope=item.project,item.message,item.scope.turn,item.scope
+  job.undo_label,job.revision=item.ambient.undo_label,item.revision
+  job.started,job.snapshot=reaper.time_precise(),item.chips
+  job.entry={question=item.message,text="",attachments=item.attachments,steps={}}
+  if not state.title or state.title=="" then state.title=item.message end
+  state.messages[#state.messages+1]=job.entry
+  chats.persist(state.book)
+  state.scroll,state.just_sent,state.pending=true,true,job
+  state.last_message,state.last_reply,state.status=item.message,"",""
+  return true
+end
+
+function M.cancel(state,bridge)
+  local job=state.pending
+  if not job or job.cancel_job or job.cancel_requested then return end
+  job.cancel_job,state.status=bridge.cancel_prompt(state.config,job.scope)
+  if job.cancel_job then state.status="正在停止回复…" end
+end
+
+function M.drain_queue(state,bridge)
+  local queue=state.queue
+  -- A queued request must never move to a new project, even if the user
+  -- switches back before cancellation of the previous turn completes.
+  for _,item in ipairs(queue) do
+    if item.project~=state.book.project or item.scope.project~=state.book.project_id then item.stale=true end
+  end
+  if state.pending or state.plan or settings.switching(state) then return end
+  while #queue>0 do
+    local item=table.remove(queue,1)
+    local sent,why
+    if item.stale then why="已切换工程，排队消息未发送。请核对引用后重新发送。"
+    else sent,why=start_turn(state,bridge,item) end
+    if sent then return end
+    state.messages[#state.messages+1]={question=item.message,text="",attachments=item.attachments,failure=why}
+    chats.persist(state.book)
+  end
+end
+
+function M.submit_prompt(state,bridge)
+  local message=state.input:match("^%s*(.-)%s*$")
+  if state.plan or settings.switching(state) then return end
   if state.project~=reaper.EnumProjects(-1,"") then state.status="工程已切换，请重新发送。" return end
-  local scope = chats.scope(state)
   local chips,attachments,kept={},{},{}
   for _,chip in ipairs(state.chips) do
     if chip.kind=="file" then
@@ -219,30 +263,29 @@ function M.submit_prompt(state, agent_bridge)
         return
       end
       attachments[#attachments+1]={label=chip.label,path=chip.data.path}
-    else
-      kept[#kept+1]=chip
-    end
+    else kept[#kept+1]=chip end
     chips[#chips+1]=chip
   end
   if message=="" and #attachments==0 then state.status="请先输入消息或添加附件。" return end
   if message=="" then message="请检查我附上的文件。" end
-  local ambient=chips_api.ambient(state.project)
-  local job, err = agent_bridge.send_prompt(state.config, message, chips, scope, ambient)
-  if not job then state.status = err return end
-  job.project, job.message, job.turn, job.scope = state.project, message, scope.turn, scope
-  job.undo_label=ambient.undo_label
-  job.revision=reaper.GetProjectStateChangeCount(state.project)
-  job.started = reaper.time_precise()
-  job.snapshot = chips
-  job.entry = {question=message,text="",attachments=attachments,steps={}}
-  if not state.title or state.title=="" then state.title=message end
-  state.messages[#state.messages+1] = job.entry
-  chats.persist(state.book)
-  state.plan, state.scroll, state.just_sent = nil,true,true
-  state.pending = job
-  state.last_message, state.last_reply = message, ""
-  state.status = ""
-  state.input = ""
+  local item={project=state.project,scope=chats.scope(state),message=message,
+    chips=chips,attachments=attachments,ambient=chips_api.ambient(state.project),
+    revision=reaper.GetProjectStateChangeCount(state.project)}
+  local queue=state.queue or {}
+  if state.pending or #queue>0 then
+    state.queue=queue
+    local prefs=state.book.quick.value
+    local interrupt=state.pending and prefs and prefs.busyMode=="interrupt" and not state.pending.obsolete
+    if interrupt and not state.pending.interrupted then
+      table.insert(queue,1,item)
+      state.pending.interrupted=true
+      M.cancel(state,bridge)
+    else queue[#queue+1]=item end
+  else
+    local sent,why=start_turn(state,bridge,item)
+    if not sent then state.status=why; return end
+  end
+  state.input=""
   state.chips,state.next_scan=kept,nil
   for i=#state.manual,1,-1 do
     if state.manual[i].kind=="file" then table.remove(state.manual,i) end

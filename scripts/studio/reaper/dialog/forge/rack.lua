@@ -4,12 +4,6 @@ local json=dofile(here.."../json.lua")
 local r=reaper
 local M={}
 local namespace="OpenReaper.Forge.v1"
-local function savePolicy()
-  local f=io.open(dofile(here.."../paths.lua").studio_dir().."/pi/agent/settings.json","rb")
-  if not f then return "ask" end
-  local raw=f:read("*a"); f:close()
-  return raw:match('"forgeSavePolicy"%s*:%s*"(save|skip|ask)"') or "ask"
-end
 local native={ReaPitch=5, ReaEQ=4, ReaVerbate=2, ReaDelay=0, ReaComp=0}
 local function integer(v,lo,hi)
   assert(type(v)=="number" and math.tointeger(v) and v>=lo and v<=hi,"无效编号。")
@@ -275,5 +269,4 @@ function M.save(rec, kind)
   if art then local out=assert(io.open(base..".jpg.b64","wb"));out:write(art);out:close() end
   return {path=base..".json",chain=fx and base..".RfxChain" or nil,template=chunk and base..".RTrackTemplate" or nil,artwork=art and base..".jpg.b64" or nil}
 end
-M.savePolicy=savePolicy
 return M

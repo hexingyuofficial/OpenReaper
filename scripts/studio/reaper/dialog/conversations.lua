@@ -169,7 +169,7 @@ function M.archive(book, thread)
   for i,candidate in ipairs(book.tabs) do
     if candidate.thread==thread then index,tab=i,candidate;break end
   end
-  if not tab or tab.pending then return false end
+  if not tab or tab.pending or (tab.queue and #tab.queue>0) then return false end
   tab.archived,tab.closed=true,true
   if book.selected==index then book.selected=nil end
   if not book.selected or not book.tabs[book.selected] or book.tabs[book.selected].closed or book.tabs[book.selected].archived then
@@ -304,6 +304,7 @@ function M.poll(root, ui, bridge)
   -- has become inactive, or the composer can stay locked indefinitely.
   for _, tab in ipairs(root.book and root.book.tabs or {}) do
     if tab.pending or tab.commands_job or tab.clipboard_job then ui.poll_jobs(tab, bridge) end
+    if tab.queue and #tab.queue>0 then ui.drain_queue(tab,bridge) end
     if tab.pending then active=true end
   end
   ui.poll_permissions(root.permissions, bridge, active)

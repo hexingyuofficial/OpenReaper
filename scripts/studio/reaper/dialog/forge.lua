@@ -2,7 +2,7 @@ local dir=debug.getinfo(1,"S").source:match("^@(.+/)")
 local json=dofile(dir.."json.lua")
 local rack=dofile(dir.."forge/rack.lua")
 local r=reaper
-local M={prepare=rack.prepare}
+local M={prepare=rack.prepare,savePolicy="ask"}
 local active
 local presets={
   bass={track="new",instrument="808",name="Sub Rosa",accent="#fe8047",decay=1,punch=2,
@@ -35,8 +35,8 @@ local function message(s,m)
   if op=="select" or op=="refresh" then
     selectRack(s,rack.list(),m.id)
   elseif op=="preset" then
-    local rec=rack.create(rack.prepare(assert(presets[m.name])))
-    selectRack(s,rack.list(),rec.id)
+    local policy=M.savePolicy=="ask" and m.saveChoice or M.savePolicy
+    return M.apply(rack.prepare(assert(presets[m.name])),policy).warning
   elseif s.rec and m.id==s.rec.id then
     s.update(op,m.index,m.value,m.channel)
   end
@@ -52,14 +52,14 @@ local function tick()
     s.next=now+0.025
     local raw=r.ReaWeb_Receive(s.window)
     while raw and raw~="" do
-      local ok,e=pcall(function() message(s,json.decode(raw)) end)
-      s.error=not ok and tostring(e) or nil
+      local _,notice=pcall(function() return message(s,json.decode(raw)) end)
+      s.error=notice and tostring(notice) or nil
       raw=r.ReaWeb_Receive(s.window)
     end
     if r.ReaWeb_IsReady(s.window) then
       local rec=s.rec
       local ok,rows=pcall(function() return s.snapshot and s.snapshot() or {} end)
-      local data=json.encode({list=s.list,id=rec and rec.id,spec=rec and rec.spec,controls=ok and rows or {},
+      local data=json.encode({list=s.list,id=rec and rec.id,spec=rec and rec.spec,controls=ok and rows or {},savePolicy=M.savePolicy,
         error=not ok and "轨道或效果器已变化，请刷新。" or s.error})
       if data~=s.last then r.ReaWeb_Send(s.window,data);s.last=data end
       local id=rec and rec.spec.artwork
@@ -133,12 +133,16 @@ function M.list()
   end
   return {ok=true,racks=rows}
 end
-function M.apply(plan)
+function M.apply(plan,policy)
+  assert(policy=="save" or policy=="skip","请选择是否保存插件。")
   local rec=rack.create(plan)
-  local policy=rack.savePolicy()
-  local saved=policy=="save" and rack.save(rec,"bundle") or nil
+  local saved,warning
+  if policy=="save" then
+    local ok,result=pcall(rack.save,rec,"bundle")
+    if ok then saved=result else warning="插件已生成，资源保存失败："..tostring(result) end
+  end
   local opened,why=pcall(M.open,rec.id)
   return {ok=true,rack=rec,editor_open=opened,save_policy=policy,saved=saved,
-    save_prompt=policy=="ask",warning=not opened and tostring(why) or nil}
+    save_prompt=false,warning=warning or not opened and tostring(why) or nil}
 end
 return M

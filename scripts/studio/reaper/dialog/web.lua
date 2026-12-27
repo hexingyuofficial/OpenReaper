@@ -9,7 +9,7 @@ local face = dofile(dir.."/ui_face.lua")
 local window = dofile(dir.."/web_window.lua")
 local preferences = dofile(dir.."/preferences.lua")
 local skin = dofile(dir.."/studio_skin.lua")
-local forge = dofile(dir.."/forge.lua")
+local forge = face.forge
 
 local function css_color(packed)
   return string.format("#%02x%02x%02x", (packed>>24)&255,(packed>>16)&255,(packed>>8)&255)
@@ -36,11 +36,30 @@ local edits = dofile(dir.."/selection_edit.lua")
 local markdown = dofile(dir.."/markdown.lua")
 
 local function change_settings(state, request)
-  local q=state.book.quick
-  if q.job then return end
-  q.notice,q.catalog,q.error=nil,nil,nil
-  q.job,q.error=bridge.preferences(state.config,request)
-  q.saving=q.job~=nil and request.action~="load"
+  preferences.change(state,bridge,request)
+end
+
+local function shortcut(edit)
+  local r=reaper
+  if not (r.AddRemoveReaScript and r.ReaWeb_Focus and r.DoActionShortcutDialog and
+      r.GetActionShortcutDesc and r.SectionFromUniqueID and r.CountActionShortcuts) then return end
+  local section=r.SectionFromUniqueID(0)
+  if not section then return end
+  local key="quick-open-action"
+  local name=r.GetExtState("OpenReaper.Studio",key)
+  local cmd=name~="" and r.NamedCommandLookup(name) or 0
+  if edit then
+    cmd=r.AddRemoveReaScript(true,0,dir.."/quick_open.lua",true)
+    if not cmd or cmd<=0 then return end
+    local token=r.ReverseNamedCommandLookup(cmd)
+    if token then r.SetExtState("OpenReaper.Studio",key,"_"..token:gsub("^_",""),true) end
+    r.DoActionShortcutDialog(r.GetMainHwnd(),section,cmd,0)
+  end
+  if cmd>0 and r.CountActionShortcuts(section,cmd)>0 then
+    local ok,desc=r.GetActionShortcutDesc(section,cmd,0)
+    if ok then return desc end
+  end
+  return ""
 end
 
 local function snapshot(state)
@@ -60,6 +79,10 @@ local function snapshot(state)
     chips[#chips+1]={kind=c.kind,label=c.label,path=c.kind=="file" and c.data.path or nil}
   end
   local q=state.book.quick or {}
+  local queue={}
+  for i,item in ipairs(state.queue or {}) do
+    queue[i]={id=item.scope.turn,text=short(item.message,100),stale=item.stale}
+  end
   local config=q.value
   local prompt=face.permission_for(state)
   if state.plan then
@@ -71,10 +94,13 @@ local function snapshot(state)
     chipText=css_color(p.chip_text),accent=css_color(p.accent),onAccent=css_color(p.on_accent),
     field=css_color(p.frame_bg),line=css_color(p.border),chip=css_color(p.chip)}
   return {contract="openreaper.studio.web_state.v1",tabs=tabs,selected=state.book.selected,
-    thread=state.thread,title=state.title or "新对话",messages=messages,chips=chips,input=state.input or "",
-    pending=state.pending~=nil,status=state.status or "",colors=colors,
+    thread=state.thread,project=state.book.project_id,title=state.title or "新对话",messages=messages,chips=chips,input=state.input or "",
+    pending=state.pending~=nil,status=state.status or "",colors=colors,queue=queue,
     settingsData=config and {providers=config.providers,models=config.models,model=config.model,provider=config.provider,level=config.level,forgeSavePolicy=config.forgeSavePolicy,
-      levels=config.levels,permissionMode=config.permissionMode,audio=config.audio,image=config.image,computerUseEnabled=config.computerUseEnabled},
+      levels=config.levels,permissionMode=config.permissionMode,audio=config.audio,image=config.image,computerUseEnabled=config.computerUseEnabled,
+      language=config.language,chatFontSize=config.chatFontSize,busyMode=config.busyMode},
+    presets=q.presets,shortcut=q.shortcut,
+    settingsAction=q.action,settingsSequence=q.sequence,
     settingsBusy=q.job~=nil,settingsError=q.error,settingsNotice=q.notice,settingsCatalog=q.catalog,reload=q.reload,
     saving=q.saving==true,pasting=state.clipboard_job~=nil,
     archived=archived,permissionPrompt=prompt}
@@ -86,7 +112,15 @@ function M.start()
   OpenReaperStudioDialog=state
   local id,dock,ready
   local restoredProject
-  window(function(value, dock_id) id,dock=value,dock_id end)
+  window(function(value, dock_id)
+    id,dock=value,dock_id
+    reaper.SetExtState("OpenReaper.Studio","web-window",tostring(id),false)
+    reaper.atexit(function()
+      if reaper.GetExtState("OpenReaper.Studio","web-window")==tostring(id) then
+        reaper.DeleteExtState("OpenReaper.Studio","web-window",false)
+      end
+    end)
+  end)
   local last=""
   local nextForgeFocus=0
   local function loop()
@@ -104,6 +138,14 @@ function M.start()
     end
     chats.poll(root,face,bridge)
     preferences.update(state,bridge)
+    local config=state.book.quick.value
+    forge.savePolicy=config and config.forgeSavePolicy or "ask"
+    for _,tab in ipairs(state.book.tabs) do
+      if tab.remember_policy and not state.book.quick.job then
+        change_settings(state,{action="forge",forgeSavePolicy=tab.remember_policy})
+        tab.remember_policy=nil
+      end
+    end
     context.follow(state)
     local msg=reaper.ReaWeb_Receive(id)
     while msg and msg~="" do
@@ -119,12 +161,23 @@ function M.start()
           end
           if reaper.ReaWeb_Focus then pcall(reaper.ReaWeb_Focus,id) end
         elseif p.action=="dismiss" and type(p.index)=="number" then context.dismiss(state,p.index)
-        elseif p.action=="send" and not state.pending and not state.plan then
-          state.input=tostring(p.message or "")
-          face.submit_prompt(state,bridge)
-        elseif p.action=="cancel" and state.pending and not state.pending.cancel_job and not state.pending.cancel_requested then
-          state.pending.cancel_job,state.status=bridge.cancel_prompt(state.config,state.pending.scope)
-          if state.pending.cancel_job then state.status="正在停止回复…" end
+        elseif p.action=="send" then
+          if p.thread==state.thread and p.project==state.book.project_id and not state.plan and not preferences.switching(state) then
+            state.input=tostring(p.message or "")
+            face.submit_prompt(state,bridge)
+          else
+            for _,tab in ipairs(state.book.tabs) do
+              if tab.thread==p.thread then
+                tab.input=tostring(p.message or "")
+                tab.status="会话或工程已变化，请核对后重新发送。"
+              end
+            end
+          end
+        elseif p.action=="dequeue" and p.thread==state.thread then
+          for i,item in ipairs(state.queue or {}) do
+            if item.scope.turn==p.id then table.remove(state.queue,i);break end
+          end
+        elseif p.action=="cancel" and p.thread==state.thread then face.cancel(state,bridge)
         elseif p.action=="new" then chats.new(state.book)
         elseif p.action=="select" and type(p.index)=="number" then
           local tab=state.book.tabs[p.index]
@@ -134,7 +187,7 @@ function M.start()
         elseif p.action=="archive-current" and not state.plan then chats.archive(state.book,state.thread)
         elseif p.action=="archive" and type(p.thread)=="string" and not state.plan then chats.archive(state.book,p.thread)
         elseif p.action=="forge" then
-          local success,err=pcall(face.openForge)
+          local success,err=pcall(forge.open)
           if not success then state.status=tostring(err) end
         elseif p.action=="export" then markdown.export(state)
         elseif p.action=="paste" and not state.clipboard_job then
@@ -154,11 +207,24 @@ function M.start()
         elseif p.action=="restart" then
           local busy=false
           for _,tab in ipairs(state.book.tabs) do
-            if tab.pending or tab.clipboard_job or tab.plan then busy=true end
+            if tab.pending or tab.clipboard_job or tab.plan or (tab.queue and #tab.queue>0) then busy=true end
           end
-          if busy then state.book.quick.error="请先完成或停止其他对话中的任务。"
+          if busy then
+            local q=state.book.quick
+            q.error,q.action,q.sequence="请先完成或停止其他对话中的任务。","restart",(q.sequence or 0)+1
           else change_settings(state,{action="restart"}) end
-        elseif p.action=="settings-open" then change_settings(state,{action="load"})
+        elseif p.action=="settings-open" or p.action=="shortcut" then
+          local worked,value=pcall(shortcut,p.action=="shortcut")
+          state.book.quick.shortcut=worked and value or nil
+          if p.action=="settings-open" then change_settings(state,{action="load"}) end
+        elseif p.action=="presets" then change_settings(state,{action="presets",target=p.target})
+        elseif p.action=="general-save" then
+          change_settings(state,{action="general",permissionMode=p.permissionMode,language=p.language,
+            chatFontSize=p.chatFontSize,busyMode=p.busyMode})
+        elseif p.action=="audio-save" then change_settings(state,{action="audio",audio=p.audio})
+        elseif p.action=="forge-save" then change_settings(state,{action="forge",forgeSavePolicy=p.policy})
+        elseif p.action=="image-catalog" then
+          change_settings(state,{action="image_catalog",baseUrl=p.baseUrl,apiKey=p.apiKey})
         elseif p.action=="image-save" then
           change_settings(state,{action="image",provider=p.provider,baseUrl=p.baseUrl,model=p.model,apiKey=p.apiKey,clear=p.clear})
         elseif p.action=="settings-save" and type(p.provider)=="string" and type(p.model)=="string" then

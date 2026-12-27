@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preferences } from "../lib/agent-seam/preferences.mjs";
+import { presets } from "../lib/agent-seam/presets.mjs";
 import { conversationScope, createConversations } from "../lib/agent-seam/conversations.mjs";
 import { cancelPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
 import { proposeEdit } from "../../../packages/pi-extension-openreaper/tools.mjs";
@@ -21,6 +22,38 @@ describe("private Studio configuration", () => {
     api: "openai-completions", apiKey: "sample-credential", models: [{id:"alpha", reasoning:true}, {id:"beta"}],
   };
   const run = args => preferences(dir,args,join(dir,"private"));
+  it("saves General and Forge independently before configuring a chat provider", async () => {
+    const file = join(dir,"settings.json");
+    await writeFile(file, JSON.stringify({ unrelated: 42 }));
+    expect(await run({action:"load"})).toMatchObject({chatFontSize:14, language:"zh-CN", busyMode:"queue", forgeSavePolicy:"ask"});
+    const general = {permissionMode:"workspace", language:"en", chatFontSize:17, busyMode:"interrupt"};
+    expect((await run({action:"general", ...general})).ok).toBe(true);
+    expect((await run({action:"forge", forgeSavePolicy:"skip"})).ok).toBe(true);
+    expect((await run({action:"general", ...general, chatFontSize:100})).ok).toBe(false);
+    expect((await run({action:"forge", forgeSavePolicy:"invalid"})).ok).toBe(false);
+    expect(await run({action:"load"})).toMatchObject({...general, forgeSavePolicy:"skip", providers:[]});
+    expect(JSON.parse(await readFile(file, "utf8")).unrelated).toBe(42);
+  });
+  it("keeps an independent image key tied to the saved catalog address", async () => {
+    const baseUrl = "https://images.invalid/v1";
+    const fetch = vi.fn(async () => Response.json({data:[{id:"art"}]}));
+    vi.stubGlobal("fetch",fetch);
+    await run({action:"image", baseUrl, apiKey:"image-key", model:"art"});
+    expect((await run({action:"image_catalog", baseUrl:update.baseUrl})).ok).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await run({action:"image_catalog", baseUrl})).toEqual({ok:true, catalog:["art"]});
+    expect(fetch.mock.calls[0][0]).toBe(baseUrl + "/models");
+  });
+  it("opens only the installed workspace instructions and real skill files", async () => {
+    const file = join(dir, "skills", "studio", "SKILL.md"), open = vi.fn();
+    await mkdir(join(dir, "skills", "studio"), {recursive:true});
+    await writeFile(file, "Example");
+    await writeFile(join(dir, "AGENTS.md"), "Studio instructions");
+    await symlink(join(dir, "skills", "studio"), join(dir, "skills", "linked"), "junction");
+    expect((await presets(dir)).presets).toEqual({hasAgents:true, hasSkills:true, names:["studio"]});
+    for (const target of ["agents","skills","skill:studio","skill:linked","../AGENTS.md"]) await presets(dir, target, open);
+    expect(open.mock.calls).toEqual([[join(dir,"AGENTS.md"),false], [join(dir,"skills"),true], [file,false]]);
+  });
   it("diagnoses the saved model rather than the first model without forwarding project data", async () => {
     await run(update);
     await writeFile(join(dir,"settings.json"),JSON.stringify({defaultProvider:"company",defaultModel:"beta"}));
