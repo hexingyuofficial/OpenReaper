@@ -111,7 +111,6 @@ function M.start()
   local state=chats.current(root)
   OpenReaperStudioDialog=state
   local id,dock,ready
-  local restoredProject
   window(function(value, dock_id)
     id,dock=value,dock_id
     reaper.SetExtState("OpenReaper.Studio","web-window",tostring(id),false)
@@ -127,14 +126,11 @@ function M.start()
     if not id then reaper.defer(loop); return end
     if not reaper.ReaWeb_IsOpen(id) then OpenReaperStudioDialog=nil; return end
     state=chats.current(root)
-    if ready and reaper.time_precise()>=nextForgeFocus then
-      nextForgeFocus=reaper.time_precise()+0.12
-      pcall(forge.followFocus)
-    end
-    local currentProject=reaper.EnumProjects(-1,"")
-    if ready and currentProject~=restoredProject then
-      restoredProject=currentProject
-      pcall(forge.restore)
+    local now=reaper.time_precise()
+    if now>=nextForgeFocus then
+      local ok,err=pcall(forge.poll,now)
+      nextForgeFocus=now+(ok and 0.12 or 2)
+      if not ok then state.status="Forge："..tostring(err) end
     end
     chats.poll(root,face,bridge)
     preferences.update(state,bridge)

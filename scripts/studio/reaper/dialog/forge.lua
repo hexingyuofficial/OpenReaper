@@ -3,7 +3,7 @@ local json=dofile(dir.."json.lua")
 local rack=dofile(dir.."forge/rack.lua")
 local r=reaper
 local M={prepare=rack.prepare,savePolicy="ask"}
-local active
+local active,native
 local presets={
   bass={track="new",instrument="808",name="Sub Rosa",accent="#fe8047",decay=1,punch=2,
     knobs={{label="Decay",value=.56},{label="Punch",value=.36},{label="Drive",value=.32},{label="Tone",value=.85}},
@@ -39,13 +39,15 @@ local function message(s,m)
     return M.apply(rack.prepare(assert(presets[m.name])),policy).warning
   elseif s.rec and m.id==s.rec.id then
     s.update(op,m.index,m.value,m.channel)
+    if op=="show" then native=s.rec.id end
   end
 end
-local function tick()
-  local s=active
+local function tick(s)
+  if active~=s then return end
   if not s or not r.ReaWeb_IsOpen(s.window) then active=nil;return end
-  if s.project~=r.EnumProjects(-1,"") then
-    r.ReaWeb_Close(s.window);active=nil;return
+  local project,path=r.EnumProjects(-1,"")
+  if project~=s.project or path~=s.path then
+    r.defer(s.tick);return
   end
   local now=r.time_precise()
   if now>=(s.next or 0) then
@@ -69,61 +71,80 @@ local function tick()
       s.artwork=id
     end
   end
-  r.defer(tick)
+  r.defer(s.tick)
 end
-function M.open(id)
-  local list=rack.list()
+function M.open(id,list)
+  list=list or rack.list()
   if id then
     local found=false
     for _,rec in ipairs(list) do if rec.id==id then found=true;break end end
     assert(found,"当前工程中找不到这个插件。")
   end
-  local project=r.EnumProjects(-1,"")
-  if active and active.project==project and r.ReaWeb_IsOpen(active.window) then
+  local project,path=r.EnumProjects(-1,"")
+  if active and r.ReaWeb_IsOpen(active.window) then
+    active.project,active.path=project,path
     selectRack(active,list,id)
     r.ReaWeb_Focus(active.window)
     return
   end
   local window=r.ReaWeb_OpenEx(dir.."forge/index.html",json.encode({instanceKey="openreaper-forge"}))
   assert(window>0,"无法打开 Forge："..tostring(r.ReaWeb_GetLastError()))
-  active={window=window,project=project}
-  selectRack(active,list,id)
-  r.atexit(function() if r.ReaWeb_IsOpen(window) then r.ReaWeb_Close(window) end end)
-  r.defer(tick)
+  local s={window=window,project=project,path=path}
+  active=s
+  selectRack(s,list,id)
+  s.tick=function() tick(s) end
+  r.atexit(function() if active==s and r.ReaWeb_IsOpen(window) then r.ReaWeb_Close(window) end end)
+  r.defer(s.tick)
 end
--- Restore the Web editor after REAPER or a project was reopened. The audio
--- container is persisted in the project; this only restores its companion UI.
-function M.restore()
-  if active and r.ReaWeb_IsOpen(active.window) then return true end
+
+local known,previous,path,revision,nextScan,lastFocus={},nil,nil,nil,0
+local function scan(project,file,changed,now)
   local list=rack.list()
-  if #list==0 then return false end
+  local ids,added,preferred={},nil,nil
   local selected=r.GetSelectedTrack(0,0)
-  local preferred
-  if selected then
-    for _,rec in ipairs(list) do
-      if rec.track_ref=="track:guid:"..r.GetTrackGUID(selected) then preferred=rec.id;break end
+  local ref=selected and "track:guid:"..r.GetTrackGUID(selected)
+  for _,rec in ipairs(list) do
+    ids[rec.id]=true
+    if not known[rec.id] then added=added or rec.id end
+    if rec.track_ref==ref then preferred=preferred or rec.id end
+  end
+  local current=active and active.rec and active.rec.id
+  if changed or added or (current and not ids[current]) then
+    if #list>0 then
+      local id=changed and (preferred or list[1].id) or added or preferred or list[1].id
+      if changed or id~=current then M.open(id,list) end
+    elseif active and r.ReaWeb_IsOpen(active.window) then
+      r.ReaWeb_Close(active.window)
+      active=nil
     end
   end
-  M.open(preferred or list[1].id)
-  return true
+  known,previous,path,revision,nextScan=ids,project,file,r.GetProjectStateChangeCount(project),now+0.8
 end
--- When the user clicks a Forge container in REAPER's FX chain, route that
--- focus to the Web editor and hide the native container window.
-function M.followFocus()
-  if not r.GetTouchedOrFocusedFX then return false end
-  local ok,focused,trackNo,itemNo,takeNo,fxNo=pcall(r.GetTouchedOrFocusedFX,1)
-  if not ok or not focused or not trackNo or trackNo<0 or (itemNo and itemNo>=0) then return false end
-  local track=r.GetTrack(0,trackNo)
-  if not track or not fxNo or fxNo<0 or (fxNo & 0x2000000)~=0 then return false end
-  local guid=r.TrackFX_GetFXGUID(track,fxNo)
-  for _,rec in ipairs(rack.list()) do
-    if rec.id==guid then
-      r.TrackFX_Show(track,fxNo,2)
-      M.open(rec.id)
-      return true
-    end
+
+-- REAPER can reuse a project pointer when loading a different file in place.
+function M.poll(now)
+  local project,file=r.EnumProjects(-1,"")
+  local rev=r.GetProjectStateChangeCount(project)
+  local changed=project~=previous or file~=path or (revision and rev<revision)
+  if changed or (now>=nextScan and rev~=revision) then
+    if changed then native,lastFocus=nil,nil end
+    scan(project,file,changed,now)
   end
-  return false
+  if not r.GetTouchedOrFocusedFX then return end
+  local focused,n,item,_,fx,flags=r.GetTouchedOrFocusedFX(1)
+  if not focused or n<0 or item>=0 or fx<0 or (fx & 0x3000000)~=0 or (flags & 1)~=0 then
+    lastFocus=nil
+    return
+  end
+  local track=r.GetTrack(0,n)
+  if not track or not r.TrackFX_GetOpen(track,fx) then lastFocus=nil;return end
+  local guid=r.TrackFX_GetFXGUID(track,fx)
+  if native==guid then native=nil;lastFocus=guid;return end
+  if lastFocus==guid or not known[guid] then return end
+  M.open(guid)
+  lastFocus=guid
+  if r.TrackFX_GetFloatingWindow(track,fx) then r.TrackFX_Show(track,fx,2)
+  elseif r.TrackFX_GetChainVisible(track)==fx then r.TrackFX_Show(track,fx,0) end
 end
 function M.list()
   local rows=rack.list()

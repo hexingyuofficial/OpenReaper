@@ -88,6 +88,25 @@ local function slotOf(track,guid)
     if r.TrackFX_GetFXGUID(track,i)==guid then return i end
   end
 end
+-- Direct JSFX inserts and copies have fresh GUIDs, without project metadata.
+-- Build a transient panel from live parameters; discovery must not dirty the project.
+local function direct(t,i,guid)
+  local file=named(t,i,"fx_ident")
+  if not file:match("^OpenReaper/.+%.jsfx$") or file=="OpenReaper/Listen Buffer.jsfx" then return end
+  local name=select(2,r.TrackFX_GetFXName(t,i,"")):gsub("^JS: ",""):gsub("^Forge / ","")
+  local spec={name=name,knobs={},stages={{type="JSFX"}}}
+  local controls={}
+  for p=0,r.TrackFX_GetNumParams(t,i)-1 do
+    local _,ident=r.TrackFX_GetParamIdent(t,i,p,"")
+    local ok,label=r.TrackFX_GetParamName(t,i,p,"")
+    if ok and label~="" and not ident:find(":") and not (label=="Audition" and file:match("^OpenReaper/Forge/")) then
+      local value=r.TrackFX_GetParamNormalized(t,i,p)
+      controls[#controls+1]={guid=guid,ident=file,param=p,label=label,initial=value,native=true}
+      spec.knobs[#spec.knobs+1]={label=label,value=value}
+    end
+  end
+  if #controls>0 then return {name=name,version=1,spec=spec,controls=controls,file=file} end
+end
 function M.list()
   local list={}
   for n=0,r.CountTracks(0)-1 do
@@ -95,14 +114,18 @@ function M.list()
     for i=0,r.TrackFX_GetCount(t)-1 do
       local guid=r.TrackFX_GetFXGUID(t,i)
       local found,raw=r.GetProjExtState(0,namespace,guid)
+      local rec
       if found>0 then
-        local ok,rec=pcall(json.decode,raw)
-        if ok and type(rec)=="table" and rec.version==1 then
-          rec.track_ref="track:guid:"..r.GetTrackGUID(t)
-          rec.track_name=select(2,r.GetTrackName(t))
-          rec.id=guid
-          list[#list+1]=rec
-        end
+        local ok,data=pcall(json.decode,raw)
+        if ok and type(data)=="table" and data.version==1 and type(data.spec)=="table"
+          and type(data.controls)=="table" and data.controls[1] then rec=data end
+      end
+      rec=rec or direct(t,i,guid)
+      if rec then
+        rec.track_ref="track:guid:"..r.GetTrackGUID(t)
+        rec.track_name=select(2,r.GetTrackName(t))
+        rec.id=guid
+        list[#list+1]=rec
       end
     end
   end

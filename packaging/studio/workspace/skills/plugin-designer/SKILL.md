@@ -26,6 +26,8 @@ description: Forge 插件设计。用户要做原创乐器、效果器、DSP、�
 
 如果现有参数、stage 或工具不够，模型可以自己写新的 JSFX DSP、`@gfx` 绘制代码、Lua/ReaScript 辅助脚本和 Web 控件，然后通过 Forge 或 REAPER API 完成安装。先说明缺少什么，再实现最小可用版本；不要因为能力目录里没有某个词就拒绝创作。
 
+手写 JSFX 需要通用 Web 面板时，放在 `Effects/OpenReaper/Forge/` 下，使用独立的 `.jsfx` 文件名和具名 slider，作为轨道顶层 FX 插入。Studio 会从当前参数生成旋钮。用 Forge list 核对实例和参数，必要时用返回的 id 调用 open，不要为打开界面再插一份。
+
 ## 参数设计
 
 knobs 为 1–8 个命名旋钮，value 为 0–1；引用编号从 1 开始。每个旋钮至少连接一处。可设 accent 为 #RRGGBB。用户指定硬件时可填 cc 0–119 和 channel 1–16（默认 1），REAPER 需启用设备控制消息，映射只响应所选轨道。
