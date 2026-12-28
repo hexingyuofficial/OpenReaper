@@ -14,6 +14,7 @@ export const PI_EXTENSION_RUNTIME_FILES = Object.freeze([
   "model-protocol.mjs",
   "action-list.mjs",
   "forge-image.mjs",
+  "forge-graph.mjs",
   "media-frames.mjs",
   "listen.mjs",
   "dsp-analysis.mjs",

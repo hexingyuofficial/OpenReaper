@@ -33,7 +33,13 @@ it.skipIf(!findFfmpeg())("keeps image credentials private, crops generated artwo
       baseUrl,models:[{id:"chat-model"}],apiKey:"shared-test-key"};
     expect((await run(provider)).ok).toBe(true);
     expect((await run({action:"image",provider:"shared",model:"demo-image",baseUrl:"https://other.invalid"})).image)
-      .toEqual({configured:true,provider:"shared",model:"demo-image",baseUrl});
+      .toMatchObject({configured:true,provider:"shared",model:"demo-image",baseUrl,custom:{baseUrl,model:"demo-image"}});
+    const restored = await run({...config,model:"custom-art"});
+    expect(restored.providers.find(p=>p.id==="shared").imageModel).toBe("demo-image");
+    expect(restored.image.model).toBe("custom-art");
+    const switched = await run({action:"image",provider:"shared",model:"demo-image"});
+    expect(switched.image.custom.model).toBe("custom-art");
+    expect(JSON.stringify(switched)).not.toContain("image-test-only");
     expect(await readFile(join(agentDir,"forge-image.json"),"utf8")).not.toContain("shared-test-key");
     expect((await run({...provider,create:false,apiKey:"rotated-key"})).ok).toBe(true);
     const a=await makeArtwork({action:"generate",prompt:"orbit",preview:true},undefined,opts);

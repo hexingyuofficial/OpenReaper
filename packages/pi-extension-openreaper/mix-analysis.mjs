@@ -36,6 +36,9 @@ async function measure(samples, row, start, plot, axis) {
     peak = Math.max(peak, a);
     sum += a * a;
   }
+  row.output_state = row.status === "missing" ? "unreadable"
+    : row.status === "empty" || (row.status === "muted" && !row.used) ? "not_generated"
+    : !Number.isFinite(peak) ? "unreadable" : peak > 0 ? "audible" : "silent";
   row.peak_dbfs = db(peak);
   row.rms_dbfs = db(Math.sqrt(sum / samples.length));
   row.first_above_minus60_seconds = first < 0 ? null : start + first / SR;
@@ -160,7 +163,7 @@ async function audition(samples, params, signal) {
   return result;
 }
 
-export async function analyzeComparison(params, read, vision, signal) {
+export async function analyzeComparison(params, read, vision, signal, renderMidiTrack = null) {
   const library = params.source === "media_explorer";
   const start = params.start_seconds ?? 0, end = params.end_seconds ?? start + 10;
   const size = params.page_size ?? 6, page = params.page ?? 1;
@@ -223,6 +226,7 @@ export async function analyzeComparison(params, read, vision, signal) {
       row.items_truncated = Boolean(list.truncated);
       row.used = 0;
       row.skipped = 0;
+      row.midi_items = 0;
       for (const item of list.items) {
         if (item.muted || item.position_seconds >= end || item.position_seconds + item.length_seconds <= start) continue;
         signal?.throwIfAborted();
@@ -230,12 +234,36 @@ export async function analyzeComparison(params, read, vision, signal) {
           if (!item.active_take_ref) throw Error("无活动 Take。");
           if (budget-- <= 0) throw Error("本页超过 64 个素材，请缩短时间或减少每页轨道数。");
           const take = await read("template.media.read_take_source", {}, { take_ref: item.active_take_ref });
+          if (String(take.source_type ?? "").toUpperCase().includes("MIDI")) {
+            row.midi_items++;
+            continue;
+          }
           await mixItem(samples, item, take, target, start, end);
           row.used++;
         } catch (error) { row.skipped++; row.reason ??= error.message.slice(0, 160); }
       }
-      row.status = row.skipped || row.items_truncated ? (row.used ? "partial" : "missing")
-        : row.muted ? "muted" : row.used ? "track" : "empty";
+      if (row.midi_items > 0) {
+        try {
+          if (typeof renderMidiTrack !== "function") throw Error("MIDI 轨静默渲染不可用。");
+          const rendered = await renderMidiTrack(target.track_ref, start, end, signal);
+          const count = Math.min(rendered.samples.length, samples.length);
+          if (!count) throw Error("渲染文件没有可读采样。");
+          // The stem includes audio items on hybrid tracks as well.
+          samples.fill(0);
+          samples.set(rendered.samples.subarray(0, count));
+          row.used += row.midi_items;
+          row.rendered_midi = true;
+          row.status = "rendered";
+        } catch (error) {
+          signal?.throwIfAborted();
+          samples.fill(0);
+          row.status = "missing";
+          row.reason = error.message.slice(0, 160);
+        }
+      } else {
+        row.status = row.skipped || row.items_truncated ? (row.used ? "partial" : "missing")
+          : row.muted ? "muted" : row.used ? "track" : "empty";
+      }
     }
     const strip = await measure(samples, row, start, plot, axis);
     if (row.status === "missing") row.integrated_lufs = row.peak_dbfs = row.rms_dbfs = null;
@@ -244,8 +272,8 @@ export async function analyzeComparison(params, read, vision, signal) {
   }
   const result = { beat_axis: axis.info, source: params.source, start_seconds: start, end_seconds: end, pagination, tracks_truncated: truncated,
     basis: library ? "Source seconds, short files zero-padded to common window. Preview/listen uses up to 3 actual seconds."
-      : "Estimated timeline from active audio Takes, static item/take/fader gains and linear fades. Muted tracks shown in isolation. No plugins, MIDI synthesis, sends, folder sums, automation, pan or pitch preservation. Partial/missing rows are not final mix levels.",
-    units: "Integrated LUFS, RMS and sample peak dBFS. Null if silent or below gate. Rows in order, matched scales.", rows };
+      : "Audio-only rows use active Takes, static item/take/fader gains and linear fades. MIDI rows use REAPER-rendered track output. Muted tracks shown in isolation. Static audio rows omit plugins, sends, folder sums, automation, pan and pitch preservation. Partial/missing rows are not final mix levels.",
+    units: "Integrated LUFS, RMS and sample peak dBFS. LUFS may be null below gate. output_state measures this window only; audible means nonzero peak. Rows in order, matched scales.", rows };
   if (!vision && params.audio_plot !== false) result.plot_unavailable = "当前模型不能看图。";
   if (!strips.length) return { result };
   const sheet = await ffmpeg(Buffer.concat(strips), ["-f", "mjpeg", "-i", "pipe:0",

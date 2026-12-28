@@ -60,7 +60,31 @@ function M.prepare(spec)
     end
     error("当前工程中找不到这个插件。")
   end
+  if spec.action=="panel" then
+    assert(type(spec.panel)=="string" and #spec.panel<=262144,"面板过大。")
+    for _,rec in ipairs(M.list()) do
+      if rec.id==spec.id then
+        return {edit=rec,id=rec.id,name=rec.name,panel=spec.panel,
+          message="仅更新自定义界面；DSP、参数映射和自动化保持不变。"}
+      end
+    end
+    error("当前工程中找不到这个插件。")
+  end
+  if spec.panel then assert(type(spec.panel)=="string" and #spec.panel<=262144,"面板过大。") end
+  for _,n in ipairs(spec.graph and spec.graph.nodes or {}) do
+    if n.file then
+      assert(r.file_exists(r.GetResourcePath().."/Data/"..n.file),"找不到 REAPER/Data/"..n.file)
+    end
+  end
   local script=dsp.compile(spec)
+  if spec.graph then
+    local dspBody=spec.compiled and spec.compiled.sample
+    assert(type(dspBody)=="string" and #dspBody>0 and script:find(dspBody,1,true),
+      "Forge 引擎版本不匹配，节点图未编入 JSFX。")
+  end
+  local clean={}
+  for k,v in pairs(spec) do if k~="compiled" then clean[k]=v end end
+  spec=clean
   local track=trackFor(spec.track)
   if spec.instrument then assert(not track,"乐器需要新建 MIDI 轨道。") end
   assert(not spec.accent or spec.accent:match("^#%x%x%x%x%x%x$"),"请使用 #RRGGBB。")
@@ -160,7 +184,7 @@ function M.connect(rec)
       r.TrackList_AdjustWindows(false)
     elseif action=="cc" then
       learn(track,slot,param,v,channel)
-    elseif action=="audition" and rec.instrument=="808" then
+    elseif action=="audition" and rec.spec.instrument then
       slot=sub or slot
       r.TrackFX_SetParam(track,slot,#rec.spec.knobs,integer(v,24,60)+1)
       r.TrackFX_EndParamEdit(track,slot,#rec.spec.knobs)
@@ -188,7 +212,8 @@ function M.create(plan)
   assert(r.GetPlayState() & 4 == 0,"请在录音结束后生成插件。")
   if plan.edit then
     local rec=plan.edit
-    rec.spec.artwork=plan.artwork
+    if plan.panel~=nil then rec.spec.panel=plan.panel
+    else rec.spec.artwork=plan.artwork end
     assert(r.SetProjExtState(0,namespace,rec.id,json.encode(rec))>0)
     r.MarkProjectDirty(0)
     return rec
@@ -201,8 +226,12 @@ function M.create(plan)
   local out=assert(io.open(path,"wb"),"无法创建 JSFX。")
   local wrote=out:write(plan.script)
   if not out:close() or not wrote then os.remove(path);error("写入 JSFX 失败。") end
+  local check=io.open(path,"rb")
+  local actual=check and check:read("*a")
+  if check then check:close() end
+  if actual~=plan.script then os.remove(path);error("JSFX 落盘回读不一致，已停止创建。") end
   local start=track and r.TrackFX_GetCount(track) or 0
-  local rec={name=spec.name,version=1,spec=spec,instrument=spec.instrument,controls={},file=file}
+  local rec={name=spec.name,version=1,engine=spec.graph and "graph_v1" or "classic",spec=spec,instrument=spec.instrument,controls={},file=file}
   local function add()
     if not track then
       local n=r.CountTracks(0)
@@ -276,6 +305,29 @@ function M.create(plan)
   return rec
 end
 
+function M.library(id)
+  local root=r.GetResourcePath().."/Effects/OpenReaper/Forge/Saved"
+  local i,items=0,{}
+  r.EnumerateFiles(root,-1)
+  while true do
+    local file=r.EnumerateFiles(root,i)
+    if not file then break end
+    if file:match("%.json$") then
+      if not id then items[#items+1]=file
+      elseif id==file then
+        local f=assert(io.open(root.."/"..file,"rb"))
+        local raw=f:read("*a");f:close()
+        local spec=assert(json.decode(raw).record.spec)
+        spec.compiled=nil -- legacy saves may contain stale generated DSP
+        spec.track="new";spec.action="create"
+        return {ok=true,patch=spec}
+      end
+    end
+    i=i+1
+  end
+  assert(not id,"未找到已保存的插件。")
+  return {ok=true,items=items}
+end
 function M.save(rec, kind)
   assert(rec and rec.id,"插件实例无效。")
   local track=trackFor(rec.track_ref); assert(track,"插件轨道已失效。")

@@ -14,6 +14,7 @@ import {
   denyAudioAssetFileMutation,
   sourceTime,
   executeCallTemplate,
+  executeFindMedia,
   executeGetState,
   executeListTemplates,
   executePing,
@@ -71,6 +72,7 @@ describe("OpenReaper Pi extension tools", () => {
         TOOL_NAMES.ping,
         "search",
         TOOL_NAMES.dspAnalysis,
+        TOOL_NAMES.findMedia,
         TOOL_NAMES.videoFrames,
       ]),
     );
@@ -80,7 +82,7 @@ describe("OpenReaper Pi extension tools", () => {
     expect(new Set(names).size).toBe(names.length);
     expect(inspectOpenReaperToolRegistration(names)).toMatchObject({
       ok: true,
-      requiredCount: 10,
+      requiredCount: 11,
       missing: [],
     });
   });
@@ -94,13 +96,14 @@ describe("OpenReaper Pi extension tools", () => {
       TOOL_NAMES.listRecipes,
       TOOL_NAMES.callTemplate,
       TOOL_NAMES.dspAnalysis,
+      TOOL_NAMES.findMedia,
       TOOL_NAMES.videoFrames,
       "search",
       "fetch",
     ], { studioScope: true });
     expect(report).toMatchObject({
       ok: false,
-      requiredCount: 12,
+      requiredCount: 13,
       missing: [TOOL_NAMES.undo, "openreaper_propose_edit"],
     });
   });
@@ -261,6 +264,43 @@ describe("OpenReaper Pi extension tools", () => {
     const payload = JSON.parse(result.content[0].text);
     expect(payload.ok).toBe(true);
     expect(payload.result.bridge).toBe("connected");
+  });
+
+  it("locates selected video outside the page, duplicates and active audio Takes by Item identity", async () => {
+    const clip = (id, file, position, selected = false) => ({
+      item_ref: id, track_ref: "track:a", selected, position_seconds: position, length_seconds: 3.5,
+      active_take_source_path: "/media/" + file, active_take_source_basename: file,
+    });
+    const selected = clip("item:b", "镜头.MOV", 12, true);
+    const callTemplate = vi.fn(async ({ id, input, refs }) => {
+      if (id === "template.items.read_item_summary") {
+        expect(refs.item_ref).toBe("item:b");
+        return { ok: true, result: { summary: { active_take_ref: "take:b", active_take_source_path: "/media/镜头.MOV" } } };
+      }
+      expect(id).toBe("template.project.read_track_item_overview");
+      return { ok: true, result: { summary: {
+        tracks: [{ track_ref: "track:a", name: "画面", index: 2 }],
+        selected_items: input.include_selected_items ? [selected] : [],
+        items: input.item_cursor ? [clip("item:c", "Music.wav", 7)] : [clip("item:a", "镜头.MOV", 0)],
+        takes: [{ active: true, item_ref: "item:c", take_ref: "take:c" },
+          { active: true, item_ref: "item:a", take_ref: "take:a" },
+          { active: false, item_ref: "item:a", take_ref: "take:old" }],
+        next_item_cursor: input.item_cursor ? undefined : "32",
+      } } };
+    });
+    setBridgeClientForTests({ kernel: { mode: "practical", callTemplate } });
+    const find = async args => JSON.parse((await executeFindMedia("find", args)).content[0].text);
+    expect(await find({ kind: "video", query: "镜头.mov" })).toMatchObject({
+      ok: true, next_cursor: 32, matches: [
+        { selected: true, track_name: "画面", track_number: 3, position_seconds: 12, end_seconds: 15.5,
+          source_path: "/media/镜头.MOV", take_ref: "take:b" },
+        { item_ref: "item:a", take_ref: "take:a", position_seconds: 0 },
+      ],
+    });
+    expect(await find({ kind: "audio" })).toMatchObject({ matches: [], next_cursor: 32 });
+    expect(await find({ kind: "audio", cursor: 32 })).toMatchObject({
+      matches: [{ take_ref: "take:c", filename: "Music.wav" }], next_cursor: null,
+    });
   });
 
   it("get_state fails clearly when the Bridge is down", async () => {

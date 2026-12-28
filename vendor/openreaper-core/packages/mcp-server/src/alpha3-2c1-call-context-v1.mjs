@@ -139,16 +139,13 @@ function normalizeInstalledIdentity(env) {
       { field: "OPENREAPER_LIVE_BRIDGE_OWNER" },
     );
   }
-  if (parsed.generation.present && !parsed.generation.valid) {
-    throw new Alpha3_2C1CallContextError(
-      "CALL_TEMPLATE_BRIDGE_IDENTITY_ENV_INVALID",
-      "OPENREAPER_LIVE_BRIDGE_GENERATION is invalid; call_template context allocation is disabled.",
-      { field: "OPENREAPER_LIVE_BRIDGE_GENERATION" },
-    );
-  }
+  // Generation is a launcher hint. A malformed hint must not disable MCP
+  // recovery; per-call liveness probing replaces this fallback with the live
+  // Bridge generation whenever a healthy Bridge is available. Owner remains
+  // strict because it identifies the installed Bridge instance.
   return Object.freeze({
     owner: parsed.owner.present ? parsed.owner.value : ALPHA3_2C1_DEFAULT_BRIDGE_OWNER,
-    generation: parsed.generation.present
+    generation: parsed.generation.present && parsed.generation.valid
       ? parsed.generation.value
       : ALPHA3_2C1_DEFAULT_BRIDGE_GENERATION,
   });

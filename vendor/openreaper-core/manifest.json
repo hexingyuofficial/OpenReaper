@@ -3,9 +3,9 @@
   "source": {
     "repository": "https://github.com/hexingyuofficial/OpenReaper.git",
     "branch": "codex/practical-discovery-fallback",
-    "commit": "2d1972240aae5d33120d788433753da073d937a2"
+    "commit": "4676df50ad3c33a5bfd137a02d31aa4bb7589341"
   },
-  "synced_at": "2026-12-26T06:09:10.313Z",
+  "synced_at": "2026-12-27T14:05:48.094Z",
   "template_count": 243,
   "pack_counts": {
     "project": 33,

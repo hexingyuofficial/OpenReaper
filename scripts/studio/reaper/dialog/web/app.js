@@ -22,6 +22,11 @@ function setKeyboardCapture(enabled) {
 }
 window.addEventListener('focus', () => setKeyboardCapture(true));
 window.addEventListener('blur', () => setKeyboardCapture(false));
+document.addEventListener('visibilitychange',()=>{
+  const focused=document.activeElement;
+  setKeyboardCapture(!document.hidden && focused instanceof Element &&
+    !!focused.closest('input,textarea,[contenteditable="true"]'));
+});
 document.addEventListener('focusin', event => {
   if (event.target instanceof Element && event.target.closest('input,textarea,[contenteditable="true"]')) {
     setKeyboardCapture(true);
@@ -44,7 +49,8 @@ try {
   if (saved) {
     for (const [thread, text] of JSON.parse(saved)) drafts.set(thread, text);
     sessionStorage.removeItem(restartKey);
-    restarted = true;
+    restarted = sessionStorage.getItem(restartKey + "-kind") || "pi";
+    sessionStorage.removeItem(restartKey + "-kind");
   }
 } catch { /* Storage may be unavailable in embedded browsers. */ }
 const list = value => Array.isArray(value) ? value : [];
@@ -118,6 +124,7 @@ const icons = Object.freeze({
   screen: '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h11a5 5 0 0 1 0 10H9"/></svg>',
   pulse: '<svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>',
+  think: '<svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4m-5-6a7 7 0 1 1 6 0c-.8.5-1 1-1 2h-4c0-1-.2-1.5-1-2Z"/><path d="M12 2v2M4.9 4.9l1.4 1.4m11.4-1.4-1.4 1.4"/></svg>',
   layers: '<svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>',
   book: '<svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4Q16 3 12 6v15"/></svg>',
   pencil: '<svg viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1zM14 5l5 5"/></svg>',
@@ -127,6 +134,7 @@ const icons = Object.freeze({
   item: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 11v2m4-5v8m4-6v4m4-3v2"/></svg>',
   midi_notes: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16m8-16v16m-4-16v9"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>',
+  queueUp: '<svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6"/></svg>',
   new: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   archive: '<svg viewBox="0 0 24 24"><path d="M4 9v11h16V9M3 4h18v5H3zM10 13h4"/></svg>',
@@ -189,14 +197,18 @@ function markdown(value) {
 }
 
 const actions = {
+  'template.media.import_files_batch':['midi_notes','批量导入素材'],
+  'template.media.import_file_to_track':['midi_notes','导入素材'],
+  'macro.automation.apply':['wave','参数自动化'],
   read: ['book','读取文件'], edit: ['pencil','编辑文件'], write: ['create','写入文件'],
   bash: ['terminal','运行命令'], grep: ['search','搜索内容'], find: ['search','查找文件'],
   ls: ['folder','查看目录'], openreaper_list_templates: ['search','查找 REAPER 操作'],
-  openreaper_get_state: ['screen','读取工程状态'], openreaper_capture_video_frames: ['video','提取视频帧'],
+  openreaper_find_media: ['screen','定位工程媒体'], openreaper_get_state: ['screen','读取工程状态'], openreaper_capture_video_frames: ['video','提取视频帧'],
   openreaper_undo: ['undo','撤销操作'], openreaper_analyze_dsp: ['wave','分析音频'],
   openreaper_ping: ['pulse','检查 REAPER 连接'], openreaper_list_recipes: ['layers','查找操作流程'],
   openreaper_search_actions: ['book','查找 REAPER 动作'],
   openreaper_image: ['image','生成与处理图片'],
+  openreaper_midi: ['midi_notes','按拍写入 MIDI'],
   openreaper_forge: ['wave','Forge 插件'],
   openreaper_theme: ['screen','REAPER 主题'],
   openreaper_run_action: ['layers','执行 REAPER 动作'],
@@ -209,7 +221,7 @@ function actionInfo(step, live) {
   const name = step.name || '工具调用';
   if (step.kind === 'compaction') return ['archive',step.failed ? '上下文压缩未完成' :
     step.complete ? '已压缩上下文' : live ? '正在压缩上下文' : '上下文压缩中断'];
-  if (step.kind === 'thinking') return ['chat',live && !step.complete ? 'Cooking' : '模型响应'];
+  if (step.kind === 'thinking') return ['think','Think'];
   const [symbol, label] = Object.hasOwn(actions, name) ? actions[name] :
     [/computer|project/.test(name) ? 'screen' : /audio|listen/.test(name) ? 'audio' :
      /video/.test(name) ? 'video' : /midi/.test(name) ? 'midi_notes' : /item/.test(name) ? 'item' :
@@ -230,8 +242,7 @@ function timeline(steps, live, expanded) {
       counts.set(countLabel, item);
       const status = step.failed ? '失败' : step.complete ? '' : live ? '进行中' : '未完成';
       const time = step.duration_ms == null ? '' : step.duration_ms < 100 ? '<0.1 秒' : (step.duration_ms/1000).toFixed(1)+' 秒';
-      const cooking = step.kind === 'thinking' && live && !step.complete;
-      return '<div class="run-row'+(step.failed ? ' failed' : '')+(cooking ? ' is-cooking' : '')+'">'+icon(symbol)+'<span>'+escape(label)+(cooking ? '<i class="cook-dots" aria-label="正在生成"><i></i><i></i><i></i></i>' : '')+'</span><small>'+
+      return '<div class="run-row'+(step.failed ? ' failed' : '')+'">'+icon(symbol)+'<span>'+escape(label)+'</span><small>'+
         escape([status,time].filter(Boolean).join(' · '))+'</small></div>';
     }).join('');
     if (group.length === 1) html += rows;
@@ -282,8 +293,19 @@ function renderTurn(el, message, live) {
       duration+'</summary><div>'+history+'</div></details>';
   }
   if (answer) html += '<div class="reply">'+markdown(answer)+'</div>';
-  if (message.failure) html += '<div class="reply failure" role="alert">'+escape(message.failure)+'</div>';
-  if (!live && (answer || message.failure)) {
+  const transportFailure = /^(?:无法连接本机 Pi 服务|尚未连接本机 Pi 服务|Pi 未连接|面板与本机 Pi 的连接中断|本机 Pi 在回复完成前断开)/.test(message.failure || '');
+  if (message.failure === '已停止回复。') {
+    const tools=steps.filter(s=>s.kind==='tool');
+    const last=tools.at(-1);
+    const completed=tools.filter(s=>s.complete&&!s.failed);
+    const label=s=>escape(actionInfo(s,false)[1]);
+    const where=!last?'尚未执行操作':!last.complete?'停止时正在执行：'+label(last)+'（结果待核对）':
+      last.failed?'最后一步失败：'+label(last):'最后完成：'+label(last);
+    const previous=last && (!last.complete || last.failed) && completed.length ? '<div>此前完成：'+label(completed.at(-1))+'</div>' : '';
+    html+='<aside class="stopped-turn" role="status"><strong>已停止</strong><div>'+where+'</div>'+previous+
+      (tools.length?'<small>已完成的操作不会自动撤销。展开用时可查看步骤。</small>':'')+'</aside>';
+  } else if (message.failure && !transportFailure) html += '<div class="reply failure" role="alert">'+escape(message.failure)+'</div>';
+  if (!live && (answer || (message.failure && !transportFailure))) {
     html += `<div class="meta"><button aria-label="复制回答" title="复制回答"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></svg></button>${!history && seconds ? duration : ''}</div>`;
   }
   // Keep the user's player alive while Pi streams new steps.
@@ -544,14 +566,25 @@ document.addEventListener('keydown',event=>{
   if (event.key==='Escape') { hideEditMenu(); return; }
   if (!(event.metaKey||event.ctrlKey) || event.altKey) return;
   const key=event.key.toLowerCase();
-  const control=textControl(event.target);
+  const control=textControl(event.target)||textControl(document.activeElement);
+  if(key==='a'){
+    if(control){
+      event.preventDefault();event.stopImmediatePropagation();hideEditMenu();
+      control.focus({preventScroll:true});control.select();
+    }else if(event.target instanceof Element&&event.target.closest('#chat')){
+      event.preventDefault();event.stopImmediatePropagation();hideEditMenu();
+      const selection=window.getSelection(),range=document.createRange();
+      range.selectNodeContents(chat);selection.removeAllRanges();selection.addRange(range);
+    }
+    return;
+  }
   if (key==='v' && control) {
-    event.preventDefault(); event.stopPropagation(); hideEditMenu(); void pasteClipboard(control); return;
+    event.preventDefault(); event.stopImmediatePropagation(); setKeyboardCapture(true); hideEditMenu(); void pasteClipboard(control); return;
   }
   if (key==='c' || key==='x') {
     const value=control ? selectedControlText(control) : String(window.getSelection() || '');
     if (!value) return;
-    event.preventDefault(); event.stopPropagation(); hideEditMenu();
+    event.preventDefault(); event.stopImmediatePropagation(); setKeyboardCapture(true); hideEditMenu();
     void writeClipboard(value).then(ok=>{
       if (ok && key==='x' && control) {
         control.setRangeText('',control.selectionStart,control.selectionEnd,'end');
@@ -579,8 +612,34 @@ go.onclick = async () => {
   }
 };
 $('#queue').onclick = event => {
+  const prioritize = event.target.closest('[data-prioritize]');
+  if (prioritize) return sendLua('prioritize-queued',{thread:state.thread,id:prioritize.dataset.prioritize});
   const button = event.target.closest('[data-dequeue]');
-  if (button) sendLua('dequeue',{thread:state.thread,id:button.dataset.dequeue});
+  if (button) return sendLua('dequeue',{thread:state.thread,id:button.dataset.dequeue});
+  const row=event.target.closest('[data-queue-edit]');
+  if(row) openQueueEdit(row.dataset.queueEdit);
+};
+let queueEditId=null;
+const queueEditor=$('#queue-editor'),queueEditorInput=queueEditor.querySelector('textarea');
+function openQueueEdit(id){
+  const item=list(state.queue).find(row=>row.id===id);
+  if(!item)return;
+  queueEditId=id;queueEditorInput.value=item.text;
+  queueEditor.hidden=false;queueEditorInput.focus();queueEditorInput.select();
+}
+queueEditor.querySelector('[data-queue-cancel]').onclick=()=>{queueEditId=null;queueEditor.hidden=true};
+queueEditor.querySelector('[data-queue-save]').onclick=()=>{
+  if(!queueEditorInput.value.trim()){
+    $('#notice').textContent='排队消息不能为空。';queueEditorInput.focus();return;
+  }
+  if(queueEditId)sendLua('edit-queued',{thread:state.thread,id:queueEditId,message:queueEditorInput.value});
+  queueEditId=null;queueEditor.hidden=true;
+};
+queueEditorInput.onkeydown=event=>{
+  if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){
+    event.preventDefault();queueEditor.querySelector('[data-queue-save]').click();
+  }
+  if(event.key==='Escape')queueEditor.querySelector('[data-queue-cancel]').click();
 };
 input.onpaste = e => {
   if (e.clipboardData?.files.length || e.clipboardData?.types.includes('Files')) {
@@ -630,6 +689,20 @@ $('#tabs-main').onclick = event => {
   else if (tab) sendLua('select', {index:Number(tab.dataset.index)});
   else if (event.target.closest('[data-new]')) sendLua('new');
 };
+const tabsMain = $('#tabs-main');
+function updateTabScrollControls() {
+  const max = Math.max(0, tabsMain.scrollWidth - tabsMain.clientWidth);
+  const left = document.querySelector('.tabs-scroll[data-scroll="-1"]');
+  const right = document.querySelector('.tabs-scroll[data-scroll="1"]');
+  left.disabled = tabsMain.scrollLeft <= 1;
+  right.disabled = tabsMain.scrollLeft >= max - 1;
+  left.hidden = right.hidden = max <= 1;
+}
+document.querySelectorAll('.tabs-scroll').forEach(button => button.onclick = () => {
+  tabsMain.scrollBy({left:Number(button.dataset.scroll) * Math.max(180,tabsMain.clientWidth * .72),behavior:'smooth'});
+});
+tabsMain.addEventListener('scroll', updateTabScrollControls, {passive:true});
+window.addEventListener('resize', updateTabScrollControls);
 for (const sheet of [menu, preview]) {
   sheet.onclick = e => {
     if (e.target !== sheet) return;
@@ -637,7 +710,18 @@ for (const sheet of [menu, preview]) {
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) sheet.close();
   };
 }
-const settings = createSettings({sendLua, escape, levelsFor, getState:()=>state, syncScroll});
+function restartWeb(kind = "web") {
+  drafts.set(state.thread, input.value);
+  try {
+    sessionStorage.setItem(restartKey, JSON.stringify([...drafts]));
+    sessionStorage.setItem(restartKey + "-kind", kind);
+    location.reload();
+  } catch {
+    $('#notice').textContent = '无法暂存草稿，已保留当前面板。';
+    sendLua('ready');
+  }
+}
+const settings = createSettings({restartWeb, sendLua, escape, levelsFor, getState:()=>state, syncScroll});
 const permissionTrigger = $('#permission-trigger'), permissionPopover = $('#permission-popover');
 const modelTrigger = $('#model-trigger'), modelPopover = $('#model-popover');
 const modelMenuTrigger = $('#model-menu-trigger');
@@ -682,6 +766,7 @@ function drawComposerSettings() {
   const title = localized('访问权限','Permissions');
   permissionPopover.setAttribute('aria-label',title);
   permissionPopover.querySelector('.popover-title').textContent = title;
+  $('#permission-label').classList.toggle('full-access', (data.permissionMode || 'full') === 'full');
   permissionTrigger.title = permission;
   for (const button of permissionPopover.querySelectorAll('[data-mode]')) {
     const [label,detail] = permissions[button.dataset.mode];
@@ -702,13 +787,11 @@ function drawComposerSettings() {
   const reset = $('#model-popover-reset');
   reset.title = localized('恢复当前设置','Restore saved settings');
   reset.setAttribute('aria-label',reset.title);
-  $('.thinking-field span').firstChild.textContent = localized('思考强度','Reasoning effort');
+  $('.thinking-field span').textContent = localized('思考强度','Reasoning effort');
   $('#model-popover-cancel').textContent = localized('取消','Cancel');
   $('#model-popover-save').textContent = localized('保存','Save');
   $('#model-label').textContent = name;
   $('#composer-think-label').textContent = level;
-  $('#model-popover-model').textContent = name;
-  $('#model-popover-level').textContent = level || localized('思考关闭','Reasoning off');
   $('#model-picker-label').textContent = name;
 }
 
@@ -727,14 +810,7 @@ function openModelPopover() {
   if (!state?.settingsData) sendLua('settings-open');
   const data = state?.settingsData || {};
   composerDraft = {provider:data.provider, model:data.model, level:data.level || 'off'};
-  composerModel.replaceChildren(...(list(data.models).length ? list(data.models).map((m,i) => {
-    const option = new Option((m.name || m.id) + ' · ' + m.provider, i);
-    option.dataset.provider = m.provider;
-    option.dataset.model = m.id;
-    return option;
-  }) : [new Option(emptyModels())]));
-  const index = list(data.models).findIndex(m => m.provider === data.provider && m.id === data.model);
-  composerModel.selectedIndex = Math.max(0,index);
+  populateComposerModels(composerDraft);
   updateComposerLevels(composerDraft.level);
   renderComposerModelList();
   modelPopover.hidden = false;
@@ -743,6 +819,20 @@ function openModelPopover() {
   modelListPopover.hidden = true;
   modelPicker.setAttribute('aria-expanded','false');
   closePermissionPopover();
+}
+function populateComposerModels(preferred = {}) {
+  const data = state?.settingsData || {};
+  const models = list(data.models);
+  const current = models.find(m => m.provider === preferred.provider && m.id === preferred.model)
+    || models.find(m => m.provider === data.provider && m.id === data.model) || models[0];
+  composerModel.replaceChildren(...(list(data.models).length ? list(data.models).map((m,i) => {
+    const option = new Option((m.name || m.id) + ' · ' + m.provider, i);
+    option.dataset.provider = m.provider;
+    option.dataset.model = m.id;
+    return option;
+  }) : [new Option(emptyModels())]));
+  const index = models.findIndex(m => m === current);
+  composerModel.selectedIndex = Math.max(0,index);
 }
 function closeModelPopover() {
   modelPopover.hidden = true;
@@ -760,7 +850,7 @@ function updateComposerLevels(level) {
   composerSlider.value = Math.max(0, composerLevels.indexOf(level));
   composerSlider.oninput();
   $('.thinking-field').hidden = !selected?.reasoning;
-  $('#model-popover-model').textContent = $('#model-picker-label').textContent = selected?.name || selected?.id || chooseModel();
+  $('#model-picker-label').textContent = selected?.name || selected?.id || chooseModel();
 }
 permissionTrigger.onclick = event => { event.stopPropagation(); permissionPopover.hidden ? openPermissionPopover() : closePermissionPopover(); };
 permissionPopover.onclick = event => {
@@ -809,8 +899,6 @@ composerSlider.oninput = () => {
   const label = levelLabel(composerLevels[composerSlider.value],state?.settingsData?.language);
   composerSlider.setAttribute('aria-valuetext',label);
   composerSlider.title = label;
-  $('#composer-think-output').textContent = label;
-  $('#model-popover-level').textContent = selectedModel(state?.settingsData, composerModel)?.reasoning ? label : localized('思考关闭','Reasoning off');
 };
 $('#model-popover-save').onclick = () => {
   const data = state?.settingsData || {};
@@ -839,16 +927,30 @@ function renderApproval(prompt) {
   card = document.createElement('article');
   card.id = 'approval-card';
   card.dataset.id = prompt.id;
-  card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
-    '<div class="approval-text">'+escape(prompt.message)+'</div>'+(prompt.save?'<label class="save-choice"><span>保存结果</span><select id="approval-save"><option value="save">保存为可复用资源</option><option value="skip">仅保留当前工程</option></select></label><label class="save-choice"><input id="approval-no-remind" type="checkbox"><span>以后不再提醒</span></label>':'')+'<div class="approval-actions">'+
-    '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
-    (prompt.artwork ? '更新贴图' : prompt.forge ? '生成插件' : prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
+  if(prompt.forge){
+    card.className='forge-confirm';
+    const [name,...detail]=String(prompt.message||'').split('\n');
+    card.innerHTML=`<div class="forge-heading"><span>${icon('wave')}</span><div>
+      <small>FORGE · ${prompt.artwork?'更新贴图':'生成插件'}</small><strong>${escape(name)}</strong></div></div>
+      <p>${escape(detail.join(' '))}</p>
+      ${prompt.save?`<fieldset><legend>保存位置</legend>
+        <label><input type="radio" name="forge-save" value="save" checked><span>存入资源库<small>可在其他工程中复用</small></span></label>
+        <label><input type="radio" name="forge-save" value="skip"><span>仅当前工程</span></label>
+      </fieldset><label class="remember-choice"><input id="approval-no-remind" type="checkbox">记住本次选择</label>`:''}
+      <div class="approval-actions"><button data-answer="no">取消</button>
+      <button data-answer="yes" class="primary">${prompt.artwork?'更新贴图':'生成插件'}</button></div>`;
+  } else {
+    card.innerHTML = '<strong>'+icon('shield')+escape(prompt.title || '需要确认')+'</strong>'+
+      '<div class="approval-text">'+escape(prompt.message)+'</div><div class="approval-actions">'+
+      '<button data-answer="no">拒绝</button><button data-answer="yes" class="primary">'+
+      (prompt.theme ? '切换主题' : prompt.actionList ? '执行一次' : prompt.edit ? '确认应用' : '允许本次')+'</button></div>';
+  }
   card.onclick = async e => {
     const button = e.target.closest('button');
     if (!button) return;
     for (const b of card.querySelectorAll('button')) b.disabled = true;
     try {
-      await sendLua('permission-respond',{id:prompt.id,confirmed:button.dataset.answer === 'yes',saveChoice:$('#approval-save')?.value,noRemind:$('#approval-no-remind')?.checked});
+      await sendLua('permission-respond',{id:prompt.id,confirmed:button.dataset.answer === 'yes',saveChoice:card.querySelector('[name=forge-save]:checked')?.value,noRemind:$('#approval-no-remind')?.checked});
     } catch {
       for (const b of card.querySelectorAll('button')) b.disabled = false;
       $('#notice').textContent = '未能提交，请重试。';
@@ -861,14 +963,7 @@ function draw(next) {
   const prev = state;
   state = next;
   if (next.reload) {
-    drafts.set(next.thread, input.value);
-    try {
-      sessionStorage.setItem(restartKey, JSON.stringify([...drafts]));
-      location.reload();
-    } catch {
-      $('#notice').textContent = 'Pi 已重启，无法暂存草稿，已保留当前面板。';
-      sendLua('ready');
-    }
+    restartWeb("pi");
     return;
   }
   const changed = key => JSON.stringify(prev?.[key]) !== JSON.stringify(next[key]);
@@ -889,14 +984,16 @@ function draw(next) {
     ).join('') + '<button class="tab new-tab" data-new="1" title="新建对话">＋</button>';
     $('#tabs-main').innerHTML = tabHtml;
     $('#tabs-main .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    requestAnimationFrame(updateTabScrollControls);
   }
   if (changed('chips')) drawChips(list(next.chips));
   if (changed('queue')) {
     const queue = list(next.queue);
     $('#queue').hidden = !queue.length;
     $('#queue').innerHTML = queue.map(item =>
-      '<div><small>'+(item.stale ? '已取消' : '待发送')+'</small><span>'+escape(item.text)+'</span>'+
-      '<button data-dequeue="'+escape(item.id)+'" aria-label="移除排队消息" title="移除">'+icon('close')+'</button></div>'
+      '<div class="queue-row"><small>'+(item.stale ? '已取消' : '待发送')+'</small><button class="queue-message" data-queue-edit="'+escape(item.id)+'" title="编辑排队消息"><span>'+escape(item.text)+'</span></button>'+
+      '<button data-prioritize="'+escape(item.id)+'" aria-label="插到下一条" title="插到下一条" '+(item.stale?'disabled':'')+'>'+icon('queueUp')+'</button>'+
+      '<button data-dequeue="'+escape(item.id)+'" aria-label="撤回排队消息" title="撤回">'+icon('close')+'</button></div>'
     ).join('');
   }
   const messages = list(next.messages);
@@ -917,10 +1014,21 @@ function draw(next) {
   for (let i=messages.length; i<turns.length; i++) { resize.unobserve(turns[i]); turns[i].remove(); }
   releaseDetached();
   $('#notice').textContent = next.status || (next.pasting ? '正在添加截图…' : '');
-  if (restarted) { $('#notice').textContent = '面板与 Pi 已重启。'; restarted = false; }
+  $('#activity').hidden = !next.pending;
+  if (restarted) { $('#notice').textContent = restarted === 'web' ? 'Web 已重启。' : 'Pi 已重新连接。'; restarted = false; }
   $('#export').disabled = messages.length === 0;
   settings.update(prev,next,changed);
-  if (changed('settingsData') || !prev) drawComposerSettings();
+  if (changed('settingsData') || !prev) {
+    drawComposerSettings();
+    if (!modelPopover.hidden || !modelListPopover.hidden) {
+      const draft = composerDraft || {};
+      populateComposerModels(draft);
+      const selected = selectedModel(next.settingsData, composerModel);
+      composerDraft = {provider:selected?.provider,model:selected?.id,level:draft.level || next.settingsData?.level || 'off'};
+      updateComposerLevels(composerDraft.level);
+      renderComposerModelList();
+    }
+  }
   if (!modelPopover.hidden && composerModel.options.length === 1 && !composerModel.options[0].dataset.provider && list(next.settingsData?.models).length) {
     openModelPopover();
   }

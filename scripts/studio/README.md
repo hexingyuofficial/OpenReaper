@@ -269,13 +269,18 @@ schemas are discovered from the installed MCP server at Pi startup.
 
 Maintain shared tools in the sibling OpenReaper Core checkout. Commit there,
 run `npm run core:sync` and `npm run core:verify`, and track the updated vendor
-snapshot together with Studio changes. Run `npm run studio:package` with a clean
-Core checkout (override with `OPENREAPER_CORE_CHECKOUT`). The build reads the
-tracked Studio runtime paths from the working tree. Add new runtime files first.
+snapshot together with Studio changes. Run `npm run studio:package` with the
+Core checkout at the exact commit recorded in `vendor/openreaper-core/manifest.json`
+(override with `OPENREAPER_CORE_CHECKOUT`). The build reads tracked and untracked
+non-ignored files in the Studio runtime paths from the current working tree, so
+new local features can be trialed before committing them.
 
 The builder uses npm ci with packaging/studio/runtime/package-lock.json and
 checks the hashes of Node 24.14.0 (STUDIO_NODE_ROOT, with LICENSE), FFmpeg
-(STUDIO_FFMPEG) and ReaWebAPI (STUDIO_REAWEBAPI). Keep binaries out of Git.
+(STUDIO_FFMPEG) and ReaWebAPI (STUDIO_REAWEBAPI). The ZIP includes those assets,
+Pi and agent-desktop plus the complete production npm dependency tree. REAPER,
+provider credentials, user projects/media and macOS permissions remain machine
+provided. Keep downloaded platform binaries out of Git.
 It extracts the zip and tests installation, active Pi tools and RPC startup
 under a temporary HOME before replacing dist/OpenReaper-Studio-macOS-arm64.zip.
 
@@ -299,6 +304,16 @@ an OpenAI-compatible Images endpoint (b64_json), or edits images locally
 via FFmpeg. Only the artwork ID goes in the project; copy the matching
 ~/.openreaper/studio/private/forge-art/<id>.b64 file when moving artwork.
 Never reuse an old filename for a new patch: other projects may depend on it.
+
+For a graph patch use openreaper_forge guide → validate → create. The Pi
+extension compiles ordered nodes and one-sample feedback edges into EEL;
+Lua wraps them in JSFX with smoothed sliders. The project stores the editable
+recipe, not the compiled intermediate. library/recall read saved recipes.
+File-backed sample nodes depend on REAPER/Data; the default read limit is
+1,048,576 mono frames. Each voice has independent state, including delay lines.
+Budget: 8,388,608 JSFX cells per patch, 128 voices or unison lanes per bank.
+Custom HTML panels run in a sandboxed iframe with a parameter MessagePort.
+Use the standard view for CC mapping or to recover from a broken custom panel.
 
 Check a new module with an isolated project tab: render one MIDI note or a test
 tone through the patch, inspect output and tail, map a CC, edit a knob, create

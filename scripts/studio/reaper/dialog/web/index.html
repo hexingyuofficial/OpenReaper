@@ -39,7 +39,9 @@
       </button>
     </header>
     <div class="tabs-shell">
+      <button class="tabs-scroll" type="button" data-scroll="-1" aria-label="向左滚动会话" title="向左滚动">‹</button>
       <nav id="tabs-main" class="tabs" aria-label="最近会话"></nav>
+      <button class="tabs-scroll" type="button" data-scroll="1" aria-label="向右滚动会话" title="向右滚动">›</button>
       <button id="export" type="button" title="导出当前会话" aria-label="导出当前会话" disabled></button>
     </div>
     <section id="chat" aria-label="对话记录" tabindex="0"></section>
@@ -47,8 +49,14 @@
       <button id="latest" class="round" aria-label="回到最新" title="回到最新" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
       </button>
+      <div id="activity" role="status" aria-live="polite" hidden><span class="activity-icon" aria-hidden="true">✳</span><span>Cooking</span><span class="cook-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
       <div id="notice" role="status"></div>
       <div id="queue" aria-live="polite" hidden></div>
+      <div id="queue-editor" hidden>
+        <textarea aria-label="编辑排队消息" rows="2"></textarea>
+        <button type="button" data-queue-cancel>取消</button>
+        <button type="button" data-queue-save>保存</button>
+      </div>
       <div id="attach-menu" hidden>
         <div class="popover-title">添加</div>
         <button data-kind="file">添加本机文件</button>
@@ -63,7 +71,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button id="permission-trigger" class="composer-choice" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="permission-popover">
-            <span class="choice-label" id="permission-label">完全访问</span><span class="choice-chevron">⌄</span>
+            <span class="choice-label" id="permission-label">完全访问</span>
           </button>
           <textarea id="input" rows="1" placeholder="跟 OpenReaper 说…" aria-label="消息" autocomplete="off"></textarea>
           <div class="model-control">
@@ -88,12 +96,11 @@
       </div>
       <div id="model-popover" class="composer-popover model-popover" hidden role="dialog" aria-label="模型与思考强度">
         <div class="model-popover-head">
-          <div class="model-popover-current"><strong id="model-popover-level">思考强度</strong><span id="model-popover-model">选择模型</span></div>
           <button id="model-popover-reset" type="button" title="恢复当前设置" aria-label="恢复当前设置">↻</button>
         </div>
         <button id="model-picker" class="model-picker" type="button" aria-haspopup="menu" aria-expanded="false"><span id="model-picker-label">选择模型</span><span aria-hidden="true">›</span></button>
         <select id="composer-model-choice" hidden aria-hidden="true"></select>
-        <label class="popover-field thinking-field"><span>思考强度 <output id="composer-think-output"></output></span><input type="range" id="composer-think-choice" min="0" step="1"></label>
+        <label class="popover-field thinking-field"><span>思考强度</span><input type="range" id="composer-think-choice" min="0" step="1"></label>
         <div class="popover-actions"><button id="model-popover-cancel" type="button">取消</button><button id="model-popover-save" class="primary" type="button">保存</button></div>
       </div>
       <div id="model-list-popover" class="composer-popover model-list-popover" hidden role="menu" aria-label="选择模型">
@@ -170,6 +177,7 @@
         </section>
         <section id="image-model-settings" role="tabpanel" hidden>
           <label class="setting"><span data-en="Provider">API 提供商</span><select id="image-provider"></select></label>
+          <div id="image-provider-summary" class="image-provider-summary" hidden></div>
           <label class="setting"><span data-en="API URL">API 地址</span><input id="image-url" type="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
           <label class="setting"><span data-en="API key">API 密钥</span><input id="image-key" type="password" autocomplete="new-password"></label>
           <label class="setting"><span data-en="Model ID">模型 ID</span><input id="image-model" autocomplete="off" placeholder="gpt-image-2"></label>
@@ -232,7 +240,8 @@
     </div>
     <div class="setting-actions">
       <span id="settings-note" role="status" class="muted"></span>
-      <button id="restart" class="secondary" data-en="Restart agent" hidden>重启 Agent</button>
+      <button id="restart" class="secondary" data-en="Reconnect Pi" hidden>重新连接 Pi</button>
+      <button id="restart-web" class="secondary" data-en="Restart Web" hidden>重启 Web</button>
       <button id="settings-save" class="primary" data-en="Save">保存</button>
     </div>
   </dialog>

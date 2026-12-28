@@ -52,7 +52,7 @@ local function launch(config, script, payload, private, fast)
     if request then os.remove(request) end
     return nil, "无法启动 Studio 后台进程。"
   end
-  return { path = response, partial = base .. ".partial.json", request = request, deadline = reaper.time_precise() + (payload and not private and not fast and 750 or 15) }
+  return { path = response, partial = base .. ".partial.json", request = request, deadline = reaper.time_precise() + (payload and not private and not fast and 7230 or 15) }
 end
 
 function M.fetch_commands(config)
@@ -112,7 +112,7 @@ function M.poll(job)
     if job.request then os.remove(job.request) end
     os.remove(job.partial)
     if job.settings then return {ok=false,text="操作超时，请稍后重试。"} end
-    return { ok = false, code = "REQUEST_TIMEOUT", text = "这一轮等待已超过 12 分钟。请先核对工程结果，再决定是否重试；原请求不会自动重发。" }
+    return { ok = false, code = "REQUEST_TIMEOUT", text = "等待后台回复超时。请先核对工程结果，再决定是否重试；原请求不会自动重发。" }
   end
   local raw = file:read("*a")
   file:close()

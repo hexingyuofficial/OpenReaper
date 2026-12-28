@@ -2,7 +2,7 @@ local dir=debug.getinfo(1,"S").source:match("^@(.+/)")
 local json=dofile(dir.."json.lua")
 local rack=dofile(dir.."forge/rack.lua")
 local r=reaper
-local M={prepare=rack.prepare,savePolicy="ask"}
+local M={library=rack.library,prepare=rack.prepare,savePolicy="ask"}
 local active,native
 local presets={
   bass={track="new",instrument="808",name="Sub Rosa",accent="#fe8047",decay=1,punch=2,
@@ -26,7 +26,31 @@ local function selectRack(state,list,id)
       state.update,state.snapshot=rack.connect(rec)
     end
   end
+  local spec=state.rec and state.rec.spec
+  state.view=nil
+  if spec then
+    local nodes={}
+    for i,n in ipairs(spec.graph and spec.graph.nodes or spec.stages or {}) do nodes[i]={type=n.type} end
+    state.view={instrument=spec.instrument,name=spec.name,accent=spec.accent,artwork=spec.artwork,
+      panel=spec.panel,stages=nodes,native=spec.native}
+  end
   state.last=""
+end
+
+local function hideNative(track,fx,rec,project)
+  if not track then return end
+  if project and r.ValidatePtr2 and not r.ValidatePtr2(project,track,"MediaTrack*") then return end
+  if fx and fx>=0 then pcall(r.TrackFX_Show,track,fx,2) end
+  local visible=r.TrackFX_GetChainVisible and r.TrackFX_GetChainVisible(track)
+  if visible and visible>=0 then
+    local top
+    if rec then
+      for i=0,r.TrackFX_GetCount(track)-1 do
+        if r.TrackFX_GetFXGUID(track,i)==rec.id then top=i;break end
+      end
+    end
+    pcall(r.TrackFX_Show,track,top or fx or visible,0)
+  end
 end
 
 local function message(s,m)
@@ -44,7 +68,11 @@ local function message(s,m)
 end
 local function tick(s)
   if active~=s then return end
-  if not s or not r.ReaWeb_IsOpen(s.window) then active=nil;return end
+  if not s or not r.ReaWeb_IsOpen(s.window) then
+    if s and s.native then hideNative(s.native.track,s.native.fx,s.native.rec,s.project) end
+    if active==s then active=nil end
+    return
+  end
   local project,path=r.EnumProjects(-1,"")
   if project~=s.project or path~=s.path then
     r.defer(s.tick);return
@@ -61,7 +89,7 @@ local function tick(s)
     if r.ReaWeb_IsReady(s.window) then
       local rec=s.rec
       local ok,rows=pcall(function() return s.snapshot and s.snapshot() or {} end)
-      local data=json.encode({list=s.list,id=rec and rec.id,spec=rec and rec.spec,controls=ok and rows or {},savePolicy=M.savePolicy,
+      local data=json.encode({list=s.list,id=rec and rec.id,spec=s.view,controls=ok and rows or {},savePolicy=M.savePolicy,
         error=not ok and "轨道或效果器已变化，请刷新。" or s.error})
       if data~=s.last then r.ReaWeb_Send(s.window,data);s.last=data end
       local id=rec and rec.spec.artwork
@@ -132,19 +160,32 @@ function M.poll(now)
   end
   if not r.GetTouchedOrFocusedFX then return end
   local focused,n,item,_,fx,flags=r.GetTouchedOrFocusedFX(1)
-  if not focused or n<0 or item>=0 or fx<0 or (fx & 0x3000000)~=0 or (flags & 1)~=0 then
+  if not focused or n<0 or item>=0 or fx<0 or (flags & 1)~=0 then
     lastFocus=nil
     return
   end
   local track=r.GetTrack(0,n)
   if not track or not r.TrackFX_GetOpen(track,fx) then lastFocus=nil;return end
   local guid=r.TrackFX_GetFXGUID(track,fx)
-  if native==guid then native=nil;lastFocus=guid;return end
-  if lastFocus==guid or not known[guid] then return end
-  M.open(guid)
-  lastFocus=guid
-  if r.TrackFX_GetFloatingWindow(track,fx) then r.TrackFX_Show(track,fx,2)
-  elseif r.TrackFX_GetChainVisible(track)==fx then r.TrackFX_Show(track,fx,0) end
+  local list=rack.list()
+  local owner=known[guid] and guid or nil
+  if not owner then
+    for _,rec in ipairs(list) do
+      for _,control in ipairs(rec.controls) do
+        if control.source==guid then owner=rec.id;break end
+      end
+      if owner then break end
+    end
+  end
+  if not owner then lastFocus=nil;return end
+  if native==owner then native=nil;lastFocus=owner;return end
+  if lastFocus==owner then return end
+  M.open(owner,list)
+  local rec
+  for _,row in ipairs(list) do if row.id==owner then rec=row;break end end
+  if active then active.native={track=track,fx=fx,rec=rec} end
+  lastFocus=owner
+  hideNative(track,fx,rec,project)
 end
 function M.list()
   local rows=rack.list()

@@ -173,6 +173,22 @@ function M.start()
           for i,item in ipairs(state.queue or {}) do
             if item.scope.turn==p.id then table.remove(state.queue,i);break end
           end
+        elseif p.action=="prioritize-queued" and p.thread==state.thread and type(p.id)=="string" then
+          for i,item in ipairs(state.queue or {}) do
+            if item.scope.turn==p.id and not item.stale then
+              if i>1 then table.remove(state.queue,i);table.insert(state.queue,1,item) end
+              state.status="这条消息已排到下一条。"
+              break
+            end
+          end
+        elseif p.action=="edit-queued" and p.thread==state.thread and type(p.id)=="string" and type(p.message)=="string" then
+          for _,item in ipairs(state.queue or {}) do
+            if item.scope.turn==p.id then
+              item.message=p.message:sub(1,20000)
+              state.status="排队消息已更新，尚未发送。"
+              break
+            end
+          end
         elseif p.action=="cancel" and p.thread==state.thread then face.cancel(state,bridge)
         elseif p.action=="new" then chats.new(state.book)
         elseif p.action=="select" and type(p.index)=="number" then

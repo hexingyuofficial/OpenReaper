@@ -12,6 +12,7 @@
     "openreaper-extension.mjs",
     "action-list.mjs",
     "forge-image.mjs",
+    "forge-graph.mjs",
     "tools.mjs",
     "kernel.mjs",
     "practical-kernel.mjs",

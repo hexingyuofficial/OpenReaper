@@ -51,9 +51,9 @@ describe("isAgentSettledEvent", () => {
 });
 
 it("keeps the Pi, HTTP and REAPER turn limits aligned for long tool chains", () => {
-  expect(STUDIO_TURN_TIMEOUT_MS).toBe(720_000);
+  expect(STUDIO_TURN_TIMEOUT_MS).toBe(7_200_000);
   expect(STUDIO_HTTP_TIMEOUT_MS).toBeGreaterThan(STUDIO_TURN_TIMEOUT_MS);
-  expect(STUDIO_REAPER_TIMEOUT_SECONDS).toBe(750);
+  expect(STUDIO_REAPER_TIMEOUT_SECONDS).toBeGreaterThan(7_200);
 });
 
 describe("PiJsonlRpcClient settle + extension UI", () => {

@@ -54,8 +54,15 @@ function toolTarget(name, args = {}) {
   }
   const file = args?.path ?? args?.file_path ?? args?.attachment_path;
   if (typeof file === "string") return path.basename(file.split(/[?#]/)[0]).slice(0, 100);
+  if (name === "openreaper_midi") return (args.name||"片段")+" · 第 "+(args.start_beat+1)+" 拍";
+  if (name === "template.media.import_file_to_track") {
+    const ref=args.refs?.source_file_ref;
+    return path.basename(String(ref?.ref??ref??"")).slice(0,100);
+  }
+  if (name === "template.media.import_files_batch") return (args.input?.batch?.length??args.params?.batch?.length??"多个")+" 个片段";
+  if (name === "macro.automation.apply") return (args.input?.dry_run??args.params?.dry_run)===false?"写入":"预演";
   if (name === "openreaper_image") return args?.action==="generate" ? "生成贴图" : "处理贴图";
-  if (name === "openreaper_forge") return args?.name || ({list:"读取插件",open:"打开面板",artwork:"更换贴图"})[args?.action];
+  if (name === "openreaper_forge") return (args.action==="validate"?"检查配方 · ":args.action==="create"?"生成 · ":"")+(args?.name || ({list:"读取插件",open:"打开面板",artwork:"更换贴图",guide:"查看连接示例",recall:"读取配方",library:"查看资源库"})[args?.action] || "");
   if (name === "openreaper_theme") return args?.file ? path.basename(String(args.file)) : "读取主题";
   if (name === "openreaper_run_action") return String(args?.command ?? "").slice(0,80);
   if (["openreaper_search_actions","openreaper_list_templates"].includes(name) && typeof args?.query === "string")
@@ -95,6 +102,7 @@ export async function startPiRpcHost({
   const piChild = spawnFn(piExecutable, piArgs, spawnOpts);
   const pendingApprovals = new Map();
   let activeScope;
+  let verifyIdle = false;
   function dismissApprovals(turn) {
     for (const [id, approval] of pendingApprovals) {
       if (approval.turn !== turn) continue;
@@ -390,6 +398,14 @@ export async function startPiRpcHost({
         }
         try {
 
+          // A timed-out RPC may still own the session. Never switch its project
+          // binding or replay the interrupted prompt while Pi is streaming.
+          if (verifyIdle) {
+            const status = await client.sendCommand({type:"get_state"}, {timeoutMs:8000});
+            if (!status?.success || status.data?.isStreaming !== false)
+              throw Error("上一轮仍在运行或状态未知，未发送新请求。请等待完成后再继续。");
+            verifyIdle = false;
+          }
           const routeStarted = performance.now();
           // Pi expands /skill:name only at byte zero, before the project context.
           const skill = scope && message.match(/^\s*(\/skill:[a-z0-9-]+)(?:\s+|$)/);
@@ -411,6 +427,8 @@ export async function startPiRpcHost({
             "请使用标准 Markdown 回复，使用中文。当前 REAPER 前台工程只作为本轮上下文；对话不绑定工程，切换工程不会切换对话。所有查询和编辑仅作用于本轮工程。",
             JSON.stringify({ active_project: scope.name }),
             "可用 openreaper_call_template 直接执行明确要求的局部操作。删除、覆盖或目标不明确先确认。仅预览用提案。",
+            "按四分音符拍写音符和表情用 openreaper_midi。已有 .mid 用 template.media.import_file_to_track 或 template.media.import_files_batch，核对返回的实际音符数和控制器。自动化 dry_run 仅预演。写入异常先回读，不得自行另建、另存或切换工程，也不要打开导入对话框替代。",
+            "工程里已拖入的视频或音频，缺少 Take 时先用 openreaper_find_media 定位，不先索要路径。优先匹配本轮指定对象、文件名或选中片段；多处匹配无法区分时按轨道和时间询问。用 take_ref 抽帧或做 DSP（source=take）。",
             vision ? "当前模型可读图片，按需要取视频帧。" : "当前模型仅文本，可导入媒体、做本地分析，不能看图。",
             scope.undo ? "本轮只调用 openreaper_undo 一次，面板核对后显示结果。" : "",
             routeHint
@@ -519,6 +537,12 @@ export async function startPiRpcHost({
                     view.duration_ms = Math.max(0, Math.round(now - startedAt) - view.start_ms);
                     view.complete = true;
                     view.failed = entry.failed;
+                    if (!entry.failed && (entry.name==="openreaper_midi" || entry.name.startsWith("template.media.import_file"))) {
+                      try {
+                        const summary=JSON.parse(event.result.content[0].text).result.summary;
+                        if (Number.isInteger(summary.note_count)) view.target=summary.item_count+" 个片段 · "+summary.note_count+" 个音符 · "+summary.cc_count+" 个 CC";
+                      } catch { /* Non-MIDI import */ }
+                    }
                   }
                   publishSteps();
                   running.delete(event.toolCallId);
@@ -562,6 +586,7 @@ export async function startPiRpcHost({
         } catch (error) {
           const cancelled = requestState?.cancelled === true;
           const failureInfo = describePromptFailure(error);
+          if (failureInfo.code === "REQUEST_TIMEOUT") verifyIdle = true;
           if (!cancelled) {
             log?.(`[Studio request failed turn=${scope?.turn ?? "unscoped"} code=${failureInfo.code}] ${failureInfo.diagnostic}`);
           }

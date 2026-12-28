@@ -21,6 +21,20 @@ async function read(file, fallback) {
   }
 }
 
+// Retry only the failed model turn; never resubmit a Studio prompt or its tools.
+export async function configureStudioRetries(agentDir) {
+  const file = path.join(agentDir, "settings.json");
+  const settings = await read(file, {});
+  if (!settings || typeof settings !== "object" || Array.isArray(settings))
+    throw new Error("Invalid Studio settings.json");
+  const retry = settings.retry;
+  if (retry?.enabled === true && retry.maxRetries === 5 && retry.provider?.maxRetries === 0) return;
+  settings.retry = { ...retry, enabled: true, maxRetries: 5,
+    provider: { ...retry?.provider, maxRetries: 0 } };
+  await mkdir(agentDir, { recursive: true });
+  await publishResponse(file, settings);
+}
+
 const endpoint = modelBaseUrl;
 
 async function discover(base, key, api) {
@@ -52,6 +66,9 @@ export async function preferences(dir, request, privateDir) {
   const prefsPath = path.join(dir, "settings.json");
   const imagePath = path.join(dir, "forge-image.json");
   let image = await read(imagePath, {});
+  const custom = image.provider ? image.custom : image;
+  const imageModels = { ...image.models };
+  if (image.provider) imageModels[image.provider] = image.model;
   const config = await read(modelsPath, {});
   const prefs = await read(prefsPath, {});
   const providers = config.providers ??= {};
@@ -76,7 +93,7 @@ export async function preferences(dir, request, privateDir) {
     await publishResponse(prefsPath, prefs);
   } else if (action === "image_catalog") {
     const base = endpoint(request.baseUrl)?.replace(/\/images\/generations$/, "");
-    const key = request.apiKey?.trim() || (base && base === image.baseUrl && image.apiKey);
+    const key = request.apiKey?.trim() || (base && base === custom?.baseUrl && custom.apiKey);
     if (!base || !key || !/^[!-~]{1,4096}$/.test(key)) return fail("请填写生图密钥，更换地址时需要重新输入。");
     return discover(base, key, "openai-completions");
   } else if (action === "image") {
@@ -86,14 +103,16 @@ export async function preferences(dir, request, privateDir) {
       if (!baseUrl || !modelCredential(existing.apiKey) || existing.api === "google-generative-ai")
         return fail("请选择已有的 OpenAI 兼容提供商。");
       if (!validModel(model)) return fail("请填写有效的生图模型 ID。");
-      image = { provider, baseUrl, model };
+      imageModels[provider] = model;
+      image = { provider, baseUrl, model, models: imageModels,
+        custom: custom?.apiKey ? { baseUrl: custom.baseUrl, model: custom.model, apiKey: custom.apiKey } : undefined };
     }
     else {
       const baseUrl = endpoint(request.baseUrl)?.replace(/\/images\/generations$/, "");
       if (!baseUrl || !validModel(model)) return fail("请填写 HTTPS 或本机 API 地址和有效的生图模型 ID。");
-      const apiKey = request.apiKey?.trim() || (baseUrl === image.baseUrl && image.apiKey);
+      const apiKey = request.apiKey?.trim() || (baseUrl === custom?.baseUrl && custom.apiKey);
       if (!apiKey || !/^[!-~]{1,4096}$/.test(apiKey)) return fail("请填写生图密钥，更换地址时需要重新输入。");
-      image = { baseUrl, model, apiKey };
+      image = { baseUrl, model, apiKey, models: imageModels };
     }
     await publishResponse(imagePath, image);
   } else if (action === "provider" || action === "catalog" || action === "test") {
@@ -155,6 +174,10 @@ export async function preferences(dir, request, privateDir) {
     if (image.provider === provider) return fail("请先清除或切换生图配置。");
     if (prefs.defaultProvider === provider) return fail("请先切换对话模型，再删除当前提供商。");
     if (prefs.openreaperAudio?.provider === provider) return fail("请先关闭或切换听音模型，再删除此提供商。");
+    if (Object.hasOwn(imageModels, provider)) {
+      delete imageModels[provider];
+      await publishResponse(imagePath, { ...image, models: imageModels });
+    }
     delete providers[provider];
     await publishResponse(modelsPath, config);
     restart = true; removed = true;
@@ -195,7 +218,7 @@ export async function preferences(dir, request, privateDir) {
   } else if (action !== "load" && action !== "diagnose") return fail("设置操作无效。");
 
   const entries = Object.entries(providers).map(([id, p]) => ({
-    id, api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl, p.api) ?? "",
+    id, imageModel: image.models?.[id] ?? (image.provider === id ? image.model : undefined), api: p.api ?? protocols[0], baseUrl: endpoint(p.baseUrl, p.api) ?? "",
     configured: Boolean(p.apiKey), models: (p.models ?? []).map(m => ({
       id: m.id, name: m.name || m.id, reasoning: m.reasoning === true || minimumThinking(m.id) === "low",
       vision: m.input?.includes("image") ?? false, minimum: minimumThinking(m.id),
@@ -214,7 +237,10 @@ export async function preferences(dir, request, privateDir) {
       : fail("Pi 正常，模型测试失败：" + (result.error.http_status
         ? modelFailure({ provider: choice.provider, model: m.id, status: result.error.http_status }).text : result.error.message));
   }
-  return { ok: true, image: { configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl },
+  const savedCustom = image.provider ? image.custom : image;
+  return { ok: true, image: {
+    ...(image.provider && savedCustom?.apiKey ? { custom: { baseUrl: savedCustom.baseUrl, model: savedCustom.model } } : {}),
+    configured: Boolean(image.apiKey || image.provider), provider:image.provider, model: image.model, baseUrl: image.baseUrl },
     forgeSavePolicy: savePolicies.includes(prefs.forgeSavePolicy) ? prefs.forgeSavePolicy : "ask",
     language: languages.includes(prefs.openreaperLanguage) ? prefs.openreaperLanguage : "zh-CN",
     busyMode: busyModes.includes(prefs.openreaperBusyMode) ? prefs.openreaperBusyMode : "queue",

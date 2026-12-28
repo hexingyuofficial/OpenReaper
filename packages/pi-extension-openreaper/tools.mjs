@@ -1,10 +1,10 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createVideoContactSheet, extractVideoFrames, isVideoFile, sampleVideoTimes, videoDuration } from "./media-frames.mjs";
 import { studioProject } from "./practical-kernel.mjs";
 import { getBridgeClient } from "./kernel.mjs";
 import { analyzeCapturedAudio } from "./listen.mjs";
-import { analyzeSong, beatAxis, analyzePcm, parseWav, readAudioFile, audioPlot } from "./dsp-analysis.mjs";
+import { analyzeSong, beatAxis, analyzePcm, parseWav, readAudioFile, audioPlot, decodeWithFfmpeg } from "./dsp-analysis.mjs";
 import { analyzeComparison } from "./mix-analysis.mjs";
 import { analyzeCapturedVideo } from "./video-analysis.mjs";
 
@@ -16,6 +16,7 @@ export const TOOL_NAMES = Object.freeze({
   listRecipes: "openreaper_list_recipes",
   callTemplate: "openreaper_call_template",
   undo: "openreaper_undo",
+  findMedia: "openreaper_find_media",
   videoFrames: "openreaper_capture_video_frames",
   dspAnalysis: "openreaper_analyze_dsp",
 });
@@ -145,6 +146,73 @@ export async function executeGetState(_id, params = {}, options = {}) {
   });
 }
 
+// Item and Take cursors are independent (one Item can contain many Takes).
+// Join by identity and resolve any missing active Take directly by Item ref.
+export async function executeFindMedia(_id, params = {}, signal) {
+  return withBridge(async ({ client, registry, kernel }) => {
+    const read = async (id, input, refs = {}) => {
+      signal?.throwIfAborted?.();
+      const request = { id, name: id, input, params: input, refs,
+        budget: { max_items: 128, max_inline_value_bytes: 262144, max_response_bytes: 524288 } };
+      return isPractical(kernel) ? kernel.callTemplate(request) : kernel.callTemplate(client, registry, request);
+    };
+    const cursor = params.cursor ?? 0;
+    const query = (params.query ?? "").trim().normalize().toLowerCase();
+    const overview = "template.project.read_track_item_overview";
+    const reply = await read(overview, {
+      item_cursor: cursor, max_items: 32, max_tracks: 32, include_track_items: false,
+      include_selected_items: cursor === 0, max_selected_items: 8,
+      include_takes: true, take_cursor: cursor, max_takes: 48,
+    });
+    if (!reply.ok) return fromKernelResult(reply);
+    const page = reply.result.summary ?? reply.result.data ?? reply.result;
+    const tracks = new Map(page.tracks.map(t => [t.track_ref, t]));
+    const takes = new Map(page.takes.filter(t => t.active).map(t => [t.item_ref, t]));
+    const seen = new Set();
+    const matches = [];
+    let next = page.next_item_cursor == null ? null : Number(page.next_item_cursor);
+    for (const item of [...(page.selected_items ?? []), ...page.items]) {
+      if (seen.has(item.item_ref)) continue;
+      seen.add(item.item_ref);
+      const file = item.active_take_source_path;
+      if (!file) continue;
+      const filename = item.active_take_source_basename || path.basename(file);
+      const kind = isVideoFile(file, item.active_take_source_kind) ? "video" : "audio";
+      if (params.kind && params.kind !== "all" && params.kind !== kind) continue;
+      if (query && ![filename, item.active_take_name].some(v => v?.normalize().toLowerCase().includes(query))) continue;
+      if (matches.length === 12) {
+        next = item.index;
+        break;
+      }
+      let takeRef = takes.get(item.item_ref)?.take_ref;
+      if (!takeRef) {
+        const detail = await read("template.items.read_item_summary", { include_take_summary: true }, { item_ref: item.item_ref });
+        if (!detail.ok) return fromKernelResult(detail);
+        const info = detail.result.summary ?? detail.result.data ?? detail.result;
+        if (info.active_take_source_path === file) takeRef = info.active_take_ref;
+      }
+      matches.push({ kind, filename, source_path: file, selected: item.selected,
+        track_ref: item.track_ref, item_ref: item.item_ref, take_ref: takeRef ?? null,
+        position_seconds: item.position_seconds, end_seconds: item.position_seconds + item.length_seconds });
+    }
+    let trackCursor = Number(page.next_track_cursor);
+    for (let n = 0; n < 8 && Number.isInteger(trackCursor) && matches.some(m => !tracks.has(m.track_ref)); n++) {
+      const more = await read(overview, { track_cursor: trackCursor, max_tracks: 32,
+        include_track_items: false, include_selected_items: false, max_items: 1 });
+      if (!more.ok) return fromKernelResult(more);
+      const rows = more.result.summary ?? more.result.data ?? more.result;
+      for (const t of rows.tracks) tracks.set(t.track_ref, t);
+      trackCursor = Number(rows.next_track_cursor);
+    }
+    for (const match of matches) {
+      const track = tracks.get(match.track_ref);
+      match.track_name = track?.name ?? null;
+      match.track_number = track ? track.index + 1 : null;
+    }
+    return toolResult({ ok: true, matches, next_cursor: next, incomplete: page.item_coverage_status === "incomplete" });
+  });
+}
+
 export async function executeListTemplates(_id, params = {}) {
   return withBridge(async ({ registry, kernel }) => {
     const result = isPractical(kernel)
@@ -193,6 +261,56 @@ async function readAnalysisData(id, input, refs = {}) {
   return id.startsWith("macro.") ? result.data : result.summary ?? result.data ?? result;
 }
 
+async function renderMidiTrackForAnalysis(trackRef, startSeconds, endSeconds, signal) {
+  signal?.throwIfAborted();
+  const renderInput = {
+      target_kind: "explicit_tracks",
+      refs: [trackRef],
+      format: "wav",
+      output_policy: "openreaper_managed_render_root",
+      collision_policy: "fail_if_exists",
+      sample_rate_hz: 48000,
+      channel_count: 2,
+      wav_bit_depth: 24,
+      max_targets: 1,
+      output_basename: `openreaper_midi_analysis_${process.pid}_${Date.now()}`,
+  };
+  const preview = await executeCallTemplate("dsp-midi-render-preview", {
+    id: "macro.render.targets",
+    input: { ...renderInput, dry_run: true },
+  }, { timeoutMs: 60_000 });
+  const previewPayload = JSON.parse(preview.content?.[0]?.text ?? "{}");
+  if (!previewPayload.ok) throw Error(previewPayload.error?.message
+    ?? previewPayload.blockers?.[0]?.message ?? "MIDI 轨渲染预检失败。");
+  signal?.throwIfAborted();
+  const transport = await readAnalysisData("template.transport.read_state", {});
+  if (transport.play_state !== "stopped") throw Error("请停止播放或录音后再分析 MIDI 轨。");
+  signal?.throwIfAborted();
+  const reply = await executeCallTemplate("dsp-midi-render", {
+    id: "macro.render.targets",
+    input: { ...renderInput, dry_run: false },
+  }, { timeoutMs: 300_000 });
+  const payload = JSON.parse(reply.content?.[0]?.text ?? "{}");
+  if (!payload.ok) throw Error(payload.error?.message ?? payload.blockers?.[0]?.message ?? "MIDI 轨渲染失败。");
+  const result = payload.result?.data ?? payload.result?.summary ?? payload.result;
+  const output = result?.outputs?.[0];
+  const root = result?.managed_render_root;
+  if (!output?.absolute_path || !path.isAbsolute(output.absolute_path)
+      || !root || !path.isAbsolute(root)
+      || path.resolve(output.absolute_path) !== path.resolve(root, renderInput.output_basename + ".wav")) {
+    throw Error("REAPER 没有返回可安全清理的 MIDI 渲染文件。");
+  }
+  try {
+    signal?.throwIfAborted();
+    return await decodeWithFfmpeg(output.absolute_path, {
+      startSeconds,
+      maxSeconds: endSeconds - startSeconds,
+    });
+  } finally {
+    await rm(output.absolute_path, { force: true });
+  }
+}
+
 export async function executeDspAnalysis(_id, params = {}, options = {}) {
   const source = params.source ?? "recent_master";
   try {
@@ -207,8 +325,9 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
     if (source === "mix" || (source === "media_explorer" && !params.full_song)) {
       const scope = process.env.OPENREAPER_STUDIO_SCOPE_FILE;
       const vision = !scope || Boolean(JSON.parse(await readFile(scope, "utf8")).vision);
-      const { result, image } = await analyzeComparison(params, readAnalysisData, vision,
-        options instanceof AbortSignal ? options : options.signal);
+      const signal = options instanceof AbortSignal ? options : options.signal;
+      const { result, image } = await analyzeComparison(params, readAnalysisData, vision, signal,
+        renderMidiTrackForAnalysis);
       const reply = toolResult({ ok: true, contract: "openreaper.dsp_analysis.v1", result });
       if (image) reply.content.push(image);
       return reply;

@@ -47,6 +47,12 @@
 </section>
 <div id="error" role="status"></div>
 <main hidden>
+  <div class="panel-tools">
+    <button hidden id="switch-panel">标准控件 · ENV / MIDI</button>
+    <button id="edit-panel" title="临时编辑当前插件的 Web 面板">编辑前端</button>
+  </div>
+  <section hidden id="custom"></section>
+  <div id="standard">
   <section class="display">
     <canvas></canvas>
     <div><small id="kind"></small><h1></h1></div>
@@ -54,8 +60,10 @@
   </section>
 
   <section id="controls"></section>
-  <section id="keys" hidden></section>
+
   <footer><span>拖动调节 · ⇧ 微调 · 双击复位</span></footer>
+  </div>
+  <section id="keys" hidden></section>
   <details><summary>内部结构</summary><div id="chain"></div><button id="native">原生界面 ↗</button></details>
 </main>
 <dialog>
@@ -65,6 +73,17 @@
     <label>控制器 CC<input id="cc" type="number" min="0" max="119" required></label>
     <p>仅在选中该轨道时响应。请在 REAPER 中为控制器开启控制消息输入。</p>
     <div><button value="cancel" formnovalidate>取消</button><button value="remove" formnovalidate>清除</button><button value="ok">绑定</button></div>
+  </form>
+</dialog>
+<dialog id="panel-editor" aria-labelledby="panel-editor-title">
+  <form method="dialog">
+    <strong id="panel-editor-title">临时编辑 Web 前端</strong>
+    <textarea id="panel-source" spellcheck="false" aria-label="Web 面板 HTML、CSS 和 JavaScript"></textarea>
+    <div class="panel-editor-actions">
+      <button value="cancel" formnovalidate>取消</button>
+      <button value="restore" formnovalidate>恢复保存版本</button>
+      <button value="apply">应用到当前窗口</button>
+    </div>
   </form>
 </dialog>
 <dialog id="save-preset" aria-labelledby="save-title">

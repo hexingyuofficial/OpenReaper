@@ -28,9 +28,17 @@ try {
   const runtime = path.join(import.meta.dirname,"runtime");
   await cp(runtime,app,{recursive:true,filter:f=>path.basename(f)!=="node_modules"});
   run(app,"npm","ci","--omit=dev","--ignore-scripts","--no-bin-links","--no-audit","--no-fund");
-  const files = run(repo,"git","ls-files","-z","--","packages/pi-extension-openreaper",
+  // Include both tracked files and new working-tree files so local trial builds
+  // exercise the exact feature set being developed, without requiring a commit.
+  const files = run(repo,"git","ls-files","-z","--cached","--others","--exclude-standard","--","packages/pi-extension-openreaper",
     "reaper/packs/core/lib/json.lua","scripts/studio/lib","scripts/studio/reaper","scripts/studio/studio-pi-*.mjs",
     "packaging/studio/AGENTS.md","packaging/studio/workspace","vendor/openreaper-core").split("\0").filter(Boolean);
+  // A trial build may include uncommitted features, but it must never absorb
+  // test fixtures or a developer's local model/image preferences.
+  for (const file of files) {
+    assert.ok(!/(^|\/)__tests__(\/|$)/.test(file),`Test files cannot ship: ${file}`);
+    assert.ok(!/(^|\/)(?:models\.json|forge-image\.json)$/.test(file),`Local preferences cannot ship: ${file}`);
+  }
   for (const file of files) {
     if (file.endsWith(".DS_Store")) continue;
     const src = path.join(repo,file);

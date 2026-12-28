@@ -14,6 +14,7 @@ import {
   executePing,
   executeRestartBridge,
   executeGetState,
+  executeFindMedia,
   executeListTemplates,
   executeListRecipes,
   executeCallTemplate,
@@ -27,7 +28,7 @@ import path from "node:path";
 import { getBridgeClient } from "./kernel.mjs";
 import { registerStudioWebTools } from "./web-extension.mjs";
 import { registerImage } from "./forge-image.mjs";
-import { registerActionList, searchActions, runAction, themeTool, forgeTool } from "./action-list.mjs";
+import { midiImport, registerActionList, searchActions, runAction, themeTool, forgeTool } from "./action-list.mjs";
 import { registerComputerUseTools } from "./computer-use.mjs";
 
 export { TOOL_NAMES };
@@ -41,6 +42,7 @@ const REQUIRED_DISCOVERY_TOOLS = Object.freeze([
   TOOL_NAMES.listRecipes,
   TOOL_NAMES.callTemplate,
   TOOL_NAMES.dspAnalysis,
+  TOOL_NAMES.findMedia,
   TOOL_NAMES.videoFrames,
   "search",
   "fetch",
@@ -341,16 +343,36 @@ export async function createOpenReaperExtension(pi) {
     name: TOOL_NAMES.callTemplate,
     label: "OpenReaper Call Template",
     description:
-      "Run any registered OpenReaper Core template against the current REAPER project. Templates include reads, imports, editing, MIDI, FX, routing, automation, analysis, and rendering; use the exact id and schema from openreaper_list_templates. Studio binds calls to the current project. Original source audio files are never renamed, moved, or deleted. Use template.analysis.listen_recent_audio only when the user asks to hear recent Master audio. Audio service errors do not mean the REAPER Bridge is down.",
+      "Run any registered OpenReaper Core template against the current REAPER project. Templates include reads, imports, editing, MIDI, FX, routing, automation, analysis, and rendering; use the exact id and schema from openreaper_list_templates. Studio binds calls to the current project. Import .mid via template.media.import_file_to_track or template.media.import_files_batch with exact file:path: and track:guid: refs. Verify result.summary.items note_count. Never switch projects, create a replacement RPP, or launch the import dialog as a fallback. Original source audio files are never renamed, moved, or deleted. Use template.analysis.listen_recent_audio only when the user asks to hear recent Master audio. Audio service errors do not mean the REAPER Bridge is down.",
     parameters: s.callTemplate,
-    execute: executeCallTemplate,
+    execute: async (id,args,signal)=>{
+      if(hasStudioScope&&!process.env.LAB_ROOT){
+        const midi=await midiImport(args,signal);
+        if(midi)return midi;
+      }
+      return executeCallTemplate(id,args,signal);
+    },
   });
   pi.registerTool({
     name: TOOL_NAMES.dspAnalysis,
     label: "OpenReaper DSP Analysis",
-    description: "Local DSP, independent of listening. 整首歌/全曲/full song: full_song=true with source=file + absolute file_path (including rendered master), take + take_ref, or media_explorer + file_ref. No time limits/preview parameters in this mode. Returns integrated LUFS, LRA, peak, RMS, stereo correlation, bands and timed sections. channel_detail=true opts into per-channel levels/bands when source channels are preserved; full-song decoding is currently stereo. audio_plot=true for one overview; omit full_song for detailed windows up to 120s. source=mix: one timeline-aligned waveform/spectrogram sheet with estimated static levels (LUFS/RMS/peak), NOT rendered FX or buses. All tracks or track_refs / folder_ref descendants. page from 1, page_size 1–12 (6 default). media_explorer: query library with query and cursor, or one file_ref from search. Only on explicit user request for that file: preview=true plays locally, listen=true sends up to 3s to configured listening model with listening_question. Plots show seconds and elapsed beats (quarter notes); pass bpm for source tempo, otherwise project tempo reference. mix/library start_seconds/end_seconds default 0–10, max 120s; audio_plot=false for numbers only. Existing sources: file (file_path), take (take_ref, project seconds), recent_master/midi_playback (seconds, offset_seconds) support audio_plot=true; items/track measure selected Items or item_refs via Core.",
+    description: "Local DSP, independent of listening. 整首歌/全曲/full song: full_song=true with source=file + absolute file_path (including rendered master), take + take_ref, or media_explorer + file_ref. No time limits/preview parameters in this mode. Returns integrated LUFS, LRA, peak, RMS, stereo correlation, bands and timed sections. channel_detail=true opts into per-channel levels/bands when source channels are preserved; full-song decoding is currently stereo. audio_plot=true for one overview; omit full_song for detailed windows up to 120s. source=mix: one timeline-aligned waveform/spectrogram sheet with estimated static levels (LUFS/RMS/peak), Audio-only rows exclude FX and buses. MIDI tracks use temporary REAPER renders when stopped; inspect output_state per window. All tracks or track_refs / folder_ref descendants. page from 1, page_size 1–12 (6 default). media_explorer: query library with query and cursor, or one file_ref from search. Only on explicit user request for that file: preview=true plays locally, listen=true sends up to 3s to configured listening model with listening_question. Plots show seconds and elapsed beats (quarter notes); pass bpm for source tempo, otherwise project tempo reference. mix/library start_seconds/end_seconds default 0–10, max 120s; audio_plot=false for numbers only. Existing sources: file (file_path), take (take_ref, project seconds), recent_master/midi_playback (seconds, offset_seconds) support audio_plot=true; items/track measure selected Items or item_refs via Core.",
     parameters: s.dspAnalysis,
     execute: executeDspAnalysis,
+  });
+  pi.registerTool({
+    name: TOOL_NAMES.findMedia,
+    label: "定位工程媒体",
+    description: "Find audio/video dropped directly into REAPER. Active file Takes, selected Items first on first page; project seconds, track, path and take_ref for capture_video_frames or analyze_dsp. Optional query matches filename or Take name. Continue with next_cursor even for empty pages; deduplicate by item_ref. Timeline order does not imply import order.",
+    parameters: {
+      type: "object", additionalProperties: false,
+      properties: {
+        query: { type: "string", maxLength: 512 },
+        kind: { type: "string", enum: ["all", "audio", "video"] },
+        cursor: { type: "integer", minimum: 0 },
+      },
+    },
+    execute: executeFindMedia,
   });
   pi.registerTool({
     name: TOOL_NAMES.videoFrames,
@@ -371,7 +393,7 @@ export async function createOpenReaperExtension(pi) {
     const safeAskTools = new Set([
       "read", "grep", "find", "ls", "search", "fetch",
       TOOL_NAMES.ping, TOOL_NAMES.getState, TOOL_NAMES.listTemplates,
-      TOOL_NAMES.listRecipes, TOOL_NAMES.videoFrames,
+      TOOL_NAMES.listRecipes, TOOL_NAMES.findMedia, TOOL_NAMES.videoFrames,
       TOOL_NAMES.dspAnalysis,
       // Proposals are inert until the panel confirms the exact selected edits.
       "openreaper_propose_edit",
@@ -438,6 +460,15 @@ export async function createOpenReaperExtension(pi) {
       if (mode === "ask" && await readOnlyCall(event)) return;
       if (mode === "workspace") {
         if (event.toolName === "bash") return { block: true, reason: "工作区模式禁用 Shell；如需完整本机访问，请在设置切换权限模式。" };
+        if (event.toolName===TOOL_NAMES.callTemplate) {
+          const refs=event.input?.refs;
+          for (const file of [refs?.source_file_ref,...(Array.isArray(refs?.source_file_refs)?refs.source_file_refs:[])]) {
+            const ref=typeof file==="string"?file:file?.ref;
+            if (/^file:path:.*\.midi?$/i.test(ref) && !(await safeWorkspacePath(ref.slice(10)))) {
+              return {block:true,reason:"工作区模式只能从 Studio 工作区导入 MIDI。"};
+            }
+          }
+        }
         if (fileTools.has(event.toolName)) {
           const target = event.input?.path;
           if (target !== undefined && !(await safeWorkspacePath(target))) {

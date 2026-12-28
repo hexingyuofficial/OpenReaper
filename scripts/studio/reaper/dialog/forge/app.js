@@ -1,5 +1,5 @@
 const $=q=>document.querySelector(q);
-let state={},drag=null,editing=null,frame=0;
+let state={},drag=null,editing=null,frame=0,panelOverride=null;
 const send=(action,data={})=>reaper.host.send(JSON.stringify({action,id:state.id,...data}));
 const stop=()=>{
   if (!drag) return;
@@ -71,7 +71,7 @@ $('dialog').onclose=()=>{
 };
 function plot(){
   const c=$('canvas'),ctx=c.getContext('2d');
-  if(!c.clientWidth||!state.spec||$('.display').classList.contains('art'))return;
+  if($('#standard').hidden||!c.clientWidth||!state.spec||$('.display').classList.contains('art'))return;
   const w=c.width=c.clientWidth*2,h=c.height=c.clientHeight*2;
   const values=state.controls.map(k=>k.value);
   const color=state.spec.accent||'#fe8047';
@@ -90,21 +90,82 @@ function plot(){
   }
 }
 new ResizeObserver(plot).observe($('canvas'));
+// Opaque origin, a private message port and no host bridge in the panel API.
+let panelPort,artURL;
+function syncPanel(includeArt=false){
+  panelPort?.postMessage({controls:state.controls,...(includeArt?{artwork:artURL}: {})});
+}
+function togglePanel(custom){
+  $('#standard').hidden=custom;
+  $('#custom').hidden=!custom;
+  $('#switch-panel').textContent=custom?'标准控件 · ENV / MIDI':'返回自定义面板';
+  if(!custom)plot();
+}
+$('#switch-panel').onclick=()=>togglePanel($('#custom').hidden);
+function mountPanel(){
+  panelPort?.close();panelPort=null;
+  const host=$('#custom'),html=panelOverride??state.spec?.panel;
+  host.replaceChildren();
+  $('#switch-panel').hidden=!html;
+  togglePanel(!!html);
+  if(!html)return;
+  const frame=document.createElement('iframe');
+  frame.title=state.spec.name;
+  frame.sandbox='allow-scripts';
+  frame.srcdoc=`<!doctype html><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
+    <script>
+    (()=>{let port,last;const listeners=new Set();
+      const emit=(action,index,value)=>port?.postMessage({action,index,value});
+      window.forge=Object.freeze({
+        on(fn){listeners.add(fn);if(last)fn(last);return ()=>listeners.delete(fn)},
+        set:(i,v)=>emit('set',i,v),end:i=>emit('end',i),
+        env:i=>emit('envelope',i),note:n=>emit('audition',1,n)
+      });
+      addEventListener('message',e=>{
+        if(e.source!==parent||!e.ports[0]||port)return;
+        port=e.ports[0];port.onmessage=({data})=>{
+          last={...last,...data};for(const fn of listeners)fn(last)
+        };
+      });
+    })();
+    </script>`+html;
+  frame.addEventListener('load',()=>{
+    if(frame.parentNode!==host)return;
+    const {port1,port2}=new MessageChannel();
+    panelPort=port1;
+    port1.onmessage=({data:m})=>{
+      if(panelPort!==port1||host.hidden||!Number.isInteger(m?.index)||!state.controls[m.index-1])return;
+      if(m.action==='set'&&Number.isFinite(m.value))send('set',{index:m.index,value:Math.max(0,Math.min(1,m.value))});
+      if(m.action==='end'||m.action==='envelope')send(m.action,{index:m.index});
+      if(m.action==='audition'&&state.spec.instrument&&Number.isInteger(m.value)&&m.value>=24&&m.value<=60)
+        send('audition',{index:1,value:m.value});
+    };
+    frame.contentWindow.postMessage('connect','*',[port2]);
+    syncPanel(true);
+  },{once:true});
+  host.append(frame);
+}
 function draw(next){
   const hero=$('.display');
   if(next.artwork){
     if(next.artwork!==state.spec?.artwork)return;
     if(next.jpeg){
+      artURL='data:image/jpeg;base64,'+next.jpeg;
+      syncPanel(true);
       hero.style.backgroundImage='linear-gradient(90deg, #090a0ef2, #0d0e1070 52%, #0d0e1010),url(data:image/jpeg;base64,'+next.jpeg+')';
       hero.classList.add('art');
     }else $('#error').textContent='贴图不在本机，已使用默认面板。';
     return;
   }
   if(next.spec?.artwork!==state.spec?.artwork){
+    artURL=null;
     hero.style.backgroundImage='';
     hero.classList.remove('art');
   }
-  const changed=next.id!==state.id || next.controls.length!==state.controls?.length;
+  const instanceChanged=next.id!==state.id;
+  if(instanceChanged || next.spec?.panel!==state.spec?.panel)panelOverride=null;
+  const changed=next.spec?.panel!==state.spec?.panel || instanceChanged || next.controls.length!==state.controls?.length;
   if(changed){
     stop(); editing=null; $('dialog').close();
     $('#controls').replaceChildren(...next.controls.map((k,i)=>control(k,i+1)));
@@ -115,8 +176,10 @@ function draw(next){
     $('#racks').value=next.id||'';
   }
   state=next;
+  if(changed)mountPanel();else syncPanel(!next.spec?.artwork);
   $('#error').textContent=next.error||'';
   $('main').hidden=!next.spec;
+  $('#edit-panel').hidden=!next.id;
   if(!next.spec){$('#create').hidden=false;return}
   if(changed){
     const s=next.spec;
@@ -125,7 +188,7 @@ function draw(next){
     $('#kind').textContent=s.instrument?(s.instrument.toUpperCase()+'  /  SYNTH'):'FX  /  STEREO';
     $('details').open=false;
     $('#chain').replaceChildren();
-    const nodes=[...(s.instrument?['808']:[]),...(s.stages||[]).map(x=>x.type),...(s.native||[]).map(x=>x.name)];
+    const nodes=[...(s.instrument?[s.instrument]:[]),...(s.stages||[]).map(x=>x.type),...(s.native||[]).map(x=>x.name)];
     for(const n of nodes){
       const tag=document.createElement('span');tag.textContent=n.toUpperCase();
       if($('#chain').childElementCount)$('#chain').append('→');
@@ -148,6 +211,17 @@ for(let n=24,i=0;n<=48;n++){
   $('#keys').append(key);
 }
 $('#native').onclick=()=>send('show',{index:1});
+const panelEditor=$('#panel-editor'),panelSource=$('#panel-source');
+$('#edit-panel').onclick=()=>{
+  panelSource.value=panelOverride??state.spec?.panel??'';
+  panelEditor.returnValue='cancel';
+  panelEditor.showModal();
+};
+panelEditor.onclose=()=>{
+  if(panelEditor.returnValue==='cancel')return;
+  panelOverride=panelEditor.returnValue==='restore'?null:panelSource.value;
+  if(state.id)mountPanel();
+};
 $('#racks').onchange=e=>send('select',{id:e.target.value});
 $('#refresh').onclick=()=>send('refresh',{id:null});
 $('#add').onclick=()=>$('#create').hidden=!$('#create').hidden;

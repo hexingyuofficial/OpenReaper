@@ -19,8 +19,12 @@
 
 ## 媒体
 
+- 按拍新建片段用 openreaper_midi：start_beat 从工程第 0 拍起，length_beats 为单轮长度，四分音符为一拍，notes 和 expression 内的 beat 相对片段，repeats 重复整轮，expected_notes 为重复后的总音符数。支持纯 CC 片段。通道从 1 起，CC1 调制、CC11 表情、CC64 延音等是否发声取决于乐器映射。
+- 现成 .mid 用 template.media.import_file_to_track 或 template.media.import_files_batch 和精确轨道 GUID。逐轨核对 result.summary.items 的 note_count、cc_count、controllers 与时长。不要因导入异常另建、另存、切换工程或打开导入对话框。自动化 macro.automation.apply 默认仅预演，用户明确要求写入时指定 dry_run:false 并回读。
+
+- 工程里已拖入的视频或音频，缺少 Take 时先用 openreaper_find_media 定位，不先索要路径。优先匹配本轮指定对象、文件名或选中片段；多处匹配无法区分时按轨道和时间询问。用 take_ref 抽帧或做 DSP（source=take）。
 - 视频用 openreaper_capture_video_frames，先拼图再局部精查。Take 默认工程秒，附件默认源秒。打点前在首次出现附近加密复查。
-- 整曲用 openreaper_analyze_dsp，full_song=true 配 file、take 或 media_explorer；全曲母带需导出文件。channel_detail=true 查声道，注意通用解码可能为立体声。source=mix 是不含效果器的静态估算。
+- 整曲用 openreaper_analyze_dsp，full_song=true 配 file、take 或 media_explorer；全曲母带需导出文件。channel_detail=true 查声道，注意通用解码可能为立体声。source=mix 对音频素材做静态估算；含 MIDI 的轨道需在停止播放时临时渲染整轨，含乐器和轨道效果。按 output_state 区分有声、静音、不可读和未生成。
 - 用户明确要求时才试听或外发听音。template.analysis.listen_recent_audio 只读最近 30 秒中的 0.25–3 秒；heard_audio 非 true 不声称听到。测量与听感分开报告。
 
 ## 记忆和技能

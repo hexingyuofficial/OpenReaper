@@ -138,14 +138,14 @@ function M.poll_jobs(state, agent_bridge)
   if result then job.finished_result=result end
   if job.entry then
     if job.delta then job.entry.text, state.scroll = job.delta,true end
-    if type(job.steps)=="table" then job.entry.steps=merge_steps(job.entry.steps,job.steps) end
+    if type(job.steps)=="table" and #job.steps>0 then job.entry.steps=merge_steps(job.entry.steps,job.steps) end
     job.entry.tool=job.tool
   end
   if not result and not job.obsolete and not job.cancel_job and not job.cancel_requested then actions.poll(state) end
   if not result or job.cancel_job then return end
   state.pending = nil
   job.entry.tools = result.timing and result.timing.tools
-  if type(result.steps)=="table" then job.entry.steps=merge_steps(job.entry.steps,result.steps) end
+  if type(result.steps)=="table" and #result.steps>0 then job.entry.steps=merge_steps(job.entry.steps,result.steps) end
   job.entry.tool=nil
   job.entry.elapsed = math.max(0,reaper.time_precise()-(job.started or reaper.time_precise()))
   local function restore_draft()
@@ -166,16 +166,19 @@ function M.poll_jobs(state, agent_bridge)
       or ("工程已切换。"..(result.text or "请核对原工程的操作结果。"))
     state.status=""
   elseif result.cancelled or job.cancel_requested then
-    if result.ok and result.mode=="http_rpc" then
+    if result.ok and not result.cancelled and result.mode=="http_rpc" then
       state.last_reply=result.text
       job.entry.text=result.text
     else
       job.entry.text=result.partial or job.delta or ""
       job.entry.failure="已停止回复。"
+      if not job.entry.steps or #job.entry.steps==0 then
+        if job.tool then job.entry.steps={{kind="tool",name=job.tool,complete=false}} end
+      end
     end
     job.delta=nil
-    state.status="已停止回复。"
-    restore_draft()
+    state.status=""
+    state.scroll=true
   elseif result.ok and result.mode == "http_rpc" and type(result.text) == "string" then
     state.last_reply = result.text
     job.entry.text, state.scroll = result.text,true

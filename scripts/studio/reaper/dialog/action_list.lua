@@ -73,13 +73,27 @@ local function handle(tab,job,a,answer)
     and job.project==reaper.EnumProjects(-1,"") and not job.obsolete and not job.cancel_job
     and not job.cancel_requested and not job.finished_result,"工程已切换或本轮已停止。")
   assert(os.time()<r.expires,"动作请求已过期。")
+  if r.operation=="midi" then
+    local waiting=assert(io.open(a.reply..".waiting","w"))
+    waiting:write(r.id)
+    waiting:close()
+    assert(os.remove(a.file),"MIDI 导入已取消。")
+    a.claimed=true
+    return dofile(dir.."/midi_import.lua").apply(r.midi)
+  end
   local plugin=r.operation=="forge"
+  if plugin and r.patch.action=="create_graph_v1" then
+    assert(r.patch.graph and r.patch.compiled,"缺少 Forge 节点图或编译结果。")
+    r.patch.action="create"
+  end
+  if plugin and r.patch.action=="library" then return forge.library() end
+  if plugin and r.patch.action=="recall" then return forge.library(assert(r.patch.id)) end
   if plugin and r.patch.action=="list" then return forge.list() end
   if plugin and r.patch.action=="open" then
     forge.open(r.patch.id)
     return {ok=true,editor_open=true}
   end
-  if plugin then assert(r.patch.action=="create" or r.patch.action=="artwork","未知 Forge 操作。") end
+  if plugin then assert(r.patch.action=="create" or r.patch.action=="artwork" or r.patch.action=="panel","未知 Forge 操作。") end
   local theme=r.operation=="theme"
   if theme and r.file==nil then return themes.read() end
   local section
@@ -103,7 +117,7 @@ local function handle(tab,job,a,answer)
       waiting:close()
       a.target=target
       a.revision=reaper.GetProjectStateChangeCount(job.project)
-      a.prompt=plugin and {id=r.id,title=target.edit and "更新插件贴图？" or "生成 Forge 插件？",
+      a.prompt=plugin and {id=r.id,title=target.edit and (target.message:find("界面",1,true) and "更新插件界面？" or "更新插件贴图？") or "生成 Forge 插件？",
         message=target.name.."\n"..target.message,actionList=true,forge=true,artwork=target.edit~=nil,save=a.policy=="ask"}
         or theme and {id=r.id,title="切换 REAPER 主题？",message=target.previous.."\n→ "..target.name
         .."\n所有工程都会使用新主题。",actionList=true,theme=true} or {id=r.id,title="执行 REAPER 动作？",message=target.name.."\n"..labels[r.section].." · "

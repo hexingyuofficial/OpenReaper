@@ -74,6 +74,7 @@ async function createRuntime(env = process.env) {
     ? modules.audio.createAudioBatchArtifactWriter({ artifactRoot: env.OPENREAPER_ARTIFACT_ROOT })
     : null;
   const runtime = modules.runtime.createCallTemplateRuntime({
+    managedRenderRoot: env.OPENREAPER_LIVE_SMOKE_RENDER_ROOT,
     projectIndexRuntime: projectIndexBinding?.runtime ?? null,
     artifactWriter,
     projectIndexArtifactReader: artifactRuntime

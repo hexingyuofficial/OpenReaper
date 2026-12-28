@@ -207,6 +207,29 @@ recipe.midi.create_instrument_part
 Linux、Windows ARM、Intel macOS、任意插件状态复制、post-FX normalization 和
 未实测组合均不在当前声明范围内。
 
+### Studio 本地测试包
+
+当前开发中的 OpenReaper Studio 还提供 WebView 对话面板、私有 Pi Agent、按拍
+生成 MIDI、现成 MIDI 导入、Forge 合成器/效果器图、可保存的插件配方与贴图、
+REAPER Action/主题操作，以及音频分析和桌面工具。把视频或音频直接拖入 REAPER 后，可让助手按选中片段或文件名定位轨道、工程起止时间和源文件，再抽帧或分析音频。
+
+Studio 本地包会从当前工作树
+收集这些运行文件，包含其 Node/Pi/桌面运行依赖，并内置 Node、FFmpeg 与
+ReaWebAPI；它面向 macOS Apple Silicon。REAPER 本体、模型/API 凭据、用户工程与
+音源、系统辅助功能授权仍由本机提供。
+
+在具备本地打包前置条件的 macOS arm64 开发机上运行：
+
+```bash
+npm test
+npm run studio:package
+```
+
+生成的 `dist/OpenReaper-Studio-macOS-arm64.zip` 可解压后运行 `install.command`
+进行独立 HOME 安装验证。当前工作树里的新增文件也会进入测试包，无需先提交；
+Core 快照必须先与 sibling `openreaper-core` checkout 同步。打包依赖与限制见
+[Studio 开发说明](scripts/studio/README.md)。
+
 ## 文档入口
 
 | 需求 | 文档 |

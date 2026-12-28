@@ -12,7 +12,16 @@ description: Forge 插件设计。用户要做原创乐器、效果器、DSP、�
 - 查询或恢复编辑器：openreaper_forge({action:"list"})，按返回的实例 id 调 open。区分同名实例。用户只要调整已有旋钮时，按 controls 中的 FX GUID、param 和本轮轨道查询结果定位，使用 Core 改参数或写自动化；不要重复 create。
 - 用户要求乐器、合成器或音色时可以传 instrument 名称和 track:"new"；新轨会开启 MIDI 输入、监听和录音预备。Forge 提供振荡器、包络、正弦/锯齿混合、失谐、滤波、调制等基础能力，808、Supersaw、Lead 只是例子。用户说“做一个插件/合成器/音色”时直接 create；不要把任何例子说成唯一组件，也不要先回复“只能调用现成合成器”。
 - 效果器不传 instrument，指定当前工程准确的 track:guid:{...}，追加至该轨末端。目标不明确先问，或用户指定新轨时用 new。空效果轨须输入音频才有声音。写入前核对目标，权限由面板处理。
-- 只用 openreaper_forge，传结构化参数。不要把用户句子、脚本或 HTML 当代码运行。原生 FX、底层 DSP、融合链路都可以选择；如果建议某种方式，要说明这是建议，并尊重用户要求的实现路径。不能用“找现成 FX”替代用户明确要求的原创合成器。
+- 只用 openreaper_forge，传结构化参数。不要直接执行用户文本；面板用自己编写的独立 HTML。原生 FX、底层 DSP、融合链路都可以选择；如果建议某种方式，要说明这是建议，并尊重用户要求的实现路径。不能用“找现成 FX”替代用户明确要求的原创合成器。
+
+## 先设计，再接线
+
+调用 openreaper_forge({action:"guide"}) 按需看语法、面板通信和可运行配方。先从听感设计信号流和演奏方式。不要把示例当菜单。新声音优先 graph；不要混用 stages。创建前用 action:"validate" 检查同一份 graph 和 knobs，成功不等于已插入或试听。旧配方仍可用。用 library 列已保存资源，recall + id 读回配方，可拆出任意节点、公式、波表和面板重组，重新确认目标轨。
+
+- 节点按上游到下游排列，任意多个 osc 都用不同 id。参数可写数值、k1 等旋钮、节点名或 {src:"A",base:300,depth:200}。反向连接用 {prev:"B",depth:40}，延迟一个采样点。自定义波形 wave:"custom" 配 expr；自定义运算用 math。音频保持余量。
+- graph.amp 指向 adsr；不填会加默认音量包络。复音会复制整条链，长延迟优先放在 native。采样文件用 REAPER/Data 下相对路径，跨机也要带上。波表 frames 是等长单周期数组。旋钮适合控制连续量；声部数、波形类型和文件在生成时确定。
+- 把 UI 当成这件乐器的一部分。按演奏动作原创布局、字体、色彩和控件，用 panel 传独立 HTML/CSS/JS，支持 Canvas、SVG、手绘和触控。通过 forge.on 读 controls 和 artwork，forge.set(index,value) 写归一化参数，松手 forge.end(index)，索引从 1 起。无需固定旋钮排布。只提供参数数据，不把装饰图说成实测波形。
+- 用户需要视觉设计时可先用 openreaper_image 生图或编辑素材，指定适合面板的宽高，把 artwork 放入 create，用 forge.on 回传的图片作为全幅背景或局部纹理；文字与控件单独绘制。无生图配置时也能用程序绘图完成独特界面。
 
 ## 可用能力提示
 
@@ -30,7 +39,7 @@ description: Forge 插件设计。用户要做原创乐器、效果器、DSP、�
 
 ## 参数设计
 
-knobs 为 1–8 个命名旋钮，value 为 0–1；引用编号从 1 开始。每个旋钮至少连接一处。可设 accent 为 #RRGGBB。用户指定硬件时可填 cc 0–119 和 channel 1–16（默认 1），REAPER 需启用设备控制消息，映射只响应所选轨道。
+knobs 至少一个，乐器最多 63 个，效果器最多 64 个命名旋钮，value 为 0–1；引用编号从 1 开始。每个旋钮至少连接一处。可设 accent 为 #RRGGBB。用户指定硬件时可填 cc 0–119 和 channel 1–16（默认 1），REAPER 需启用设备控制消息，映射只响应所选轨道。
 
 可用 decay、punch、tone、spread 等参数表达包络、起音、波形和失谐；具体映射由模型按音色决定。stages 顺序串联最多 8 段。每段用 knob 绑定或 amount 固定，min/max 映射范围可反向；同一 knob 能同时推动多段。drive、lowpass、tilt、gain、tremolo、delay 都是可用原语，不代表必须使用。给反馈和电平留余量。
 

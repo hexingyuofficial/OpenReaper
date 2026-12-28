@@ -235,3 +235,18 @@ describe("Studio selection snapshots", () => {
     expect(formatStudioPromptMessage("hello")).toBe("hello");
   });
 });
+
+it("sets one five-retry budget in private Pi and preserves preferences", async () => {
+  const { configureStudioRetries } = await import("../lib/agent-seam/preferences.mjs");
+  const dir = await mkdtemp(path.join(os.tmpdir(), "studio-retries-"));
+  const file = path.join(dir, "settings.json");
+  try {
+    await writeFile(file, JSON.stringify({ language: "en", retry: { enabled: false, provider: { timeoutMs: 12345 } } }));
+    await configureStudioRetries(dir);
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ language: "en",
+      retry: { enabled: true, maxRetries: 5, provider: { maxRetries: 0, timeoutMs: 12345 } } });
+    await writeFile(file, "{");
+    await expect(configureStudioRetries(dir)).rejects.toThrow();
+    expect(await readFile(file, "utf8")).toBe("{");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

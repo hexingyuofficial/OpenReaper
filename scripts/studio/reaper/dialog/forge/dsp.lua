@@ -95,7 +95,9 @@ function M.compile(spec)
   local synthInstrument=spec.instrument and spec.instrument~="808"
   assert(instrument or spec.instrument==nil,"未知乐器。")
   local knobs,stages=spec.knobs,spec.stages or {}
-  assert(#knobs>=1 and #knobs<=8 and #stages<=8,"支持 1–8 个旋钮，最多 8 个处理模块。")
+  assert(#knobs>=1 and #knobs<=(instrument and 63 or 64) and #stages<=8,"乐器最多 63 个旋钮，效果器最多 64 个。")
+  local graph=spec.compiled
+  assert(not spec.graph or graph,"请通过 Forge 编译节点。")
   local code={"desc:Forge / "..M.title(spec.name),"tags:"..(instrument and "instrument synthesizer" or "effect"),
     "in_pin:"..(instrument and "none" or "Left\nin_pin:Right"),"out_pin:Left","out_pin:Right"}
   local init={"@init","smooth=1-exp(-1/(0.006*srate));","bendRate=exp(-1/(0.029*srate));"}
@@ -112,7 +114,17 @@ function M.compile(spec)
     used[index]=true
     return "k"..index
   end
-  if instrument then
+  if graph then
+    for _,file in ipairs(graph.files) do code[#code+1]=file end
+    if instrument then
+      code[#code+1]="slider"..(#knobs+1)..":0<0,128,1>-Audition"
+    end
+    init[#init+1]=graph.init
+    if instrument then init[#init+1]="@block\n"..graph.block:gsub("PREVIEW",tostring(#knobs+1)) end
+    init[#init+1]="@sample"
+    sample[#sample+1]=graph.sample
+    for i=1,#knobs do used[i]=true end
+  elseif instrument then
     local preview=#knobs+1
     code[#code+1]="slider"..preview..":0<0,128,1>-Audition"
     if synthInstrument then

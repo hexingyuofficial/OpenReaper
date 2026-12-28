@@ -5,11 +5,12 @@
  * Stops on Studio Stop (SIGTERM) or when the watched REAPER pid exits.
  */
 
+import { configureStudioRetries } from "./lib/agent-seam/preferences.mjs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { startPiRpcHost } from "./lib/agent-seam/pi-rpc-host.mjs";
 import { buildPiProcessEnv, buildPiStartPlan, resolvePiExecutable } from "./lib/pi.mjs";
 import { installStudioWorkspaceContract } from "./lib/pi/studio-contract.mjs";
@@ -59,6 +60,8 @@ async function main() {
     process.exit(1);
   }
 
+  if (!layout.isolatedFromPersonalPi) throw new Error('Studio requires a private Pi directory');
+  await configureStudioRetries(layout.agentDir);
   const piEnv = buildPiProcessEnv({ env, layout });
   if (installRoot && !env.LAB_ROOT && !env.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR) {
     piEnv.OPENREAPER_INSTALL_ROOT = installRoot;
@@ -66,6 +69,12 @@ async function main() {
     piEnv.OPENREAPER_ARTIFACT_ROOT ||= path.join(installRoot, "session", "artifacts");
     piEnv.OPENREAPER_PROJECT_INDEX_STATE_ROOT ||= path.join(installRoot, "session", "state");
     piEnv.OPENREAPER_LIVE_BRIDGE_OWNER ||= "openreaper-alpha";
+  }
+  if (!env.LAB_ROOT && piEnv.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR) {
+    const session = path.dirname(piEnv.OPENREAPER_LIVE_BRIDGE_TRANSPORT_DIR);
+    const renderRoot = await readFile(path.join(session, "managed-render-root.path"), "utf8")
+      .then(value => value.trim()).catch(() => "");
+    piEnv.OPENREAPER_LIVE_SMOKE_RENDER_ROOT ||= renderRoot || path.join(session, "renders");
   }
   const log = (message) => process.stderr.write(`${message}\n`);
   const piCwd = env.OPENREAPER_STUDIO_PI_CWD?.trim() || plan.cwd;

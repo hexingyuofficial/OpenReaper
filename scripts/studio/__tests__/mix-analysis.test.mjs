@@ -8,6 +8,26 @@ import { findFfmpeg } from "../../../packages/pi-extension-openreaper/media-fram
 import { executeDspAnalysis } from "../../../packages/pi-extension-openreaper/tools.mjs";
 import { setBridgeClientForTests, resetMcpKernelCache } from "../../../packages/pi-extension-openreaper/kernel.mjs";
 
+import { analyzeComparison } from "../../../packages/pi-extension-openreaper/mix-analysis.mjs";
+
+it("renders each MIDI track once and distinguishes quiet output, silence, failure and no items", async () => {
+  const tracks = ["quiet","silent","broken","empty"].map(track_ref => ({ track_ref }));
+  const read = async (id, input, refs) => {
+    if (id.includes("mixer")) return { tracks };
+    if (id.includes("list_items")) return { items: refs.track_ref === "empty" ? [] :
+      [1,2].map(i => ({ position_seconds:0, length_seconds:1, active_take_ref:String(i) })) };
+    return { source_type:"MIDI" };
+  };
+  const render = vi.fn(async ref => {
+    if (ref === "broken") throw Error("bad WAV");
+    return { samples: Float32Array.of(ref === "quiet" ? 0.00001 : 0, 0) };
+  });
+  const { result } = await analyzeComparison({source:"mix", bpm:120, end_seconds:0.1}, read, false, null, render);
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(result.rows.map(row => row.output_state)).toEqual(["audible","silent","unreadable","not_generated"]);
+  expect(result.rows[0].peak_dbfs).toBe(-100);
+});
+
 let dir;
 afterEach(async () => {
   vi.unstubAllEnvs();

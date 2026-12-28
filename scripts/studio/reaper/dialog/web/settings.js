@@ -37,7 +37,7 @@ const messages = {
   '无法打开配置文件。':'Could not open the configuration file.',
 };
 
-export function createSettings({sendLua, escape, levelsFor, getState, syncScroll}) {
+export function createSettings({restartWeb, sendLua, escape, levelsFor, getState, syncScroll}) {
   const menu = $('#menu'), brand = $('#brand'), note = $('#settings-note');
   const model = $('#model-choice'), slider = $('#think-choice'), audio = $('#audio-choice');
   const audioProvider = $('#audio-provider'), imageProvider = $('#image-provider');
@@ -175,7 +175,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     const img = data().image || {};
     imageProvider.value = img.provider || '';
     if (imageProvider.selectedIndex < 0) imageProvider.value = '';
-    $('#image-url').value = (!img.provider && img.baseUrl) || 'https://api.openai.com/v1';
+    $('#image-url').value = (img.provider ? img.custom?.baseUrl : img.baseUrl) || 'https://api.openai.com/v1';
     $('#image-model').value = img.model || 'gpt-image-2';
     $('#image-key').value = '';
     imageCatalog = [];
@@ -183,13 +183,41 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
   function imageSource() {
     const shared = !!imageProvider.value, img = data().image;
     for (const field of ['#image-url','#image-key']) $(field).closest('label').hidden = shared;
-    $('#image-key').placeholder = img?.configured && !img.provider ? t('留空保留现有密钥','Leave blank to keep key') : t('输入生图密钥','Enter image API key');
+    const summary = $('#image-provider-summary');
+    const providers = list(data().providers).filter(p => p.configured && p.api !== 'google-generative-ai');
+    summary.hidden = !providers.length;
+    summary.innerHTML = providers.map(p => {
+      const active = img?.provider === p.id;
+      return `<article class="provider-card">
+        <div class="provider-summary"><strong>${escape(p.id)}</strong>
+          <small class="provider-state ${active?'configured':''}">${active?t('使用中','Active'):t('共用 API 密钥','Shared API key')}</small></div>
+        <div class="provider-url">${escape(p.baseUrl)}</div>
+        <div class="provider-card-bottom"><span>${escape(p.imageModel || t('未设置生图模型','No image model'))}</span>
+          <span><button type="button" data-image-select="${escape(p.id)}">${active?t('编辑','Edit'):t('选择','Select')}</button></span></div>
+        </article>`;
+    }).join('');
+    $('#image-key').placeholder = (img?.custom || (img?.configured && !img.provider)) ? t('留空保留现有密钥','Leave blank to keep key') : t('输入生图密钥','Enter image API key');
     $('#image-clear').hidden = !img?.configured;
     $('#image-list').closest('label').hidden = !imageCatalog.length;
     $('#image-list').replaceChildren(new Option(t('选择模型或手动输入 ID','Choose a model or type an ID'),''),
       ...imageCatalog.map(id => new Option(id,id)));
   }
-  imageProvider.onchange = () => { $('#image-key').value=''; imageCatalog=[]; imageSource(); };
+  imageProvider.onchange = () => {
+    const img = data().image;
+    const provider = list(data().providers).find(p => p.id === imageProvider.value);
+    const custom = img?.provider ? img.custom : img;
+    $('#image-model').value = (provider ? provider.imageModel : custom?.model) || 'gpt-image-2';
+    $('#image-key').value='';
+    imageCatalog=[];
+    imageSource();
+  };
+  $('#image-provider-summary').onclick = e => {
+    const button = e.target.closest('[data-image-select]');
+    if (!button) return;
+    imageProvider.value = button.dataset.imageSelect;
+    imageProvider.onchange();
+    $('#image-model').focus();
+  };
   $('#image-url').oninput = $('#image-key').oninput = () => { imageCatalog=[]; imageSource(); };
   $('#image-list').onchange = e => { if (e.target.value) $('#image-model').value = e.target.value; };
 
@@ -319,7 +347,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     else send('image-catalog',imageCredentials());
   };
   $('#image-clear').onclick = () => {
-    if (confirm(t('清除本机生图配置和密钥？已生成的图片将保留。','Clear image settings and key? Existing images will be kept.')))
+    if (confirm(t('清除所有提供商的生图设置和独立生图密钥？已生成的图片将保留。','Clear all image settings and the custom image key? Existing images will be kept.')))
       send('image-save',{clear:true});
   };
   $('#settings-save').onclick = () => {
@@ -337,6 +365,7 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     }
   };
   $('#restart').onclick = () => send('restart');
+  $('#restart-web').onclick = () => restartWeb();
   $('#shortcut').onclick = () => sendLua('shortcut');
   $('#forge').onclick = () => { sendLua('forge');menu.close(); };
   function footer() {
@@ -348,11 +377,13 @@ export function createSettings({sendLua, escape, levelsFor, getState, syncScroll
     $('#settings-save').disabled = pending || !getState().settingsData || (page()==='chat' && !selected());
     $('#restart').hidden = tab!=='agent' && !(providerPage && needsRestart && !editor);
     $('#restart').disabled = pending;
+    $('#restart-web').hidden = tab!=='agent';
+    $('#restart-web').disabled = pending;
     for (const el of menu.querySelectorAll('#provider-editor, #image-model-settings')) el.inert = pending;
     for (const el of menu.querySelectorAll('#provider-add, #audio-add, [data-provider-edit], [data-provider-delete]')) el.disabled = pending;
     note.textContent = pending ? t('正在同步…','Syncing…') : t(notice,messages[notice] || notice);
     note.classList.toggle('error',failed);
-    $('.setting-actions').hidden = $('#settings-save').hidden && $('#restart').hidden && !note.textContent;
+    $('.setting-actions').hidden = $('#settings-save').hidden && $('#restart').hidden && $('#restart-web').hidden && !note.textContent;
   }
   async function send(action,payload={}) {
     if (locked()) return;
