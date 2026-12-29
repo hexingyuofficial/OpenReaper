@@ -107,6 +107,9 @@ local function snapshot(state)
 end
 
 function M.start()
+  -- A deliberate close survives REAPER's startup hook. The user can still
+  -- reopen the panel with its assigned action/shortcut.
+  if reaper.GetExtState("OpenReaper.Studio","web-user-closed")=="1" then return end
   local root={config=dofile(dir.."/runtime_config.lua").read_face_config()}
   local state=chats.current(root)
   OpenReaperStudioDialog=state
@@ -124,7 +127,11 @@ function M.start()
   local nextForgeFocus=0
   local function loop()
     if not id then reaper.defer(loop); return end
-    if not reaper.ReaWeb_IsOpen(id) then OpenReaperStudioDialog=nil; return end
+    if not reaper.ReaWeb_IsOpen(id) then
+      reaper.SetExtState("OpenReaper.Studio","web-user-closed","1",true)
+      OpenReaperStudioDialog=nil
+      return
+    end
     state=chats.current(root)
     local now=reaper.time_precise()
     if now>=nextForgeFocus then
@@ -272,7 +279,10 @@ function M.start()
             local _,err=context.add_file(state,path)
             state.status=err or ""
           end
-        elseif p.action=="close" then reaper.ReaWeb_Close(id); return end
+        elseif p.action=="close" then
+          reaper.SetExtState("OpenReaper.Studio","web-user-closed","1",true)
+          reaper.ReaWeb_Close(id); return
+        end
       end
       state=chats.current(root)
       context.follow(state)

@@ -9,7 +9,8 @@ editMenu.setAttribute('role','menu');
 editMenu.innerHTML = '<button type="button" role="menuitem" data-edit="cut">剪切 <kbd>⌘X</kbd></button>'+
   '<button type="button" role="menuitem" data-edit="copy">复制 <kbd>⌘C</kbd></button>'+
   '<button type="button" role="menuitem" data-edit="paste">粘贴 <kbd>⌘V</kbd></button>'+
-  '<button type="button" role="menuitem" data-edit="select-all">全选 <kbd>⌘A</kbd></button>';
+  '<button type="button" role="menuitem" data-edit="select-all">全选 <kbd>⌘A</kbd></button>'+
+  '<button type="button" role="menuitem" data-edit="undo">撤销 <kbd>⌘Z</kbd></button>';
 document.body.append(editMenu);
 function setKeyboardCapture(enabled) {
   try {
@@ -507,6 +508,21 @@ async function writeClipboard(value) {
   }
   catch { $('#notice').textContent = '无法写入剪贴板。'; return false; }
 }
+function replaceControlSelection(control, value) {
+  const start=control.selectionStart, end=control.selectionEnd;
+  if (start == null || end == null) return false;
+  control.setRangeText(value,start,end,'end');
+  control.dispatchEvent(new Event('input',{bubbles:true}));
+  return true;
+}
+function editUndo(control, redo=false) {
+  if (!control) return false;
+  // Let the platform undo manager handle native WebKit text editing. REAPER's
+  // global undo stack is deliberately never called from this shortcut.
+  control.focus({preventScroll:true});
+  try { document.execCommand(redo ? 'redo' : 'undo'); return true; }
+  catch { return false; }
+}
 async function pasteClipboard(control) {
   if (!control) return false;
   try {
@@ -549,6 +565,7 @@ editMenu.addEventListener('click',async event=>{
   if (!action) return;
   hideEditMenu();
   if (action==='paste') { await pasteClipboard(control); return; }
+  if (action==='undo') { editUndo(control); return; }
   if (action==='select-all') {
     if (control) { control.focus({preventScroll:true}); control.select(); }
     else { const selection=window.getSelection(); const range=document.createRange(); range.selectNodeContents(chat); selection.removeAllRanges(); selection.addRange(range); }
@@ -578,6 +595,10 @@ document.addEventListener('keydown',event=>{
     }
     return;
   }
+  if (key==='z' && control) {
+    event.preventDefault(); event.stopImmediatePropagation(); setKeyboardCapture(true); hideEditMenu();
+    editUndo(control,event.shiftKey); return;
+  }
   if (key==='v' && control) {
     event.preventDefault(); event.stopImmediatePropagation(); setKeyboardCapture(true); hideEditMenu(); void pasteClipboard(control); return;
   }
@@ -587,8 +608,7 @@ document.addEventListener('keydown',event=>{
     event.preventDefault(); event.stopImmediatePropagation(); setKeyboardCapture(true); hideEditMenu();
     void writeClipboard(value).then(ok=>{
       if (ok && key==='x' && control) {
-        control.setRangeText('',control.selectionStart,control.selectionEnd,'end');
-        control.dispatchEvent(new Event('input',{bubbles:true}));
+        replaceControlSelection(control,'');
       }
     });
   }
