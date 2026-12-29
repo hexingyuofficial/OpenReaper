@@ -200,7 +200,13 @@
             </select></label>
             <label class="setting"><span data-en="API key">API 密钥</span><input id="provider-key" type="password" autocomplete="new-password"></label>
             <div class="provider-model-head"><strong data-en="Models">模型</strong><button id="provider-fetch" data-en="Fetch models">获取可用模型</button></div>
-            <label class="setting"><span data-en="Catalog">模型目录</span><select id="provider-catalog"></select></label>
+            <dialog id="provider-catalog-dialog" class="catalog-dialog" aria-labelledby="provider-catalog-title">
+              <div class="catalog-dialog-head"><h3 id="provider-catalog-title">选择要添加的模型</h3><button id="provider-catalog-close" type="button" aria-label="关闭">×</button></div>
+              <p class="muted">以下是模型提供商的可用模型，勾选要添加的模型。</p>
+              <div class="catalog-toolbar"><input id="provider-catalog-search" autofocus aria-label="搜索模型" type="search" placeholder="搜索模型"><button id="provider-catalog-all" type="button">全选</button></div>
+              <div id="provider-catalog-options" class="catalog-options"></div>
+              <div class="provider-actions"><button id="provider-catalog-cancel" type="button">取消</button><button id="provider-catalog-add" class="primary" type="button">添加所选</button></div>
+            </dialog>
             <div id="provider-models"></div>
             <button id="provider-model-add" class="link" data-en="+ Add model manually">＋ 手动添加模型</button>
             <div class="provider-actions">

@@ -245,11 +245,73 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
         </div></article>`;
     }).join('') || '<p class="provider-empty">'+t('还没有 API 提供商','No API providers yet')+'</p>';
   }
-  function drawCatalog() {
-    $('#provider-catalog').replaceChildren(new Option(catalog.length ? t('选择模型加入清单…','Select a model to add…') : t('先获取模型目录','Fetch models first'),''),
-      ...catalog.map(id => new Option(id,id)));
-    $('#provider-catalog').disabled = !catalog.length;
+  const dialog = $('#provider-catalog-dialog');
+  const search = $('#provider-catalog-search');
+  const options = $('#provider-catalog-options');
+  const selectAll = $('#provider-catalog-all');
+  const addSelected = $('#provider-catalog-add');
+  function visibleChoices() {
+    return [...options.querySelectorAll('label:not([hidden]) input:enabled')];
   }
+  function updateCatalogButtons() {
+    const visible = visibleChoices();
+    const count = options.querySelectorAll('input:enabled:checked').length;
+    selectAll.disabled = !visible.length;
+    selectAll.textContent = visible.length && visible.every(el => el.checked) ? t('取消全选','Deselect all') : t('全选','Select all');
+    addSelected.disabled = !count;
+    addSelected.textContent = t('添加所选','Add selected') + (count ? ' ('+count+')' : '');
+  }
+  function openCatalogDialog() {
+    const existing = new Set(readModels().map(m => m.id));
+    search.value = '';
+    search.placeholder = t('搜索模型','Search models');
+    search.setAttribute('aria-label',search.placeholder);
+    $('#provider-catalog-title').textContent = t('选择要添加的模型','Choose models to add');
+    dialog.querySelector('p').textContent = t('勾选要添加的模型。已添加的模型会保留。','Select models to add. Existing models will be kept.');
+    $('#provider-catalog-cancel').textContent = t('取消','Cancel');
+    $('#provider-catalog-close').setAttribute('aria-label',t('关闭','Close'));
+    options.replaceChildren(...[...new Set(catalog)].map(id => {
+      const label = document.createElement('label');
+      label.className = 'catalog-option';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = id;
+      input.disabled = input.checked = existing.has(id);
+      label.append(input, document.createTextNode(id + (input.disabled ? t(' · 已添加',' · Added') : '')));
+      return label;
+    }));
+    const empty = document.createElement('small');
+    empty.textContent = t('没有匹配的模型','No matching models');
+    options.append(empty);
+    search.oninput = () => {
+      const query = search.value.trim().toLowerCase();
+      for (const input of options.querySelectorAll('input')) {
+        input.parentElement.hidden = !input.value.toLowerCase().includes(query);
+      }
+      empty.hidden = !!options.querySelector('label:not([hidden])');
+      updateCatalogButtons();
+    };
+    search.oninput();
+    if (!dialog.open) dialog.showModal();
+    options.scrollTop = 0;
+    search.focus();
+  }
+  $('#provider-catalog-close').onclick = $('#provider-catalog-cancel').onclick = () => dialog.close();
+  options.onchange = updateCatalogButtons;
+  selectAll.onclick = () => {
+    const visible = visibleChoices();
+    const checked = !visible.every(el => el.checked);
+    for (const input of visible) input.checked = checked;
+    updateCatalogButtons();
+  };
+  addSelected.onclick = () => {
+    for (const {value:id} of options.querySelectorAll('input:enabled:checked')) {
+      addRow({id,name:id,reasoning:/gpt-[456]|astra/i.test(id),vision:/gpt-[456]|astra|gemini/i.test(id)});
+    }
+    dialog.close();
+    notice = t('已添加到清单，请保存提供商。','Models added. Save the provider to apply.');
+    footer();
+  };
   function addRow(m={}) {
     const row = document.createElement('div');
     row.className='provider-model';
@@ -287,21 +349,10 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     $('#provider-id').disabled = $('#provider-url').disabled = !!p;
     $('#provider-api').value = p?.api || 'openai-completions';
     for (const m of list(p?.models)) addRow(m);
-    drawCatalog();
     navigate('model','providers');
     $('#provider-editor input:not(:disabled)').focus();
   }
-  $('#provider-catalog').onchange = e => {
-    const id = e.target.value;
-    e.target.value = '';
-    if (id && !readModels().some(m => m.id === id)) {
-      addRow({id,name:id,reasoning:/gpt-[456]|astra/i.test(id),vision:/gpt-[456]|astra|gemini/i.test(id)});
-    }
-  };
   $('#provider-model-add').onclick = () => addRow().querySelector('input').focus();
-  for (const field of ['#provider-id','#provider-url','#provider-key','#provider-api']) {
-    $(field).oninput = () => { catalog=[]; drawCatalog(); };
-  }
   $('#provider-cancel').onclick = () => {
     clearEditor();
     navigate('model',fromAudio?'audio':'providers');
@@ -413,8 +464,7 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
       const rows = readModels();
       $('#provider-models').replaceChildren();
       rows.forEach(addRow);
-      drawCatalog();
-    }
+      }
     showProviders();
     showPresets();
     footer();
@@ -503,7 +553,7 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
         if (action === 'image') { resetImage(); imageSource(); }
         if (action === 'catalog' || action === 'image_catalog') {
           if (sent?.page === 'image') { imageCatalog=list(next.settingsCatalog); imageSource(); }
-          else { catalog=list(next.settingsCatalog); drawCatalog(); }
+          else if (sent?.page === "providers" && editor) { catalog=list(next.settingsCatalog); footer(); openCatalogDialog(); }
         }
         if (action === 'provider' || action === 'remove_provider') {
           clearEditor();

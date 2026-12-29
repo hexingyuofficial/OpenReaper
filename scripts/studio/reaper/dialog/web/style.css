@@ -510,3 +510,22 @@ input { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+#provider-catalog-dialog[open] { display:flex; flex-direction:column; width:min(440px,calc(100vw - 24px)); max-height:min(620px,calc(100vh - 24px)); padding:22px; border-radius:24px; }
+.catalog-dialog .provider-actions { justify-content:flex-end; flex-shrink:0; }
+.catalog-dialog .provider-actions button { border:1px solid var(--line); padding:9px 14px; border-radius:14px; }
+.catalog-option[hidden] { display:none; }
+.catalog-option { overflow-wrap:anywhere; font-family:ui-monospace,monospace; cursor:pointer; }
+.catalog-option input { flex:none; }
+.catalog-option:has(:disabled) { opacity:.55; cursor:default; }
+.catalog-dialog button:disabled { opacity:.45; }
+.catalog-dialog .catalog-options { min-height:48px; border:0; }
+.catalog-dialog::backdrop { background:#0008; }
+.catalog-dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.catalog-dialog-head h3 { margin:0; font-size:20px; }
+.catalog-dialog-head button { width:34px; height:34px; border-radius:50%; font-size:24px; }
+.catalog-toolbar { display:flex; align-items:center; gap:12px; margin:16px 0 10px; }
+.catalog-toolbar input { flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--wash); color:var(--ink); }
+.catalog-options { display:grid; gap:2px; max-height:420px; overflow:auto; padding:4px; border:1px solid var(--line); border-radius:12px; }
+.catalog-option { display:flex; align-items:center; gap:12px; padding:9px 10px; border-radius:9px; font-size:14px; }
+.catalog-option:hover { background:var(--wash); }
+.catalog-option input { width:18px; height:18px; }

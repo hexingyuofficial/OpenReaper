@@ -790,7 +790,8 @@ function drawComposerSettings() {
   $('.thinking-field span').textContent = localized('思考强度','Reasoning effort');
   $('#model-popover-cancel').textContent = localized('取消','Cancel');
   $('#model-popover-save').textContent = localized('保存','Save');
-  $('#model-label').textContent = name;
+  modelTrigger.title = selected ? name + ' · ' + selected.provider : name;
+  $('#model-label').textContent = selected && list(data.models).some(m => m.provider !== selected.provider && (m.name || m.id) === name) ? modelTrigger.title : name;
   $('#composer-think-label').textContent = level;
   $('#model-picker-label').textContent = name;
 }
@@ -885,14 +886,13 @@ modelPicker.onclick = event => {
 composerModelList.onclick = event => {
   const button = event.target.closest('[data-model-index]');
   if (!button) return;
-  composerModel.selectedIndex = Number(button.dataset.modelIndex);
-  const selected = selectedModel(state?.settingsData, composerModel);
-  composerDraft = {...composerDraft, provider:selected?.provider, model:selected?.id};
-  updateComposerLevels(composerDraft.level || 'off');
-  renderComposerModelList();
-  modelListPopover.hidden = true;
-  modelPopover.hidden = false;
-  modelPicker.setAttribute('aria-expanded','false');
+  const index = Number(button.dataset.modelIndex);
+  const selected = list(state?.settingsData?.models)[index];
+  if (!selected) return;
+  composerModel.selectedIndex = index;
+  event.stopPropagation();
+  updateComposerLevels(composerLevels[composerSlider.value] || 'off');
+  saveComposerModel();
 };
 composerModel.onchange = () => updateComposerLevels(composerLevels[composerSlider.value] || 'off');
 composerSlider.oninput = () => {
@@ -900,13 +900,22 @@ composerSlider.oninput = () => {
   composerSlider.setAttribute('aria-valuetext',label);
   composerSlider.title = label;
 };
-$('#model-popover-save').onclick = () => {
+$('#model-popover-save').onclick = saveComposerModel;
+async function saveComposerModel() {
   const data = state?.settingsData || {};
   const selected = selectedModel(data, composerModel);
   if (!selected) return;
-  sendLua('settings-save',{provider:selected.provider,model:selected.id,level:composerLevels[composerSlider.value] || 'off'});
-  closeModelPopover();
-};
+  if (state.settingsBusy) {
+    $('#notice').textContent = localized('设置正在更新，请稍后再选。','Settings are updating. Try again shortly.');
+    return;
+  }
+  try {
+    await sendLua('settings-save',{provider:selected.provider,model:selected.id,level:composerLevels[composerSlider.value] || 'off'});
+    closeModelPopover();
+  } catch {
+    $('#notice').textContent = localized('模型切换失败，请重试。','Could not switch models. Try again.');
+  }
+}
 $('#model-popover-cancel').onclick = closeModelPopover;
 $('#model-popover-reset').onclick = () => {
   const data = state?.settingsData || {};
