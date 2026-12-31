@@ -1,0 +1,33 @@
+{
+  "name": "@openreaper/pi-extension",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Native OpenReaper tools for private Studio Pi. File-queue Bridge, not MCP stdio.",
+  "type": "module",
+  "main": "./openreaper-extension.mjs",
+  "exports": {
+    ".": "./openreaper-extension.mjs"
+  },
+  "files": [
+    "openreaper-extension.mjs",
+    "action-list.mjs",
+    "forge-image.mjs",
+    "forge-graph.mjs",
+    "tools.mjs",
+    "kernel.mjs",
+    "practical-kernel.mjs",
+    "model-protocol.mjs",
+    "listen.mjs",
+    "dsp-analysis.mjs",
+    "mix-analysis.mjs",
+    "video-analysis.mjs",
+    "computer-use.mjs",
+    "media-frames.mjs",
+    "web-extension.mjs",
+    "vendor/pi-lite-web",
+    "index.ts"
+  ],
+  "dependencies": {
+    "agent-desktop": "1.4.1"
+  }
+}

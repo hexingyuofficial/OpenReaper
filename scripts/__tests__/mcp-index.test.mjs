@@ -11,46 +11,23 @@ async function readRepoFile(relPath) {
 }
 
 describe("MCP server public tool wiring", () => {
-  it("still exposes exactly the five public MCP tools", async () => {
+  it("hands the public MCP entry point to the practical core", async () => {
     const index = await readRepoFile("packages/mcp-server/src/index.ts");
-    const toolNames = Array.from(index.matchAll(/server\.tool\(\s*\n\s*"([^"]+)"/g))
-      .map((match) => match[1]);
-
-    expect(toolNames).toEqual([
-      "ping",
-      "get_state",
-      "list_templates",
-      "list_recipes",
-      "call_template",
-    ]);
+    expect(index).toMatch(/openreaper-mcp-stdio\.mjs/);
+    expect(index).toMatch(/spawn\(process\.execPath/);
+    expect(index).toMatch(/OPENREAPER_CORE_ROOT/);
   });
 
-  it("describes recipe contract v1 without implying server-side execution", async () => {
+  it("does not duplicate a second legacy tool registry", async () => {
     const index = await readRepoFile("packages/mcp-server/src/index.ts");
-
-    const listRecipesStart = index.indexOf('server.tool(\n    "list_recipes"');
-    expect(listRecipesStart).toBeGreaterThan(0);
-    const listRecipesBlock = index.slice(listRecipesStart);
-
-    expect(listRecipesBlock).toMatch(/contract_version:1 recipes expose metadata/);
-    expect(listRecipesBlock).toMatch(/legacy recipes stay passthrough/);
-    expect(listRecipesBlock).toMatch(/NOT server-executed/);
+    expect(index).not.toMatch(/registerEnabledTemplates/);
+    expect(index).not.toMatch(/streetlight-mcp/);
   });
 
-  it("exposes and forwards Slice 14 call_template idempotency_key", async () => {
+  it("keeps the practical core as the single call_template owner", async () => {
     const index = await readRepoFile("packages/mcp-server/src/index.ts");
-
-    const callTemplateStart = index.indexOf('server.tool(\n    "call_template"');
-    expect(callTemplateStart).toBeGreaterThan(0);
-    const callTemplateBlock = index.slice(callTemplateStart);
-
-    expect(callTemplateBlock).toMatch(/idempotency_key: z\s*\n\s*\.string\(\)\s*\n\s*\.min\(1\)\s*\n\s*\.max\(128\)/);
-    expect(callTemplateBlock).toMatch(/\.regex\(\/\^\[\\x20-\\x7e\]\+\$\/,\s*"ASCII printable only, no control bytes"\)/);
-    expect(callTemplateBlock).toMatch(/async \(\{ name, params, idempotency_key \}\)/);
-    expect(callTemplateBlock).toMatch(/callTemplate\(client, registry, \{\s*name,\s*params,\s*idempotency_key,\s*\}\)/s);
-    expect(callTemplateBlock).toMatch(/logical mutation or render/);
-    expect(callTemplateBlock).not.toMatch(/render_region is a carve-out and ignores the key/);
-    expect(callTemplateBlock).toMatch(/docs\/TEMPLATE_SPEC\.md § Idempotency/);
-    expect(callTemplateBlock).toMatch(/BRIDGE_NOT_RUNNING without an idempotency_key/);
+    expect(index).toMatch(/stdio surface/);
+    expect(index).toMatch(/complete stdio surface/);
+    expect(index).toMatch(/openreaper-mcp-stdio/);
   });
 });

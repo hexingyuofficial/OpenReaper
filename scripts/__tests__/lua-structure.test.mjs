@@ -57,6 +57,45 @@ function jsMakeLastResult(entityBuckets) {
 }
 
 describe("Lua bridge structure", () => {
+  it("ships only the WebView Studio face", async () => {
+    const entry = await readRepoFile("scripts/studio/reaper/openreaper_studio_dialog.lua");
+    expect(entry).toMatch(/ReaWeb_OpenEx/);
+    expect(entry).toMatch(/dialog\/web\.lua/);
+    expect(entry).not.toMatch(/dialog\/bootstrap\.lua/);
+    expect(entry).not.toMatch(/ReaImGui/);
+  });
+
+  it("syncs the Studio project id used by scoped Bridge reads", async () => {
+    const [conversations, bridge] = await Promise.all([
+      readRepoFile("scripts/studio/reaper/dialog/conversations.lua"),
+      readRepoFile("reaper/streetlight_bridge.lua"),
+    ]);
+
+    expect(conversations).toMatch(
+      /SetExtState\(section,\s*"project:"\s*\.\.\s*tostring\(project\),\s*project_id,\s*false\)/,
+    );
+    expect(conversations.indexOf('tostring(project), project_id, false')).toBeLessThan(
+      conversations.indexOf("function M.scope(tab)"),
+    );
+    expect(conversations).toMatch(/SetExtState\(section, global_key, payload, true\)/);
+    expect(conversations).toMatch(/return \{ project = tab\.book\.project_id, name = tab\.book\.name, thread = tab\.thread, turn = guid\(\) \}/);
+    expect(bridge).toMatch(/local bound = reaper\.GetExtState\("OpenReaper\.Studio", "project:" \.\. tostring\(active\)\)/);
+    expect(bridge).toMatch(/if bound ~= cmd\.studio_project then/);
+    expect(bridge).toMatch(/请在 Studio 面板确认这项编辑/);
+  });
+
+  it("applies selected-item pitch through the active take with one undo", async () => {
+    const edit = await readRepoFile("scripts/studio/reaper/dialog/selection_edit.lua");
+    expect(edit).toMatch(/item_pitch\s*=\s*\{\s*"item",\s*"D_PITCH"/);
+    expect(edit).toMatch(/GetActiveTake\(obj\)/);
+    expect(edit).toMatch(/GetMediaItemTakeInfo_Value\(take,field\)/);
+    expect(edit).toMatch(/SetMediaItemTakeInfo_Value\(v\.take,field,v\.new\)/);
+    expect(edit).toMatch(/Undo_EndBlock2\(project,"OpenReaper · "\.\.plan\.label,track and 1 or 4\)/);
+    expect(edit).toMatch(/project~=plan\.project/);
+    expect(edit).toMatch(/get\(obj,"D_POSITION"\)~=t\.position/);
+    expect(edit).not.toMatch(/GetProjectStateChangeCount\(project\)~=plan\.revision/);
+  });
+
   it("keeps entity buckets in the manifest instead of hard-coding the dispatcher", async () => {
     const [manifest, bridge] = await Promise.all([
       readRepoFile("reaper/packs/core/manifest.lua"),

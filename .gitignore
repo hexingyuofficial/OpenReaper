@@ -24,11 +24,29 @@ reaper/*
 !reaper/streetlight_bridge.lua
 !reaper/packs/
 !reaper/packs/**
+!reaper/bridge/
+!reaper/bridge/**
 !reaper/.gitkeep
 # Re-ignore Finder metadata that `!reaper/packs/**` would otherwise re-include.
 reaper/**/.DS_Store
+
+# Vendored OpenReaper core is synced from the separate core checkout.
+!vendor/
+!vendor/openreaper-core/
+!vendor/openreaper-core/**
 
 # REAPER artifacts wherever they appear
 *.RPP
 *.rpp-bak
 *.reapeaks
+
+# Local Studio experiments and credentials
+__pycache__/
+*.pyc
+.openreaper/
+*.rk
+apikey.txt
+OpenReaper Lab.app/
+
+# Finder metadata is not part of the Core snapshot.
+vendor/**/.DS_Store

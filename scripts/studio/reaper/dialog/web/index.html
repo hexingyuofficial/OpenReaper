@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenReaper Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header>
+      <button id="brand" title="设置" aria-label="OpenReaper · 设置" aria-haspopup="dialog" aria-controls="menu" aria-expanded="false">
+        <!-- Eight columns per glyph. One extra row gives the title its arcade shadow. -->
+        <svg class="wordmark" viewBox="0 0 89 10" shape-rendering="crispEdges" aria-hidden="true">
+          <title>OpenReaper</title>
+          <defs>
+          <path id="pixel-O" d="M1 0h6v1H1ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM6 4h2v1H6ZM0 5h2v1H0ZM6 5h2v1H6ZM0 6h2v1H0ZM6 6h2v1H6ZM0 7h8v1H0ZM1 8h6v1H1Z"/>
+          <path id="pixel-P" d="M0 0h7v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h8v1H0ZM0 5h7v1H0ZM0 6h2v1H0ZM0 7h2v1H0ZM0 8h2v1H0Z"/>
+          <path id="pixel-E" d="M0 0h8v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM0 3h7v1H0ZM0 4h7v1H0ZM0 5h2v1H0ZM0 6h2v1H0ZM0 7h8v1H0ZM0 8h8v1H0Z"/>
+          <path id="pixel-N" d="M0 0h2v1H0ZM6 0h2v1H6ZM0 1h3v1H0ZM6 1h2v1H6ZM0 2h4v1H0ZM6 2h2v1H6ZM0 3h5v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM3 4h5v1H3ZM0 5h2v1H0ZM4 5h4v1H4ZM0 6h2v1H0ZM5 6h3v1H5ZM0 7h2v1H0ZM6 7h2v1H6ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+          <path id="pixel-R" d="M0 0h7v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h7v1H0ZM0 5h6v1H0ZM0 6h2v1H0ZM4 6h3v1H4ZM0 7h2v1H0ZM5 7h3v1H5ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+          <path id="pixel-A" d="M2 0h4v1H2ZM1 1h6v1H1ZM0 2h3v1H0ZM5 2h3v1H5ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM6 4h2v1H6ZM0 5h8v1H0ZM0 6h8v1H0ZM0 7h2v1H0ZM6 7h2v1H6ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+            <g id="letters">
+            <use href="#pixel-O" x="0"/>
+            <use href="#pixel-P" x="9"/>
+            <use href="#pixel-E" x="18"/>
+            <use href="#pixel-N" x="27"/>
+            <use href="#pixel-R" x="36"/>
+            <use href="#pixel-E" x="45"/>
+            <use href="#pixel-A" x="54"/>
+            <use href="#pixel-P" x="63"/>
+            <use href="#pixel-E" x="72"/>
+            <use href="#pixel-R" x="81"/>
+            </g>
+          </defs>
+          <use href="#letters" y="1" fill="var(--edge)"/>
+          <use href="#letters" class="wordmark-face" fill="currentColor"/>
+        </svg>
+      </button>
+    </header>
+    <div class="tabs-shell">
+      <button class="tabs-scroll" type="button" data-scroll="-1" aria-label="向左滚动会话" title="向左滚动">‹</button>
+      <nav id="tabs-main" class="tabs" aria-label="最近会话"></nav>
+      <button class="tabs-scroll" type="button" data-scroll="1" aria-label="向右滚动会话" title="向右滚动">›</button>
+      <button id="export" type="button" title="导出当前会话" aria-label="导出当前会话" disabled></button>
+    </div>
+    <section id="chat" aria-label="对话记录" tabindex="0"></section>
+    <div class="dock">
+      <button id="latest" class="round" aria-label="回到最新" title="回到最新" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+      </button>
+      <div id="activity" role="status" aria-live="polite" hidden><span class="activity-icon" aria-hidden="true">✳</span><span>Cooking</span><span class="cook-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div id="notice" role="status"></div>
+      <div id="queue" aria-live="polite" hidden></div>
+      <div id="queue-editor" hidden>
+        <textarea aria-label="编辑排队消息" rows="2"></textarea>
+        <button type="button" data-queue-cancel>取消</button>
+        <button type="button" data-queue-save>保存</button>
+      </div>
+      <div id="attach-menu" hidden>
+        <div class="popover-title">添加</div>
+        <button data-kind="file">添加本机文件</button>
+        <button data-kind="region">引用播放位置所在区域</button>
+        <button data-kind="marker">引用最近的标记</button>
+        <button data-kind="restore">恢复选区引用</button>
+      </div>
+      <footer class="composer">
+        <div id="chips"></div>
+        <div class="row">
+          <button id="add" class="round" aria-expanded="false" aria-controls="attach-menu" title="添加文件" aria-label="添加文件">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+          </button>
+          <button id="permission-trigger" class="composer-choice" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="permission-popover">
+            <span class="choice-label" id="permission-label">完全访问</span>
+          </button>
+          <textarea id="input" rows="1" placeholder="跟 OpenReaper 说…" aria-label="消息" autocomplete="off"></textarea>
+          <div class="model-control">
+            <button id="model-trigger" class="composer-choice model-trigger" type="button" aria-label="当前模型设置" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">
+              <span class="choice-label" id="model-label">选择模型</span><span class="choice-think" id="composer-think-label"></span>
+            </button>
+            <button id="model-menu-trigger" class="model-menu-trigger" type="button" aria-label="打开模型菜单" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-popover">›</button>
+          </div>
+          <button id="send" class="round" title="发送" aria-label="发送" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19V5m-6 6 6-6 6 6"/>
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+          </button>
+        </div>
+      </footer>
+      <div id="permission-popover" class="composer-popover permission-popover" hidden role="menu" aria-label="访问权限">
+        <div class="popover-title">访问权限</div>
+        <button type="button" data-mode="full" role="menuitemradio"><strong>完全访问</strong><small>允许执行命令和读写本机文件</small></button>
+        <button type="button" data-mode="workspace" role="menuitemradio"><strong>工作区内修改</strong><small>允许操作工程和工作区文件，禁用 Shell</small></button>
+        <button type="button" data-mode="ask" role="menuitemradio"><strong>更改前询问</strong><small>更改与命令在对话内确认</small></button>
+      </div>
+      <div id="model-popover" class="composer-popover model-popover" hidden role="dialog" aria-label="模型与思考强度">
+        <div class="model-popover-head">
+          <button id="model-popover-reset" type="button" title="恢复当前设置" aria-label="恢复当前设置">↻</button>
+        </div>
+        <button id="model-picker" class="model-picker" type="button" aria-haspopup="menu" aria-expanded="false"><span id="model-picker-label">选择模型</span><span aria-hidden="true">›</span></button>
+        <select id="composer-model-choice" hidden aria-hidden="true"></select>
+        <label class="popover-field thinking-field"><span>思考强度</span><input type="range" id="composer-think-choice" min="0" step="1"></label>
+        <div class="popover-actions"><button id="model-popover-cancel" type="button">取消</button><button id="model-popover-save" class="primary" type="button">保存</button></div>
+      </div>
+      <div id="model-list-popover" class="composer-popover model-list-popover" hidden role="menu" aria-label="选择模型">
+        <div class="popover-title">选择模型</div>
+        <div id="composer-model-list"></div>
+      </div>
+    </div>
+  </main>
+  <dialog id="menu" aria-label="OpenReaper 设置">
+    <div class="menu-head">
+      <h2>OpenReaper</h2>
+      <button id="menu-close" aria-label="关闭设置" data-label-en="Close settings">×</button>
+    </div>
+    <nav class="settings-tabs" role="tablist" aria-label="设置类别" data-label-en="Settings">
+      <button role="tab" data-settings-tab="general" data-en="General">通用</button>
+      <button role="tab" data-settings-tab="model" data-en="Models">模型</button>
+      <button role="tab" data-settings-tab="agent" data-en="Agent presets">Agent 预设</button>
+      <button role="tab" data-settings-tab="forge">Forge</button>
+    </nav>
+    <div class="settings-body">
+      <section id="general-settings" role="tabpanel">
+        <label class="preference">
+          <span><strong data-en="Permissions">权限</strong><small id="permission-help"></small></span>
+          <select id="permission-choice">
+            <option value="ask" data-en="Ask first">更改前询问</option>
+            <option value="workspace" data-en="Workspace only">工作区内修改</option>
+            <option value="full" data-en="Full access">完全访问</option>
+          </select>
+        </label>
+        <label class="preference">
+          <span><strong data-en="Language">语言</strong><small data-en="Settings and model controls">设置和模型菜单的显示语言</small></span>
+          <select id="language"><option value="zh-CN">简体中文</option><option value="en">English</option></select>
+        </label>
+        <label class="preference">
+          <span><strong data-en="Font size">字体大小</strong><small data-en="Chat messages only">仅影响会话内容</small></span>
+          <select id="chat-font-size"></select>
+        </label>
+        <label class="preference">
+          <span><strong data-en="Send while busy">繁忙时发送</strong><small id="busy-help"></small></span>
+          <select id="busy-mode">
+            <option value="queue" data-en="Queue">排队发送</option>
+            <option value="interrupt" data-en="Interrupt and send">打断并发送</option>
+          </select>
+        </label>
+        <div class="preference" id="shortcut-setting" hidden>
+          <span><strong data-en="Quick open">快捷打开</strong><small data-en="Open or focus Studio in REAPER">在 REAPER 中打开或聚焦面板</small></span>
+          <button id="shortcut" class="secondary"></button>
+        </div>
+        <div class="preference" id="archive-setting">
+          <span><strong id="archive-label" data-en="Archived chats">会话归档</strong><small id="archive-count"></small></span>
+          <button id="archive-toggle" class="secondary" aria-controls="archives" aria-expanded="false"></button>
+        </div>
+        <ul id="archives" aria-labelledby="archive-label" hidden></ul>
+      </section>
+      <section id="model-settings" role="tabpanel" hidden>
+        <nav class="settings-subtabs" role="tablist" aria-label="模型设置" data-label-en="Model settings">
+          <button role="tab" data-model-tab="providers" data-en="Providers">API 提供商</button>
+          <button role="tab" data-model-tab="audio" data-en="Listening">听音</button>
+          <button role="tab" data-model-tab="image" data-en="Images">生图</button>
+        </nav>
+        <section id="audio-model-settings" role="tabpanel" hidden>
+          <div id="audio-list"></div>
+          <button id="audio-add" class="provider-add" data-en="+ Add API provider">＋ 添加 API 提供商</button>
+          <p class="muted" data-en="Choose a model that accepts audio. Clips are sent only when you ask to listen.">请选择支持音频输入的模型。仅在你要求听音时发送音频片段。</p>
+        </section>
+        <section id="image-model-settings" role="tabpanel" hidden>
+          <div id="image-providers"></div>
+          <button id="image-add" class="provider-add" data-en="+ Add API provider">＋ 添加 API 提供商</button>
+          <div id="image-fields" hidden>
+            <label class="setting"><span data-en="API URL">API 地址</span><input id="image-url" type="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+            <label class="setting"><span data-en="API key">API 密钥</span><input id="image-key" type="password" autocomplete="new-password"></label>
+            <label class="setting"><span data-en="Model ID">模型 ID</span><input id="image-model" autocomplete="off" placeholder="gpt-image-2"></label>
+            <div class="provider-actions"><button id="image-fetch" data-en="Fetch models">获取模型</button></div>
+          </div>
+          <p class="muted" data-en="Forge sends image prompts to an OpenAI Images compatible API. Charges may apply. Keys stay on this device.">Forge 会将画面描述发送至兼容 OpenAI Images 的接口，可能产生费用。密钥仅保存在本机。</p>
+          <button id="image-clear" class="provider-delete" data-en="Clear image settings" hidden>清除生图配置</button>
+        </section>
+        <section id="provider-settings" role="tabpanel">
+          <div id="provider-list"></div>
+          <button id="provider-add" class="provider-add" data-en="+ Add API provider">＋ 添加 API 提供商</button>
+          <div id="provider-editor" hidden>
+            <h3 id="provider-editor-title"></h3>
+            <label class="setting"><span data-en="Name">名称</span><input id="provider-id" autocomplete="off" placeholder="my-gateway"></label>
+            <label class="setting"><span data-en="API URL">API 地址</span><input id="provider-url" type="url" autocomplete="url" placeholder="https://example.com/v1"></label>
+            <label class="setting"><span data-en="Protocol">协议</span><select id="provider-api">
+              <option value="openai-completions">OpenAI Chat Completions</option>
+              <option value="openai-responses">OpenAI Responses</option>
+              <option value="google-generative-ai">Google Gemini</option>
+            </select></label>
+            <label class="setting"><span data-en="API key">API 密钥</span><input id="provider-key" type="password" autocomplete="new-password"></label>
+            <div class="provider-model-head"><strong data-en="Models">模型</strong><button id="provider-fetch" data-en="Fetch models">获取可用模型</button></div>
+            <dialog id="provider-catalog-dialog" class="catalog-dialog" aria-labelledby="provider-catalog-title">
+              <div class="catalog-dialog-head"><h3 id="provider-catalog-title">选择要添加的模型</h3><button id="provider-catalog-close" type="button" aria-label="关闭">×</button></div>
+              <p class="muted">以下是模型提供商的可用模型，勾选要添加的模型。</p>
+              <div class="catalog-toolbar"><input id="provider-catalog-search" autofocus aria-label="搜索模型" type="search" placeholder="搜索模型"><button id="provider-catalog-all" type="button">全选</button></div>
+              <div id="provider-catalog-options" class="catalog-options"></div>
+              <div class="provider-actions"><button id="provider-catalog-cancel" type="button">取消</button><button id="provider-catalog-add" class="primary" type="button">添加所选</button></div>
+            </dialog>
+            <div id="provider-models"></div>
+            <button id="provider-model-add" class="link" data-en="+ Add model manually">＋ 手动添加模型</button>
+            <div class="provider-actions">
+              <button id="provider-cancel" data-en="Cancel">取消</button><button id="provider-test" data-en="Test connection">测试连接</button>
+              <button id="provider-save" class="primary" data-en="Save">保存</button>
+            </div>
+          </div>
+          <p class="muted" data-en="API keys are stored locally. Restart the agent after changing providers.">密钥仅保存在本机。更改提供商后需重启 Agent。</p>
+        </section>
+      </section>
+      <section id="agent-settings" role="tabpanel" hidden>
+        <div class="preference">
+          <span><strong>AGENTS.md</strong><small data-en="Your preferences for this agent">编辑你对 Agent 的偏好</small></span>
+          <button class="secondary" data-preset="agents" data-en="Open file">打开配置文件</button>
+        </div>
+        <div class="preference">
+          <span><strong>Skills</strong><small data-en="Open a skill to edit its SKILL.md">点击技能名编辑 SKILL.md</small></span>
+          <button class="secondary" data-preset="skills" data-en="Open folder">打开文件夹</button>
+        </div>
+        <div id="skill-list"></div>
+        <p class="muted" data-en="Save your changes in the editor, then restart the agent.">在编辑器中保存修改，重启 Agent 后生效。</p>
+        <section id="restore-actions" aria-labelledby="restore-title">
+          <h3 id="restore-title" data-en="Recovery">恢复</h3>
+          <div class="preference">
+            <strong id="agent-recovery" data-en="Agent connection">Agent 连接</strong>
+            <button id="restart" class="secondary" aria-labelledby="agent-recovery restart" data-en="Reconnect">重新连接</button>
+          </div>
+          <div class="preference">
+            <strong id="web-recovery" data-en="Web interface">Web 前端</strong>
+            <button id="restart-web" class="secondary" aria-labelledby="web-recovery restart-web" data-en="Reconnect">重新连接</button>
+          </div>
+        </section>
+      </section>
+      <section id="forge-settings" role="tabpanel" hidden>
+        <label class="preference">
+          <span><strong data-en="Save by default">是否默认保存</strong><small id="forge-help"></small></span>
+          <select id="forge-policy">
+            <option value="ask" data-en="Ask every time">每次询问</option>
+            <option value="save" data-en="Always save">默认保存</option>
+            <option value="skip" data-en="Project only">默认不保存</option>
+          </select>
+        </label>
+        <div class="preference">
+          <span><strong data-en="Plugin editor">插件编辑器</strong><small data-en="Manage plugins in this project">管理当前工程中的 Forge 插件</small></span>
+          <button id="forge" class="secondary" data-en="Open Forge">打开 Forge</button>
+        </div>
+      </section>
+    </div>
+    <div class="setting-actions">
+      <span id="settings-note" role="status" class="muted"></span>
+      <button id="provider-restart" class="secondary" data-en="Reconnect Agent" hidden>重新连接 Agent</button>
+      <button id="settings-save" class="primary" data-en="Save">保存</button>
+    </div>
+  </dialog>
+  <dialog id="preview" aria-label="附件预览">
+    <div class="menu-head"><span id="preview-label"></span><button aria-label="关闭预览">×</button></div>
+    <div id="preview-body"></div>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

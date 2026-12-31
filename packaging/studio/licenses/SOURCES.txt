@@ -1,0 +1,17 @@
+OpenReaper Studio · external runtime components
+
+ReaWebAPI 0.3.10.19, unmodified platform plugin (LGPL-3.0-or-later)
+https://github.com/zaibuyidao/ReaWebAPI/tree/v0.3.10.19
+See ReaWebAPI/ for the license and third-party notices.
+
+FFmpeg is a separate executable. Use bin/ffmpeg -version and -L for
+the exact configuration and license. See FFmpeg-GPL-*.txt.
+macOS arm64: FFmpeg 9.0, GPL v2 or later, imageio-ffmpeg 0.8.2 wheel
+https://pypi.org/project/imageio-ffmpeg/0.8.2/
+Windows x64: ffmpeg-static b6.1.1 win32-x64
+https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+FFmpeg project: https://ffmpeg.org/download.html
+
+Node.js 24.14.0: https://nodejs.org/dist/v24.14.0/ (see studio/NODE-LICENSE)
+Pi 0.79.2 and agent-desktop 1.4.1: see studio/package-lock.json and
+the corresponding packages under studio/node_modules/.

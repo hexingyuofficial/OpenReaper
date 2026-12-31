@@ -1,7 +1,7 @@
 ![OpenReaper Studio — audio and MIDI timeline](assets/studio-banner.png)
 
 <p align="center">
-  <a href="README.md">English</a>　·　<a href="README.zh-CN.md"><strong>简体中文</strong></a>　·　<a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.1">Release notes / 版本说明</a>
+  <a href="README.md">English</a>　·　<a href="README.zh-CN.md"><strong>简体中文</strong></a>　·　<a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.2">Release notes / 版本说明</a>
 </p>
 
 ## Select a clip in REAPER. Say what you want to change.
@@ -10,12 +10,12 @@
 
 OpenReaper Studio puts an AI assistant inside REAPER. Select a track, an item, a time range or a few MIDI notes. Your selection appears above the chat box, so you can check what “this phrase” refers to before you send. Play the edit back in the same project and undo it if it doesn't sit right.
 
-### Download Studio · 0.3.0-rc.1 public preview
+### Download Studio · 0.3.0-rc.2 public preview
 
 | Platform | Installer ZIP | Run after extracting |
 | --- | --- | --- |
-| Windows x64 | [Download for Windows](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.1/OpenReaper-Studio-0.3.0-rc.1-Windows-x64.zip) | `install.cmd` · requires [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| macOS · Apple Silicon | [Download for Mac](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.1/OpenReaper-Studio-0.3.0-rc.1-macOS-arm64.zip) | `install.command` |
+| Windows x64 | [Download for Windows](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | `install.cmd` · requires [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| macOS · Apple Silicon | [Download for Mac](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | `install.command` |
 
 You'll need [REAPER 7](https://www.reaper.fm/download.php) and your own model API key. Studio includes the agent, Core and Node.js. No separate MCP client is needed.
 
@@ -24,7 +24,7 @@ You'll need [REAPER 7](https://www.reaper.fm/download.php) and your own model AP
 3. **Try a read-only question.** Open a copy of a project, select an item and ask: “Which track is this on, and when does it start? Don't change anything.” Check the answer against the timeline, then try the gain edit above.
 
 > [!TIP]
-> For a first session, switch **Full access** to **Ask first** next to the chat box. Full access is the default and lets the agent run commands and edit files as your OS user. **Workspace only** disables shell commands and limits file edits while still allowing project edits. Your model provider receives your messages and relevant context.
+> For a first session, switch **Full access** to **Ask first** next to the chat box. Full access is the default and lets the agent run commands and edit files as your OS user. **Workspace only** disables shell commands and limits file edits while still allowing project edits. Your model provider receives your messages and relevant context. Communication preferences belong in the editable `AGENTS.md`; Studio supplies its tool-use rules separately in the agent system prompt.
 
 ### A few things to try
 
@@ -49,6 +49,6 @@ When moving a Forge project, copy `Effects/OpenReaper/Forge` from the REAPER res
 
 ### Looking for the source or standalone MCP?
 
-The `main` branch currently contains the standalone Core. To build the version with the agent, start with the [Studio preview source](https://github.com/hexingyuofficial/OpenReaper/tree/v0.3.0-rc.1) and the [developer guide](https://github.com/hexingyuofficial/OpenReaper/blob/v0.3.0-rc.1/scripts/studio/README.md).
+The `main` branch contains OpenReaper Studio. For the standalone MCP release, see [v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0).
 
 For an external AI client, see [standalone MCP v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0) and its [setup guide](https://github.com/hexingyuofficial/OpenReaper/tree/v0.2.0). Studio also ships `bin/openreaper-mcp` (`.ps1` on Windows). Connect your client manually.

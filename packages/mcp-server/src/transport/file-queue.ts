@@ -50,6 +50,7 @@ export function resolveQueueDir(
 }
 
 export interface SendOptions {
+  studioProject?: string;
   /** Total wall-clock budget before we return BRIDGE_NOT_RUNNING. */
   timeoutMs: number;
   /** Optional descriptor-driven verification payload for template commands. */
@@ -161,6 +162,7 @@ export class FileQueueClient {
       kind,
       params,
       created_at: new Date().toISOString(),
+      ...(opts.studioProject ? { studio_project: opts.studioProject } : {}),
       ...(name !== undefined ? { name } : {}),
       ...(opts.expectedDelta !== undefined
         ? { expected_delta: opts.expectedDelta }

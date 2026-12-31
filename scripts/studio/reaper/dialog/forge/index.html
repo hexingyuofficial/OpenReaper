@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · OpenReaper</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header>
+  <div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 32 30"><path d="M1 28 12 3h7L8 28zm11 0 11-25h7L19 28zm11 0 4-9 4 9z"/></svg>
+    <svg class="wordmark" viewBox="0 0 89 10" shape-rendering="crispEdges" role="img" aria-label="OpenReaper">
+          <title>OpenReaper</title>
+          <defs>
+          <path id="pixel-O" d="M1 0h6v1H1ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM6 4h2v1H6ZM0 5h2v1H0ZM6 5h2v1H6ZM0 6h2v1H0ZM6 6h2v1H6ZM0 7h8v1H0ZM1 8h6v1H1Z"/>
+          <path id="pixel-P" d="M0 0h7v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h8v1H0ZM0 5h7v1H0ZM0 6h2v1H0ZM0 7h2v1H0ZM0 8h2v1H0Z"/>
+          <path id="pixel-E" d="M0 0h8v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM0 3h7v1H0ZM0 4h7v1H0ZM0 5h2v1H0ZM0 6h2v1H0ZM0 7h8v1H0ZM0 8h8v1H0Z"/>
+          <path id="pixel-N" d="M0 0h2v1H0ZM6 0h2v1H6ZM0 1h3v1H0ZM6 1h2v1H6ZM0 2h4v1H0ZM6 2h2v1H6ZM0 3h5v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM3 4h5v1H3ZM0 5h2v1H0ZM4 5h4v1H4ZM0 6h2v1H0ZM5 6h3v1H5ZM0 7h2v1H0ZM6 7h2v1H6ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+          <path id="pixel-R" d="M0 0h7v1H0ZM0 1h8v1H0ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h7v1H0ZM0 5h6v1H0ZM0 6h2v1H0ZM4 6h3v1H4ZM0 7h2v1H0ZM5 7h3v1H5ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+          <path id="pixel-A" d="M2 0h4v1H2ZM1 1h6v1H1ZM0 2h3v1H0ZM5 2h3v1H5ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM6 4h2v1H6ZM0 5h8v1H0ZM0 6h8v1H0ZM0 7h2v1H0ZM6 7h2v1H6ZM0 8h2v1H0ZM6 8h2v1H6Z"/>
+            <g id="letters">
+            <use href="#pixel-O" x="0"/>
+            <use href="#pixel-P" x="9"/>
+            <use href="#pixel-E" x="18"/>
+            <use href="#pixel-N" x="27"/>
+            <use href="#pixel-R" x="36"/>
+            <use href="#pixel-E" x="45"/>
+            <use href="#pixel-A" x="54"/>
+            <use href="#pixel-P" x="63"/>
+            <use href="#pixel-E" x="72"/>
+            <use href="#pixel-R" x="81"/>
+            </g>
+          </defs>
+          <use href="#letters" y="1" fill="#5c6995"/>
+          <use href="#letters" class="wordmark-face" fill="#cdcdcd"/>
+        </svg>
+    <span>FORGE</span>
+  </div>
+  <select id="racks" aria-label="工程内的插件"></select>
+  <button id="refresh" title="刷新插件列表">↻</button>
+  <button id="add" title="新建插件">＋ 新建</button>
+</header>
+<section id="create" hidden>
+  <strong>从一个声音开始</strong>
+  <p>在新轨道加载，或在 Studio 对话中描述你要的声音。</p>
+  <button data-preset="bass">Sub Rosa · 可弹奏 808</button>
+  <button data-preset="dirt">Ember · 单旋钮失真</button>
+  <small>808 会开启新轨道的 MIDI 输入、监听和录音预备。</small>
+</section>
+<div id="error" role="status"></div>
+<main hidden>
+  <div class="panel-tools">
+    <button hidden id="switch-panel">标准控件 · ENV / MIDI</button>
+    <button id="edit-panel" title="临时编辑当前插件的 Web 面板">编辑前端</button>
+  </div>
+  <section hidden id="custom"></section>
+  <div id="standard">
+  <section class="display">
+    <div><small id="kind"></small><h1></h1></div>
+    <section id="scope" aria-label="XY 立体声示波器">
+      <canvas aria-label="横轴左声道，纵轴右声道"></canvas>
+      <aside>
+        <b>XY <i></i></b>
+        <span>X · L<br>Y · R</span>
+        <button id="scope-mode" title="切换示波器模式" aria-pressed="false">WAVE</button>
+        <button id="gain" title="显示增益，不改变音量">×1</button>
+        <button id="hold" title="冻结轨迹" aria-pressed="false">HOLD</button>
+      </aside>
+    </section>
+  </section>
+
+  <section id="controls"></section>
+
+  <footer><span>拖动调节 · ⇧ 微调 · 双击复位</span></footer>
+  </div>
+  <section id="keys" hidden></section>
+  <details><summary>内部结构</summary><div id="chain"></div><button id="native">原生界面 ↗</button></details>
+</main>
+<dialog>
+  <form method="dialog">
+    <strong id="mapping"></strong>
+    <label>MIDI 通道<input id="channel" type="number" min="1" max="16" required></label>
+    <label>控制器 CC<input id="cc" type="number" min="0" max="119" required></label>
+    <p>仅在选中该轨道时响应。请在 REAPER 中为控制器开启控制消息输入。</p>
+    <div><button value="cancel" formnovalidate>取消</button><button value="remove" formnovalidate>清除</button><button value="ok">绑定</button></div>
+  </form>
+</dialog>
+<dialog id="panel-editor" aria-labelledby="panel-editor-title">
+  <form method="dialog">
+    <strong id="panel-editor-title">临时编辑 Web 前端</strong>
+    <textarea id="panel-source" spellcheck="false" aria-label="Web 面板 HTML、CSS 和 JavaScript"></textarea>
+    <div class="panel-editor-actions">
+      <button value="cancel" formnovalidate>取消</button>
+      <button value="restore" formnovalidate>恢复保存版本</button>
+      <button value="apply">应用到当前窗口</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="save-preset" aria-labelledby="save-title">
+  <form method="dialog">
+    <strong id="save-title">保存为可复用资源？</strong>
+    <p>两种方式都会把插件加入当前工程。保存资源后，也能在其他工程中使用。</p>
+    <div><button value="cancel">取消</button><button value="skip">仅当前工程</button><button value="save">保存资源</button></div>
+  </form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body></html>
