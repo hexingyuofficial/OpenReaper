@@ -1,4 +1,4 @@
-OpenReaper Studio 0.3.0-rc.1 · Release candidate / 候选版
+OpenReaper Studio 0.3.0-rc.2 · Release candidate / 候选版
 
 先安装 REAPER 7，保存工程并退出。完整解压 ZIP，在解压目录运行：
   macOS (Apple Silicon)   install.command

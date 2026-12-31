@@ -33,6 +33,7 @@ import { repoRootFromStudio } from "../lib/paths.mjs";
 import { buildPiStartPlan } from "../lib/pi.mjs";
 import { resolveStudioPiLayout } from "../lib/pi/private-layout.mjs";
 import { rankAlpha3_3B1MacroIntents } from "../../../vendor/openreaper-core/packages/mcp-server/src/alpha3-3-b1-agent-context-macro-guide-v1.mjs";
+import { OPENREAPER_SYSTEM_PROMPT } from "../../../packages/pi-extension-openreaper/system-prompt.mjs";
 
 // A developer's running MCP session must never bind offline tests to live REAPER.
 beforeEach(() => {
@@ -48,16 +49,28 @@ afterEach(() => {
 });
 
 describe("OpenReaper Pi extension tools", () => {
+  it("adds operational guidance in Pi's system prompt without prescribing user communication style", async () => {
+    const hooks = {};
+    await createOpenReaperExtension({ registerTool() {}, on(name, fn) { hooks[name] = fn; } });
+    expect(hooks.before_agent_start).toBeTypeOf("function");
+    const result = await hooks.before_agent_start({ systemPrompt: "Pi base prompt" });
+    expect(result.systemPrompt).toContain("Pi base prompt");
+    expect(result.systemPrompt).toContain("openreaper_call_template");
+    expect(result.systemPrompt).toContain("macro.render.targets");
+    expect(result.systemPrompt).toContain("Do not bypass its confirmation");
+    expect(result.systemPrompt).not.toMatch(/用中文|briefly|language|tone|response style/i);
+  });
+
   it("exposes restart_bridge in Studio sessions without requiring a working project or queue", async () => {
     vi.stubEnv("OPENREAPER_STUDIO_SCOPE_FILE", "/missing/studio.scope");
     vi.stubEnv("LAB_ROOT", "");
     const tools = [];
-    await createOpenReaperExtension({ registerTool: tool => tools.push(tool) });
+    await createOpenReaperExtension({ registerTool: tool => tools.push(tool), on() {} });
     for(const name of ["restart_bridge","openreaper_image","openreaper_forge"])
       expect(tools.find(tool => tool.name === name)?.execute).toBeTypeOf("function");
     vi.stubEnv("LAB_ROOT", "/isolated/lab");
     const lab = [];
-    await createOpenReaperExtension({ registerTool: tool => lab.push(tool.name) });
+    await createOpenReaperExtension({ registerTool: tool => lab.push(tool.name), on() {} });
     for(const name of ["restart_bridge","openreaper_image","openreaper_forge"]) expect(lab).not.toContain(name);
   });
   it("registers ping, get_state, list_*, and call_template", async () => {
@@ -511,16 +524,14 @@ describe("Studio contract + no mcp.json writes", () => {
         "skills/theme-designer/SKILL.md", "skills/theme-designer/recolor.mjs", "skills/skill-creator/SKILL.md", "skills/plugin-designer/SKILL.md",
       ]);
       const agents = await readFile(first.agentsDest, "utf8");
-      expect(agents).toMatch(/openreaper_get_state/);
-      expect(agents).toMatch(/openreaper_analyze_dsp.*full_song=true/);
-      expect(agents).toMatch(/macro\.render\.targets/);
-      expect(agents).toMatch(/不重命名、移动或删除原音频/);
-      expect(agents).toMatch(/长期偏好和经验可写入工作区 `MEMORY\.md`/);
+      expect(agents).toMatch(/personal preferences/);
+      expect(agents).toMatch(/built into Studio/);
+      expect(agents).not.toMatch(/openreaper_get_state|macro\.render\.targets/);
       expect(await readFile(path.join(workspaceDir, "MEMORY.md"), "utf8")).toMatch(/长期记忆/);
       expect(await readFile(path.join(workspaceDir, "memories/mixing.md"), "utf8")).toMatch(/混音与审美/);
       expect(agents.length).toBeLessThan(16_384);
       expect(agents).not.toMatch(/全部能力索引|template\.project\.read_summary=/);
-      expect(agents.length).toBeLessThan(4_000);
+      expect(agents.length).toBeLessThan(400);
       expect(agents).not.toMatch(/sk-|api[_-]?key/i);
       await writeFile(first.agentsDest, "user edited\n", "utf8");
       await writeFile(path.join(workspaceDir, "MEMORY.md"), "user memory\n", "utf8");

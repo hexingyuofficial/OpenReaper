@@ -21,7 +21,7 @@ const target = process.argv[2] ?? "macos";
 assert.ok(["macos","windows"].includes(target), "Expected macos or windows");
 const windows = target === "windows";
 const platform = windows ? "Windows-x64" : "macOS-arm64";
-const archive = "OpenReaper-Studio-0.3.0-rc.1-"+platform+".zip";
+const archive = "OpenReaper-Studio-0.3.0-rc.2-"+platform+".zip";
 const assetDir = path.resolve(process.env.STUDIO_ASSETS || path.join(dist,".studio-assets"));
 const copy = async (src,dst) => {
   await mkdir(path.dirname(dst),{recursive:true});

@@ -26,6 +26,10 @@ try {
   run(process.execPath,path.join(import.meta.dirname,"install.mjs"),"--isolated-check");
   const resource = path.join(home,windows ? "Roaming/REAPER" : "Library/Application Support/REAPER");
   await access(path.join(home,".openreaper/studio/workspace/MEMORY.md"));
+  const productPrompt = await readFile(path.join(app,"packages/pi-extension-openreaper/system-prompt.mjs"),"utf8");
+  assert.match(productPrompt,/registerOpenReaperSystemPrompt/);
+  assert.match(productPrompt,/before_agent_start/);
+  assert.doesNotMatch(productPrompt,/用中文简短说明|briefly explain the result/i);
   await access(path.join(root,"bin/openreaper-start-mcp-bridge.lua"));
   await access(path.join(root,"vendor/openreaper-kernel/packages/mcp-server/src/bridge-restart-v1.mjs"));
   const dialog = path.join(resource,"Scripts/OpenReaper/studio/dialog");

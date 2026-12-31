@@ -13,6 +13,8 @@ const previousAgentHashes = new Set([
   "2771dcba91ff24af3fb18754944aadb4c617b4741ee9d1ac7344b40f6277f79b",
   "84efde4cb22a6a6ae763db4219e63093cb414c6e30ccb281998a5c8b9ca65c5f",
   "b49a435f259008a19bf24cc2111694587d02a8b700984caf0631bed432c1f847",
+  "dc8e118300505baa3a874f2ed131d3697e0295c7dde2420d76448103312b8734",
+  "53c034870f05a8e6807be85fd690da86e0fbdef971d1575035a12666ce5bb578",
 ]);
 const previousSystemHash = "f4b9d4cc4e54c0c44ea6776ebb2c01581361949063add0cf99e9bef5ecc823b0";
 
@@ -29,7 +31,7 @@ export function studioAgentsTemplatePath(repoRoot = repoRootFromStudio()) {
 }
 
 /**
- * Copy the single Studio agent contract into the Pi workspace if missing.
+ * Seed the user-editable Pi workspace with personal agent preferences.
  * Never overwrites user-edited copies. Never writes secrets.
  */
 export async function installStudioWorkspaceContract({

@@ -31,6 +31,7 @@ import { registerStudioWebTools } from "./web-extension.mjs";
 import { registerImage } from "./forge-image.mjs";
 import { midiImport, registerActionList, searchActions, runAction, themeTool, forgeTool } from "./action-list.mjs";
 import { registerComputerUseTools } from "./computer-use.mjs";
+import { registerOpenReaperSystemPrompt } from "./system-prompt.mjs";
 
 export { TOOL_NAMES };
 export const OPENREAPER_PING_TOOL_NAME = TOOL_NAMES.ping;
@@ -293,6 +294,7 @@ async function schemas() {
 }
 
 export async function createOpenReaperExtension(pi) {
+  registerOpenReaperSystemPrompt(pi);
   const s = await schemas();
   pi.registerTool({
     name: TOOL_NAMES.ping,
