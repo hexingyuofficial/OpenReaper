@@ -805,7 +805,7 @@ function normalizeManagedRenderRoot(value) {
     value === "" ||
     value.length > 3_072 ||
     Buffer.byteLength(value, "utf8") > 3_072 ||
-    !value.startsWith("/") ||
+    !(process.platform === "win32" ? /^[a-z]:[\\/]/i.test(value) : path.isAbsolute(value)) ||
     /[\u0000-\u001f\u007f]/u.test(value)
   ) return null;
   return value;

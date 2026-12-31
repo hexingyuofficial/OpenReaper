@@ -34,7 +34,8 @@ try {
   const core = path.join(tmp,"core");
   run(repo,"git","clone","--quiet","--local","--no-checkout",sourceCore,core);
   run(core,"git","checkout","--quiet","--detach",manifest.source.commit);
-  for (const rel of ["reaper/bridge/openreaper-live-bridge.lua",
+  for (const rel of ["packages/mcp-server/src/alpha3-2e-render-targets-v1.mjs",
+    "reaper/bridge/openreaper-live-bridge.lua",
     "reaper/bridge/src/handlers/render/d31_render_targets_route.lua"]) {
     await copy(path.join(repo,"vendor/openreaper-core",rel),path.join(core,rel));
   }
