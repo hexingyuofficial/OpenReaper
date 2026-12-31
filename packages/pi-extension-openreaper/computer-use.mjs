@@ -35,7 +35,7 @@ function ensureClient() {
   if (startup) return startup;
   startup = new Promise((resolve, reject) => {
     const bin = executable();
-    child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: process.platform === "win32" });
+    child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: process.platform === "win32" && bin.endsWith(".cmd") });
     let stderr = "";
     child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
     child.once("error", error => { startup = null; reject(new Error(`Cannot start agent-desktop MCP: ${error.message}`)); });

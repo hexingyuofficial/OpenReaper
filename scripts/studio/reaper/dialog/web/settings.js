@@ -37,10 +37,8 @@ const messages = {
   '无法打开配置文件。':'Could not open the configuration file.',
 };
 
-export function createSettings({restartWeb, sendLua, escape, levelsFor, getState, syncScroll}) {
+export function createSettings({restartWeb, sendLua, escape, getState, syncScroll}) {
   const menu = $('#menu'), brand = $('#brand'), note = $('#settings-note');
-  const model = $('#model-choice'), slider = $('#think-choice'), audio = $('#audio-choice');
-  const audioProvider = $('#audio-provider'), imageProvider = $('#image-provider');
   const language = $('#language'), size = $('#chat-font-size');
   const mode = $('#permission-choice'), busy = $('#busy-mode'), policy = $('#forge-policy');
   const archives = $('#archives'), archiveToggle = $('#archive-toggle');
@@ -51,13 +49,10 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     const zh = attr ? el.getAttribute(attr) : el.textContent;
     return () => attr ? el.setAttribute(attr,t(zh,el.dataset.labelEn)) : el.textContent=t(zh,el.dataset.en);
   });
-  let tab, sub, levels = [], editor, catalog = [], imageCatalog = [], fromAudio = false;
+  let tab, sub, editor, catalog = [], imageCatalog = [], returnPage;
   let request, notice = '', failed = false, needsRestart = false;
   let loadedPresets = false;
   const page = () => tab === 'model' ? sub : tab;
-  const value = m => JSON.stringify([m.provider,m.id]);
-  const modelOption = m => new Option((m.name || m.id)+' · '+m.provider,value(m));
-  const selected = () => list(data().models).find(m => value(m) === model.value);
   const locked = () => !!request || !!getState().settingsBusy;
   function previewSize(px) {
     $('#chat').style.setProperty('--chat-font', (px || 14)+'px');
@@ -127,99 +122,110 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     $('#shortcut-setting').hidden = typeof getState().shortcut !== 'string';
     $('#shortcut').textContent = getState().shortcut || t('设置快捷键…','Set shortcut…');
   }
-  function updateLevels(level) {
-    const m = selected();
-    $('#think-setting').hidden = !m?.reasoning;
-    levels = levelsFor(data(),m);
-    slider.max = levels.length-1;
-    slider.value = Math.max(0,levels.indexOf(level));
-    slider.oninput();
+  function providerCard(p, active, body) {
+    const status = active ? t('已选择','Selected') : p.custom ? t('独立配置','Custom')
+      : p.configured ? t('已配置','Configured') : t('密钥缺失','Missing key');
+    return `<article class="provider-card${active?' chosen':''}">
+      <div class="provider-summary"><strong>${escape(p.custom?t('独立 API','Custom API'):p.id)}</strong>
+        <small class="provider-state ${active || p.configured?'configured':''}">${status}</small></div>
+      <div class="provider-url">${escape(p.baseUrl || '')}</div>${body}</article>`;
   }
-  slider.oninput = () => {
-    const level = levels[slider.value] || 'off';
-    const label = levelLabel(level,language.value);
-    $('#think-label').textContent = label;
-    slider.setAttribute('aria-valuetext',label);
-  };
-  model.onchange = () => updateLevels(levels[slider.value]);
-  function audioChoices(id) {
-    const available = list(data().models).filter(m => m.provider === audioProvider.value && m.audioProtocol);
-    audio.replaceChildren(...available.map(m => new Option(m.name || m.id,m.id)));
-    if (available.some(m => m.id === id)) audio.value = id;
-    $('#audio-setting').hidden = !audioProvider.value;
-  }
-  audioProvider.onchange = () => audioChoices();
+
+  const fields = $('#image-fields'), imageModel = $('#image-model');
+  let audio, imageProvider, manual = false;
   function refreshModels(reset = false) {
-    const d = data(), models = list(d.models);
-    const selectedId = reset ? '' : model.value;
-    const level = reset ? d.level : levels[slider.value];
-    model.replaceChildren(...(models.length ? models.map(modelOption) : [new Option(t('暂无可用模型','No models available'),'')]));
-    model.disabled = !models.length;
-    const target = models.find(m => value(m) === selectedId) || models.find(m => m.provider === d.provider && m.id === d.model);
-    if (target) model.value = value(target);
-    updateLevels(level || d.level);
-    const provider = reset ? d.audio?.provider : audioProvider.value, id = reset ? d.audio?.model : audio.value;
-    const ids = [...new Set(models.filter(m => m.audioProtocol).map(m => m.provider))];
-    audioProvider.replaceChildren(new Option(t('未启用','Disabled'),''), ...ids.map(id => new Option(id,id)));
-    if (ids.includes(provider)) audioProvider.value = provider;
-    audioChoices(id);
-    const img = d.image || {};
-    const source = reset ? img.provider : imageProvider.value;
-    const providers = list(d.providers).filter(p => p.configured && p.api !== 'google-generative-ai');
-    imageProvider.replaceChildren(new Option(t('独立 API','Custom API'),''), ...providers.map(p => new Option(p.id,p.id)));
-    if (providers.some(p => p.id === source)) imageProvider.value = source;
-    if (reset) resetImage();
-    imageSource();
+    const d = data();
+    if (reset) {
+      audio = d.audio || null;
+      resetImage();
+    }
+    if (audio && !list(d.models).some(m => m.provider===audio.provider && m.id===audio.model && m.audioProtocol)) audio=null;
+    if (imageProvider && !list(d.providers).some(p => p.id===imageProvider)) resetImage();
+    drawChoices('audio');
+    drawChoices('image');
   }
   function resetImage() {
     const img = data().image || {};
-    imageProvider.value = img.provider || '';
-    if (imageProvider.selectedIndex < 0) imageProvider.value = '';
+    imageProvider = img.configured ? img.provider || '' : null;
     $('#image-url').value = (img.provider ? img.custom?.baseUrl : img.baseUrl) || 'https://api.openai.com/v1';
-    $('#image-model').value = img.model || 'gpt-image-2';
+    imageModel.value = img.model || 'gpt-image-2';
     $('#image-key').value = '';
     imageCatalog = [];
+    manual = false;
   }
-  function imageSource() {
-    const shared = !!imageProvider.value, img = data().image;
-    for (const field of ['#image-url','#image-key']) $(field).closest('label').hidden = shared;
-    const summary = $('#image-provider-summary');
-    const providers = list(data().providers).filter(p => p.configured && p.api !== 'google-generative-ai');
-    summary.hidden = !providers.length;
-    summary.innerHTML = providers.map(p => {
-      const active = img?.provider === p.id;
-      return `<article class="provider-card">
-        <div class="provider-summary"><strong>${escape(p.id)}</strong>
-          <small class="provider-state ${active?'configured':''}">${active?t('使用中','Active'):t('共用 API 密钥','Shared API key')}</small></div>
-        <div class="provider-url">${escape(p.baseUrl)}</div>
-        <div class="provider-card-bottom"><span>${escape(p.imageModel || t('未设置生图模型','No image model'))}</span>
-          <span><button type="button" data-image-select="${escape(p.id)}">${active?t('编辑','Edit'):t('选择','Select')}</button></span></div>
-        </article>`;
-    }).join('');
-    $('#image-key').placeholder = (img?.custom || (img?.configured && !img.provider)) ? t('留空保留现有密钥','Leave blank to keep key') : t('输入生图密钥','Enter image API key');
-    $('#image-clear').hidden = !img?.configured;
-    $('#image-list').closest('label').hidden = !imageCatalog.length;
-    $('#image-list').replaceChildren(new Option(t('选择模型或手动输入 ID','Choose a model or type an ID'),''),
-      ...imageCatalog.map(id => new Option(id,id)));
+  function drawChoices(kind) {
+    const image = kind==='image', img=data().image || {};
+    const root = image ? $('#image-providers') : $('#audio-list');
+    const providers = [...list(data().providers)];
+    if (image) {
+      $('#image-model-settings').append(fields);
+      fields.hidden = true;
+      providers.push({id:'',custom:true,models:[]});
+      $('#image-clear').hidden = !img.configured;
+      $('#image-key').placeholder = (img.custom || (img.configured && !img.provider)) ? t('留空保留现有密钥','Leave blank to keep key') : t('输入生图密钥','Enter image API key');
+    }
+    root.innerHTML=providers.map(p=>{
+      const active = (image ? imageProvider : audio?.provider) === p.id;
+      return providerCard(p,active,`<label class="setting"><span>${image?t('生图模型','Image model'):t('听音模型','Audio model')}</span><select></select></label>`);
+    }).join('') || '<p class="provider-empty">'+t('还没有 API 提供商','No API providers yet')+'</p>';
+    root.querySelectorAll('select').forEach((select,index)=>{
+      const p=providers[index], active=(image ? imageProvider : audio?.provider)===p.id;
+      const models=list(p.models).filter(m=>image || m.audioProtocol);
+      const options=new Map(models.map(m=>[m.id,m.name || m.id]));
+      if (image) {
+        const saved=p.custom ? (img.provider ? img.custom : img)?.model : p.imageModel;
+        for (const id of [saved, 'gpt-image-2', ...(active ? imageCatalog : [])]) if (id && !options.has(id)) options.set(id,id);
+        if (active && !manual && imageModel.value) options.set(imageModel.value,imageModel.value);
+      }
+      select.disabled = !p.custom && (!p.configured || (image && p.api==='google-generative-ai') || !options.size);
+      const hint=!p.configured && !p.custom ? t('请先配置密钥','Configure API key')
+        : select.disabled ? t('无兼容模型','No compatible models')
+        : active && !image ? t('关闭听音','Disable listening') : t('选择模型','Choose model');
+      select.add(new Option(hint,''));
+      if (image) select.options[0].disabled=true;
+      for (const [id,name] of options) select.add(new Option(name,id));
+      if (image && !p.custom) {
+        const fetch = new Option(t('获取模型…','Fetch models…'),'');
+        fetch.dataset.fetch='true';
+        select.add(fetch);
+      }
+      if (image) select.add(new Option(t('手动输入模型 ID…','Enter model ID…'),''));
+      if (active) {
+        if (image && manual) select.selectedIndex=select.options.length-1;
+        else select.value=image ? imageModel.value : audio.model;
+        if (image) {
+          select.closest('article').append(fields);
+          fields.hidden=false;
+          for (const field of ['#image-url','#image-key']) $(field).closest('label').hidden=!p.custom;
+          imageModel.closest('label').hidden=!manual;
+          $('#image-fetch').parentElement.hidden=!p.custom;
+        }
+      }
+      select.onchange=()=>{
+        const fetch = select.selectedOptions[0]?.dataset.fetch;
+        if (image) {
+          if (!active) { imageCatalog=[]; $('#image-key').value=''; }
+          imageProvider=p.id;
+          manual=!select.value && !fetch;
+          imageModel.value=select.value || (active ? imageModel.value : p.imageModel || (fetch ? 'gpt-image-2' : ''));
+        } else audio=select.value ? {provider:p.id,model:select.value} : null;
+        drawChoices(kind);
+        footer();
+        if (fetch) $('#image-fetch').click();
+        else if (image && manual) imageModel.focus();
+        else root.querySelectorAll('select')[index].focus();
+      };
+    });
+
   }
-  imageProvider.onchange = () => {
-    const img = data().image;
-    const provider = list(data().providers).find(p => p.id === imageProvider.value);
-    const custom = img?.provider ? img.custom : img;
-    $('#image-model').value = (provider ? provider.imageModel : custom?.model) || 'gpt-image-2';
-    $('#image-key').value='';
-    imageCatalog=[];
-    imageSource();
+  $('#image-url').oninput = $('#image-key').oninput = () => {
+    if (imageCatalog.length) {
+      imageCatalog=[];
+      const input=document.activeElement;
+      drawChoices('image');
+      input.focus();
+    }
   };
-  $('#image-provider-summary').onclick = e => {
-    const button = e.target.closest('[data-image-select]');
-    if (!button) return;
-    imageProvider.value = button.dataset.imageSelect;
-    imageProvider.onchange();
-    $('#image-model').focus();
-  };
-  $('#image-url').oninput = $('#image-key').oninput = () => { imageCatalog=[]; imageSource(); };
-  $('#image-list').onchange = e => { if (e.target.value) $('#image-model').value = e.target.value; };
 
   function showProviders() {
     $('#provider-editor').hidden = !editor;
@@ -233,16 +239,12 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     $('#provider-list').innerHTML = providers.map(p => {
       const count = list(p.models).length;
       const api = {'openai-completions':'Chat Completions','openai-responses':'Responses','google-generative-ai':'Gemini'}[p.api] || p.api;
-      return `<article class="provider-card">
-        <div class="provider-summary"><strong>${escape(p.id)}</strong>
-          <small class="provider-state ${p.configured?'configured':''}">${p.configured?t('已配置','Configured'):t('密钥缺失','Missing key')}</small>
-        </div>
-        <div class="provider-url">${escape(p.baseUrl)}</div>
+      return providerCard(p,false,`
         <div class="provider-card-bottom">
           <span>${escape(api)} · ${count}${t(' 个模型',count===1?' model':' models')}</span>
           <span><button data-provider-edit="${escape(p.id)}">${t('编辑','Edit')}</button>
           <button class="provider-delete" data-provider-delete="${escape(p.id)}">${t('删除','Delete')}</button></span>
-        </div></article>`;
+        </div>`);
     }).join('') || '<p class="provider-empty">'+t('还没有 API 提供商','No API providers yet')+'</p>';
   }
   const dialog = $('#provider-catalog-dialog');
@@ -340,9 +342,9 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     $('#provider-key').value = '';
     $('#provider-models').replaceChildren();
   }
-  function openEditor(p, forAudio = false) {
+  function openEditor(p, origin = "providers") {
     clearEditor();
-    fromAudio = forAudio;
+    returnPage = origin;
     editor = {create:!p,id:p?.id};
     $('#provider-id').value = p?.id || '';
     $('#provider-url').value = p?.baseUrl || '';
@@ -355,13 +357,12 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
   $('#provider-model-add').onclick = () => addRow().querySelector('input').focus();
   $('#provider-cancel').onclick = () => {
     clearEditor();
-    navigate('model',fromAudio?'audio':'providers');
+    navigate('model',returnPage);
   };
   $('#provider-add').onclick = () => openEditor();
-  $('#audio-add').onclick = () => {
-    if (editor) navigate('model','providers');
-    else openEditor(null,true);
-  };
+  for (const kind of ['audio','image']) {
+    $('#'+kind+'-add').onclick = () => editor ? navigate('model','providers') : openEditor(null,kind);
+  }
   $('#provider-list').onclick = e => {
     const button = e.target.closest('button');
     if (!button || locked()) return;
@@ -393,7 +394,7 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     return {baseUrl:$('#image-url').value.trim(),apiKey:$('#image-key').value.trim()};
   }
   $('#image-fetch').onclick = () => {
-    const p = list(data().providers).find(p => p.id === imageProvider.value);
+    const p = list(data().providers).find(p => p.id === imageProvider);
     if (p) send('provider-catalog',{provider:p.id,api:p.api,baseUrl:p.baseUrl,create:false});
     else send('image-catalog',imageCredentials());
   };
@@ -405,17 +406,12 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     switch (page()) {
       case 'general': return send('general-save',{permissionMode:mode.value,language:language.value,chatFontSize:Number(size.value),busyMode:busy.value});
       case 'forge': return send('forge-save',{policy:policy.value});
-      case 'chat': {
-        const m = selected();
-        if (m) send('settings-save',{provider:m.provider,model:m.id,level:levels[slider.value]});
-        break;
-      }
-      case 'audio': return send('audio-save',{audio:audioProvider.value ? {provider:audioProvider.value,model:audio.value} : false});
+      case 'audio': return send('audio-save',{audio:audio || false});
       case 'image': return send('image-save',{model:$('#image-model').value.trim(),
-        ...(imageProvider.value ? {provider:imageProvider.value} : imageCredentials())});
+        ...(imageProvider ? {provider:imageProvider} : imageCredentials())});
     }
   };
-  $('#restart').onclick = () => send('restart');
+  $('#provider-restart').onclick = $('#restart').onclick = () => send('restart');
   $('#restart-web').onclick = () => restartWeb();
   $('#shortcut').onclick = () => sendLua('shortcut');
   $('#forge').onclick = () => { sendLua('forge');menu.close(); };
@@ -425,16 +421,14 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
     $('.settings-body').inert = pending && (request?.action === 'settings-open' || getState().settingsAction === 'load');
     const providerPage = page()==='providers';
     $('#settings-save').hidden = providerPage || tab==='agent';
-    $('#settings-save').disabled = pending || !getState().settingsData || (page()==='chat' && !selected());
-    $('#restart').hidden = tab!=='agent' && !(providerPage && needsRestart && !editor);
-    $('#restart').disabled = pending;
-    $('#restart-web').hidden = tab!=='agent';
-    $('#restart-web').disabled = pending;
-    for (const el of menu.querySelectorAll('#provider-editor, #image-model-settings')) el.inert = pending;
+    $('#settings-save').disabled = pending || !getState().settingsData || (page()==='image' && imageProvider==null);
+    $('#provider-restart').hidden = !(providerPage && needsRestart && !editor);
+    $('#provider-restart').disabled = $('#restart').disabled = $('#restart-web').disabled = pending;
+    for (const el of menu.querySelectorAll('#provider-editor, #image-model-settings, #audio-model-settings')) el.inert = pending;
     for (const el of menu.querySelectorAll('#provider-add, #audio-add, [data-provider-edit], [data-provider-delete]')) el.disabled = pending;
     note.textContent = pending ? t('正在同步…','Syncing…') : t(notice,messages[notice] || notice);
     note.classList.toggle('error',failed);
-    $('.setting-actions').hidden = $('#settings-save').hidden && $('#restart').hidden && $('#restart-web').hidden && !note.textContent;
+    $('.setting-actions').hidden = $('#settings-save').hidden && $('#provider-restart').hidden && !note.textContent;
   }
   async function send(action,payload={}) {
     if (locked()) return;
@@ -550,21 +544,23 @@ export function createSettings({restartWeb, sendLua, escape, levelsFor, getState
       if (!failed) {
         if (action === 'load') reset();
         if (action === 'presets') loadedPresets = true;
-        if (action === 'image') { resetImage(); imageSource(); }
+        if (action === 'image') { resetImage(); drawChoices('image'); }
         if (action === 'catalog' || action === 'image_catalog') {
-          if (sent?.page === 'image') { imageCatalog=list(next.settingsCatalog); imageSource(); }
+          if (sent?.page === 'image') {
+            imageCatalog=list(next.settingsCatalog);
+            drawChoices('image');
+            notice=t('已获取 '+imageCatalog.length+' 个模型，请在生图模型中选择。','Fetched '+imageCatalog.length+' models. Choose an image model.');
+          }
           else if (sent?.page === "providers" && editor) { catalog=list(next.settingsCatalog); footer(); openCatalogDialog(); }
         }
         if (action === 'provider' || action === 'remove_provider') {
           clearEditor();
           refreshModels();
-          if (action==='provider' && fromAudio && sent?.provider) {
-            audioProvider.value=sent.provider;
-            audioChoices();
-            navigate('model','audio');
-            notice=t('请选择听音模型并保存。','Choose an audio model and save.');
+          if (action==='provider' && returnPage && returnPage!=='providers') {
+            navigate('model',returnPage);
+            notice=t('请选择模型并保存。','Choose a model and save.');
           }
-          fromAudio=false;
+          returnPage=null;
         }
         if (!notice && ['general','save','audio','forge'].includes(action)) notice=t('已保存','Saved');
       }

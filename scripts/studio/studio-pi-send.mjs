@@ -5,7 +5,7 @@
  */
 
 import { unlink } from "node:fs/promises";
-import { cancelPrompt, pendingPermission, respondPermission, streamPrompt } from "./lib/agent-seam/stream.mjs";
+import { cancelPrompt, steerPrompt, pendingPermission, respondPermission, streamPrompt } from "./lib/agent-seam/stream.mjs";
 import { preferences } from "./lib/agent-seam/preferences.mjs";
 import { presets } from "./lib/agent-seam/presets.mjs";
 import { resolveInstallRoot } from "./lib/paths.mjs";
@@ -30,7 +30,7 @@ async function main() {
   const homeDir = os.homedir();
   if (payload.contract === "openreaper.studio.preferences.v1") {
     const privateDir = path.join(homeDir, ".openreaper", "studio", "private");
-    if (path.dirname(requestPath) !== privateDir) throw new Error("Unexpected configuration path");
+    if (path.dirname(path.resolve(requestPath)) !== privateDir) throw new Error("Unexpected configuration path");
     await unlink(requestPath);
     if (payload.action === "load" && payload.startup && !process.env.LAB_ROOT && !process.env.OPENREAPER_STUDIO_PI_RPC_URL) {
       const { restartPanel } = await import("./lib/orchestration/panel-runtime.mjs");
@@ -70,6 +70,7 @@ async function main() {
     else result = { ok: false, text: "Unknown permission operation." };
   } else if (payload.contract === "openreaper.studio.conversation_control.v1") {
     if (payload.action === "cancel") result = await cancelPrompt(rpcUrl, payload.scope);
+    else if (payload.action === "steer") result = await steerPrompt(rpcUrl, payload.scope, payload.item);
     else result = { ok: false, text: "Unknown conversation operation." };
   } else if (payload.scope) {
     result = await streamPrompt(rpcUrl, payload, (progress) =>

@@ -633,7 +633,7 @@ go.onclick = async () => {
 };
 $('#queue').onclick = event => {
   const prioritize = event.target.closest('[data-prioritize]');
-  if (prioritize) return sendLua('prioritize-queued',{thread:state.thread,id:prioritize.dataset.prioritize});
+  if (prioritize) return sendLua('prioritize-queued',{thread:state.thread,id:prioritize.dataset.prioritize,turn:prioritize.dataset.turn});
   const button = event.target.closest('[data-dequeue]');
   if (button) return sendLua('dequeue',{thread:state.thread,id:button.dataset.dequeue});
   const row=event.target.closest('[data-queue-edit]');
@@ -1020,9 +1020,9 @@ function draw(next) {
     const queue = list(next.queue);
     $('#queue').hidden = !queue.length;
     $('#queue').innerHTML = queue.map(item =>
-      '<div class="queue-row"><small>'+(item.stale ? '已取消' : '待发送')+'</small><button class="queue-message" data-queue-edit="'+escape(item.id)+'" title="编辑排队消息"><span>'+escape(item.text)+'</span></button>'+
-      '<button data-prioritize="'+escape(item.id)+'" aria-label="插到下一条" title="插到下一条" '+(item.stale?'disabled':'')+'>'+icon('queueUp')+'</button>'+
-      '<button data-dequeue="'+escape(item.id)+'" aria-label="撤回排队消息" title="撤回">'+icon('close')+'</button></div>'
+      '<div class="queue-row"><small>'+(item.sending ? '发送中' : item.stale ? '已取消' : item.uncertain ? '待核对' : '待发送')+'</small><button class="queue-message" data-queue-edit="'+escape(item.id)+'" title="编辑排队消息" '+(item.sending?'disabled':'')+'><span>'+escape(item.text)+'</span></button>'+
+      '<button data-prioritize="'+escape(item.id)+'" data-turn="'+escape(item.target || '')+'" aria-label="立即发送给智能体" title="立即发送给智能体" '+(item.stale || !item.target?'disabled':'')+'>'+icon('queueUp')+'</button>'+
+      '<button data-dequeue="'+escape(item.id)+'" aria-label="撤回排队消息" title="撤回" '+(item.sending?'disabled':'')+'>'+icon('close')+'</button></div>'
     ).join('');
   }
   const messages = list(next.messages);

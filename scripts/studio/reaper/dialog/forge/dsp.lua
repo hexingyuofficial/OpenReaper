@@ -162,4 +162,29 @@ function M.compile(spec)
   sample[#sample+1]="spl0=max(-1,min(1,spl0)); spl1=max(-1,min(1,spl1));"
   return table.concat(code,"\n").."\n"..table.concat(init,"\n").."\n"..table.concat(sample,"\n").."\n"
 end
+-- The Web scope leases stereo samples from one generated JSFX at a time.
+-- Appended after the final output; never changes spl, sliders or DSP memory.
+function M.scopeKey(file)
+  local key=1
+  for c in file:lower():gmatch(".") do key=(key*131+c:byte())%2147483647 end
+  return key
+end
+function M.withScope(script,file)
+  local key=M.scopeKey(file)
+  local header,body=script:match("^([^\n]+\n)(.*)$")
+  assert(header and not script:find("options:gmem",1,true),"Invalid Forge scope source")
+  return header.."options:gmem=OpenReaperForgeScope1\n"..body..([[
+
+// Forge output scope v1
+gmem[0] == %d && gmem[1] > 0 ? (
+  forge_scope_pos = (forge_scope_pos + 1) %% 16384;
+  gmem[16 + forge_scope_pos * 2] = spl0;
+  gmem[17 + forge_scope_pos * 2] = spl1;
+  gmem[3] = srate;
+  gmem[4] = forge_scope_pos;
+  gmem[5] += 1;
+  gmem[1] -= 1;
+);
+]]):format(key)
+end
 return M

@@ -31,12 +31,30 @@ function run() {
   return JSON.stringify({png:ObjC.unwrap(data.base64EncodedStringWithOptions(0))});
 }`;
 
+const windowsPaste = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+Add-Type -AssemblyName System.Windows.Forms
+$board = [Windows.Forms.Clipboard]
+if ($board::ContainsFileDropList()) {
+  $files = @($board::GetFileDropList() | Select-Object -First 16 | ForEach-Object { @{path=$_} })
+  @{files=$files} | ConvertTo-Json -Compress -Depth 4
+} elseif ($board::ContainsImage()) {
+  $picture = $board::GetImage()
+  $stream = [IO.MemoryStream]::new()
+  try {
+    $picture.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+    if ($stream.Length -gt 6000000) { throw 'Image too large' }
+    @{png=[Convert]::ToBase64String($stream.ToArray())} | ConvertTo-Json -Compress
+  } finally { $picture.Dispose(); $stream.Dispose() }
+} else { '{}' }`;
+
 async function saveImage(bytes) {
   const base = process.env.LAB_ROOT || path.join(os.homedir(), ".openreaper/studio");
   const dir = path.join(base, "clipboard");
   await mkdir(dir, { recursive:true, mode:0o700 });
   const info = await lstat(dir);
-  if (!info.isDirectory() || (info.mode & 0o077) || info.uid !== process.getuid()) throw Error();
+  if (!info.isDirectory() || (process.platform !== "win32" && ((info.mode & 0o077) || info.uid !== process.getuid()))) throw Error();
   const list = [];
   for (const name of await readdir(dir)) {
     if (!/^paste-[a-f0-9-]{36}\.png$/.test(name)) continue;
@@ -54,10 +72,13 @@ async function saveImage(bytes) {
 }
 
 async function readPaste(request) {
-  if (process.platform !== "darwin" || (await readPromptPayload(request)).contract !== "openreaper.studio.clipboard_image.v1")
+  if (!["darwin","win32"].includes(process.platform) || (await readPromptPayload(request)).contract !== "openreaper.studio.clipboard_image.v1")
     return {ok:false};
-  const { stdout } = await promisify(execFile)("/usr/bin/osascript", ["-l","JavaScript","-e",paste],
-    {timeout:9000, maxBuffer:8500000});
+  const [command, args] = process.platform === "win32"
+    ? ["powershell.exe",["-NoProfile","-NonInteractive","-STA","-Command",windowsPaste]]
+    : ["/usr/bin/osascript",["-l","JavaScript","-e",paste]];
+  const { stdout } = await promisify(execFile)(command,args,
+    {timeout:9000, maxBuffer:8500000, windowsHide:true});
   const result = JSON.parse(stdout);
   if (result.png) return {ok:true, files:[await saveImage(Buffer.from(result.png,"base64"))]};
   return {ok:!result.text, ...result};

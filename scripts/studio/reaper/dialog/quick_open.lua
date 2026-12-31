@@ -8,7 +8,7 @@ if id and r.ReaWeb_IsOpen(id) then
   r.ReaWeb_Focus(id)
   return
 end
-local dir=debug.getinfo(1,"S").source:match("^@(.+)/[^/]+$")
+local dir=debug.getinfo(1,"S").source:gsub("\\","/"):match("^@(.+)/[^/]+$")
 local entry=dir:match("^(.*)/studio/dialog$").."/openreaper_studio_dialog.lua"
 local cmd=r.AddRemoveReaScript(true,0,entry,true)
 if cmd and cmd>0 then r.Main_OnCommand(cmd,0) end

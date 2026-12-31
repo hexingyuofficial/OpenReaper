@@ -17,7 +17,7 @@ export function isVideoFile(filePath, sourceType = "") {
 export function findFfmpeg(env = process.env) {
   const candidates = [
     env.OPENREAPER_FFMPEG,
-    ...(env.PATH ?? "").split(path.delimiter).map((dir) => path.join(dir, "ffmpeg")),
+    ...(env.PATH ?? "").split(path.delimiter).map((dir) => path.join(dir, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg")),
     "/opt/homebrew/bin/ffmpeg",
     "/usr/local/bin/ffmpeg",
     "/usr/bin/ffmpeg",

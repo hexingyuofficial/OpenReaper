@@ -7,7 +7,7 @@ end
 
 local function script_dir()
   local info = debug.getinfo(1, "S")
-  local source = info.source or ""
+  local source = (info.source or ""):gsub("\\","/")
   local path = source:match("^@(.+)$")
   if not path then
     return nil

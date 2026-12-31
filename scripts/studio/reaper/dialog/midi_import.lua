@@ -68,7 +68,8 @@ local function prepare(rows,sources)
       sources[i]={track=t,row=row}
       pattern(row,sources[i])
     else
-      local path=assert(row.file:match("^file:path:(/.*)$"),"请提供 MIDI 文件绝对路径。")
+      local absolute=r.GetOS():match("^Win") and "^file:path:(%a:/.*)$" or "^file:path:(/.*)$"
+      local path=assert(row.file:match(absolute),"请提供 MIDI 文件绝对路径。")
       assert(path:lower():match("%.midi?$") and r.file_exists(path),"找不到 MIDI 文件："..path)
       local src=assert(r.PCM_Source_CreateFromFile(path),"无法解码 MIDI："..path)
       sources[i]={src=src,track=t,row=row}

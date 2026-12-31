@@ -50,7 +50,7 @@ export async function streamPrompt(url, raw, onProgress) {
   throw new Error("Studio stream ended without a final response");
 }
 
-async function postConversationControl(url, route, rawScope) {
+async function postConversationControl(url, route, rawScope, extra = {}) {
   if (!/^http:\/\/127\.0\.0\.1:\d+\/prompt$/.test(url)) {
     return { ok: false, text: "Studio is offline" };
   }
@@ -61,14 +61,18 @@ async function postConversationControl(url, route, rawScope) {
     const res = await fetch(url.replace(/\/prompt$/, route), {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope }),
+      body: JSON.stringify({ ...extra, scope }),
     });
     const result = await res.json();
-    if (!res.ok) return { ok: false, text: result.text || "Studio control request failed" };
+    if (!res.ok) return { ok: false, uncertain: result.uncertain, text: result.text || "Studio control request failed" };
     return result;
   } catch {
-    return { ok: false, text: "Studio connection failed" };
+    return { ok: false, uncertain: route === "/steer", text: "Studio connection failed" };
   }
+}
+
+export function steerPrompt(url, scope, item) {
+  return postConversationControl(url, "/steer", scope, { item });
 }
 
 export function cancelPrompt(url, scope) {

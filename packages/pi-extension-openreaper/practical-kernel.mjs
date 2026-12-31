@@ -1,7 +1,7 @@
 import path from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const studioProject = new AsyncLocalStorage();
 
@@ -27,14 +27,18 @@ function coreRoot(env = process.env) {
   return path.resolve(env.OPENREAPER_CORE_ROOT ?? defaultCoreRoot);
 }
 
+// Node interprets drive letters as URL schemes. Keep POSIX paths for
+// Vitest, which resolves encoded spaces differently from Node.
+function modulePath(root, ...parts) {
+  const file = path.join(root,...parts);
+  return process.platform === "win32" ? pathToFileURL(file).href : file;
+}
+
 async function loadModules(env = process.env) {
   if (!modulesPromise) {
     const root = coreRoot(env);
-    // Keep absolute filesystem paths here. Vitest and Node both resolve these
-    // correctly when the checkout path contains spaces; a hand-built file://
-    // URL makes Vite treat the encoded directory name as literal text.
-    const src = (relative) => path.join(root, "packages", "mcp-server", "src", relative);
-    const core = (relative) => path.join(root, "packages", "core", "src", relative);
+    const src = (relative) => modulePath(root, "packages", "mcp-server", "src", relative);
+    const core = (relative) => modulePath(root, "packages", "core", "src", relative);
     modulesPromise = Promise.all([
       import(src("call-template-runtime-v1.mjs")),
       import(src("openreaper-mcp-stdio.mjs")),
@@ -180,8 +184,8 @@ function createKernelFacade(state, env) {
     },
     async listRecipes(request = {}) {
       const root = coreRoot(env);
-      const { loadUserRecipeCatalog } = await import(path.join(root, "packages/core/src/user-recipe-authoring-v1.mjs"));
-      const { createAlpha345OfficialExecutableRecipeRevisions } = await import(path.join(root,
+      const { loadUserRecipeCatalog } = await import(modulePath(root, "packages/core/src/user-recipe-authoring-v1.mjs"));
+      const { createAlpha345OfficialExecutableRecipeRevisions } = await import(modulePath(root,
         "packages/mcp-server/src/alpha3-45-official-executable-recipes-v1.mjs"));
       const guides = loadUserRecipeCatalog({ repoRoot: root }).list();
       const revisions = createAlpha345OfficialExecutableRecipeRevisions().map(({draft}) => ({

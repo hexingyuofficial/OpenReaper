@@ -11,7 +11,7 @@ end
 
 function M.export(state)
   if #state.messages==0 then return end
-  local dir=os.getenv("HOME").."/.openreaper/studio/markdown"
+  local dir=dofile(debug.getinfo(1,"S").source:match("^@(.+/)").."paths.lua").studio_dir().."/markdown"
   reaper.RecursiveCreateDirectory(dir,0)
   local path=dir.."/"..state.thread.."-"..reaper.genGuid():gsub("[{}]","")..".md"
   local file=io.open(path,"w")

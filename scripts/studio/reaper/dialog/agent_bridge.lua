@@ -73,6 +73,13 @@ local function build_control_json(action, scope)
   return json.encode({ contract = "openreaper.studio.conversation_control.v1", action = action, scope = scope })
 end
 
+function M.steer_prompt(config, scope, item)
+  return launch(config, config.piBridgeScript, json.encode({
+    contract="openreaper.studio.conversation_control.v1", action="steer", scope=scope,
+    item={scope=item.scope,message=item.message,chips=item.chips,context=item.ambient}
+  }), false, true)
+end
+
 function M.cancel_prompt(config, scope)
   return launch(config, config.piBridgeScript, build_control_json("cancel", scope), false, true)
 end

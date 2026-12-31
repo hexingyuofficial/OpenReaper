@@ -267,27 +267,43 @@ schemas are discovered from the installed MCP server at Pi startup.
 
 ## Local macOS arm64 bundle
 
-Maintain shared tools in the sibling OpenReaper Core checkout. Commit there,
-run `npm run core:sync` and `npm run core:verify`, and track the updated vendor
-snapshot together with Studio changes. Run `npm run studio:package` with the
-Core checkout at the exact commit recorded in `vendor/openreaper-core/manifest.json`
-(override with `OPENREAPER_CORE_CHECKOUT`). The build reads tracked and untracked
-non-ignored files in the Studio runtime paths from the current working tree, so
-new local features can be trialed before committing them.
+Build both targets on an Apple Silicon Mac with Node 24, npm, Git, zip and
+unzip. The sibling `../openreaper-core` checkout (or `OPENREAPER_CORE_CHECKOUT`)
+must match the commit in `vendor/openreaper-core/manifest.json`. The builder
+clones that commit into a temporary directory, stages the vendored render
+handler and generated bridge, checks their consistency and records any Core
+differences in provenance. All other vendored runtime sources must match.
+The Studio runtime comes from the working tree, including new non-ignored
+files in the selected folders. Inspect `git status` before packaging.
 
-The builder uses npm ci with packaging/studio/runtime/package-lock.json and
-checks the hashes of Node 24.14.0 (STUDIO_NODE_ROOT, with LICENSE), FFmpeg
-(STUDIO_FFMPEG) and ReaWebAPI (STUDIO_REAWEBAPI). The ZIP includes those assets,
-Pi and agent-desktop plus the complete production npm dependency tree. REAPER,
-provider credentials, user projects/media and macOS permissions remain machine
-provided. Keep downloaded platform binaries out of Git.
-It extracts the zip and tests installation, active Pi tools and RPC startup
-under a temporary HOME before replacing dist/OpenReaper-Studio-macOS-arm64.zip.
+Supply Node 24.14.0 (macOS arm64 distribution with LICENSE) via
+`STUDIO_NODE_ROOT`. Set `STUDIO_ASSETS` (default `dist/.studio-assets`) to
+a local directory with these checksum-pinned files:
 
-Quit REAPER and run install.command from the extracted folder. Runtime files
-live in ~/.openreaper/current; user settings, memory and history stay under
-~/.openreaper/studio. Only clean workspace templates ship. External MCP
-clients may use ~/.openreaper/current/bin/openreaper-mcp.
+| Target | Inputs |
+| --- | --- |
+| macOS arm64 | `ffmpeg` from the imageio-ffmpeg 0.8.2 macOS arm64 wheel (or `STUDIO_FFMPEG`); set `STUDIO_REAWEBAPI` to the 0.3.10.19 arm64 dylib or install it in REAPER UserPlugins. |
+| Windows x64 | `node.exe` from npm node-win-x64@24.14.0, `ffmpeg.exe` from ffmpeg-static b6.1.1 (decompress ffmpeg-win32-x64.gz), `reaper_reawebapi-x64.dll` from ReaWebAPI 0.3.10.19. |
+
+See [component sources](../../packaging/studio/licenses/SOURCES.txt).
+Keep binaries outside Git. Recheck redistribution notices and corresponding
+source availability before publishing a new set of third-party binaries.
+
+```sh
+npm run build
+npm run core:verify
+npm test
+npm run studio:package
+npm run studio:package -- windows
+```
+
+Find versioned ZIPs under `dist/`. The Mac builder verifies an extracted
+install in a temporary home. For Windows, extract to a short path on the
+target PC and run `.\bin\node.exe .\studio\verify.mjs` from the extracted
+Studio directory. This uses an isolated profile, checks media processing,
+Pi tools, skills and RPC startup, and tests Windows agent restart. Live
+REAPER and model-provider checks are separate. For normal installation,
+follow the [user instructions](../../README.md) in the root README.
 
 ## Forge instruments and effects
 
@@ -366,7 +382,7 @@ add the kind to `CONTEXT_CHIP_KINDS` in Node contracts.
 
 ## Windows
 
-Experimental: `studio-start.ps1` / `studio-stop.ps1` (same orchestrator).
+The x64 preview uses `install.cmd` and WebView2. The older `studio-start.ps1` / `studio-stop.ps1` scripts are development helpers.
 
 ## Tests
 

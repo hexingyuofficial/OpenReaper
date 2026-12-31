@@ -149,7 +149,11 @@ async function audition(samples, params, signal) {
     try {
       const file = path.join(dir, "preview.wav");
       await writeFile(file, data, { mode: 0o600 });
-      await promisify(execFile)("/usr/bin/afplay", [file], { timeout: 8000, signal });
+      if (process.platform === "win32") {
+        await promisify(execFile)("powershell.exe", ["-NoProfile","-NonInteractive","-Command",
+          "$ErrorActionPreference='Stop'; (New-Object System.Media.SoundPlayer $env:OR_PREVIEW).PlaySync()"],
+          {env:{...process.env,OR_PREVIEW:file},windowsHide:true,timeout:8000,signal});
+      } else await promisify(execFile)("/usr/bin/afplay", [file], { timeout: 8000, signal });
       result.local_playback = "completed";
     } catch { result.local_playback = "unavailable"; }
     finally { await rm(dir, { recursive: true, force: true }); }

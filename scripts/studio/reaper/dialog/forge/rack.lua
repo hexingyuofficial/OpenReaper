@@ -223,13 +223,14 @@ function M.create(plan)
   r.RecursiveCreateDirectory(base.."OpenReaper/Forge",0)
   local file="OpenReaper/Forge/"..r.genGuid():gsub("[{}]","")..".jsfx"
   local path=base..file
+  local script=dsp.withScope(plan.script,file)
   local out=assert(io.open(path,"wb"),"无法创建 JSFX。")
-  local wrote=out:write(plan.script)
+  local wrote=out:write(script)
   if not out:close() or not wrote then os.remove(path);error("写入 JSFX 失败。") end
   local check=io.open(path,"rb")
   local actual=check and check:read("*a")
   if check then check:close() end
-  if actual~=plan.script then os.remove(path);error("JSFX 落盘回读不一致，已停止创建。") end
+  if actual~=script then os.remove(path);error("JSFX 落盘回读不一致，已停止创建。") end
   local start=track and r.TrackFX_GetCount(track) or 0
   local rec={name=spec.name,version=1,engine=spec.graph and "graph_v1" or "classic",spec=spec,instrument=spec.instrument,controls={},file=file}
   local function add()

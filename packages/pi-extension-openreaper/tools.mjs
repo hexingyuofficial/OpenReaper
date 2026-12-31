@@ -19,6 +19,7 @@ export const TOOL_NAMES = Object.freeze({
   findMedia: "openreaper_find_media",
   videoFrames: "openreaper_capture_video_frames",
   dspAnalysis: "openreaper_analyze_dsp",
+  silentExport: "openreaper_silent_export",
 });
 
 const AUDIO_ASSET_MUTATION_KEYS = [
@@ -431,6 +432,32 @@ export async function executeDspAnalysis(_id, params = {}, options = {}) {
     return toolResult({ ok: false, contract: "openreaper.dsp_analysis.v1",
       error: { code: "DSP_ANALYSIS_FAILED", message: String(error?.message ?? error).slice(0, 360), recoverable: true } }, { isError: true });
   }
+}
+
+/** Render a bounded target to the managed root without opening REAPER's Render dialog. */
+export async function executeSilentExport(_id, params = {}, options = {}) {
+  const input = {
+    target_kind: params.target_kind,
+    ...(params.target_binding ? { target_binding: params.target_binding } : {}),
+    ...(params.refs ? { refs: params.refs } : {}),
+    ...(params.region_refs ? { region_refs: params.region_refs } : {}),
+    ...(params.item_refs ? { item_refs: params.item_refs } : {}),
+    ...(params.track_refs ? { track_refs: params.track_refs } : {}),
+    format: "wav",
+    output_policy: "openreaper_managed_render_root",
+    collision_policy: params.collision_policy ?? "fail_if_exists",
+    sample_rate_hz: params.sample_rate_hz ?? 48000,
+    channel_count: params.channel_count ?? 2,
+    wav_bit_depth: params.wav_bit_depth ?? 24,
+    max_targets: params.max_targets ?? 1,
+    output_basename: params.output_basename ?? `openreaper_silent_export_${process.pid}_${Date.now()}`,
+    dry_run: false,
+    compact_response: true,
+  };
+  if (!input.target_kind && !input.target_binding) {
+    return toolResult({ ok: false, error: { code: "RENDER_TARGET_REQUIRED", message: "silent_export 需要 target_kind 或 target_binding。", recoverable: false } }, { isError: true });
+  }
+  return executeCallTemplate("silent-export", { id: "macro.render.targets", input }, { timeoutMs: options.timeoutMs ?? 300_000 });
 }
 
 export async function executeCaptureVideoFrames(_id, params = {}) {

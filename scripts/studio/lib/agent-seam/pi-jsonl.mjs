@@ -1,5 +1,6 @@
 import { modelFailure } from "./model-failure.mjs";
 import { StringDecoder } from "node:string_decoder";
+import { setTimeout as delay } from "node:timers/promises";
 import { STUDIO_TURN_TIMEOUT_MS } from "./timeouts.mjs";
 
 /**
@@ -77,7 +78,8 @@ export const EXTENSION_UI_DIALOG_METHODS = Object.freeze([
 
 /**
  * Pi 0.79.x emits `agent_end` (willRetry=false) and never `agent_settled`.
- * Newer Pi emits `agent_settled` after the full run. Both mean Send can return.
+ * Newer Pi emits `agent_settled` after the full run. Legacy agent_end is
+ * only a candidate: post-run compaction can still trigger a continuation.
  */
 export function isAgentSettledEvent(parsed) {
   if (!parsed || typeof parsed !== "object") {
@@ -166,7 +168,30 @@ export class PiJsonlRpcClient {
       const delta = parsed.assistantMessageEvent.delta;
       if (typeof delta === "string") this.onText?.(delta);
     }
+    const run = this.run;
+    if (run && parsed) {
+      if (parsed.type === "auto_retry_end" && parsed.success === false) {
+        // Aborting during backoff does not produce another legacy agent_end.
+        run.ended = true;
+        this.flushSettled();
+      }
+      if (parsed.type === "agent_start" || parsed.type === "auto_retry_start") run.ended = false;
+      if (parsed.type === "compaction_start" || parsed.type === "auto_compaction_start") {
+        run.compacting = true;
+      }
+      if (parsed.type === "compaction_end" || parsed.type === "auto_compaction_end") {
+        run.compacting = false;
+        if (parsed.willRetry) run.ended = false;
+      }
+      if (parsed.type === "agent_end") run.ended = !parsed.willRetry;
+      if (parsed.type === "agent_settled") run.settled = true;
+    }
     if (parsed?.type === "message_end" && parsed.message?.role === "assistant") {
+      // Compaction can discard this message before get_last_assistant_text.
+      // Never substitute a previous tool call's narration for the final answer.
+      if (run) run.text = parsed.message.stopReason === "stop" && Array.isArray(parsed.message.content)
+        ? parsed.message.content.filter(block => block.type === "text").map(block => block.text).join("")
+        : "";
       // Pi may retry. Only the final assistant message determines success.
       this.assistantFailure = ["error", "aborted"].includes(parsed.message.stopReason)
         ? modelFailure(parsed.message) : null;
@@ -238,9 +263,14 @@ export class PiJsonlRpcClient {
    * Arm the settle waiter before sending `prompt` so a fast `agent_end`
    * (Pi 0.79) cannot arrive between the prompt response and waitForAgentSettled.
    */
-  async promptAndWait(message, { timeoutMs = 120_000, settleTimeoutMs = STUDIO_TURN_TIMEOUT_MS, images = [] } = {}) {
+  async promptAndWait(message, { settleTimeoutMs = STUDIO_TURN_TIMEOUT_MS, timeoutMs = settleTimeoutMs, images = [] } = {}) {
     this.assistantFailure = null;
+    const run = this.run = { ended: false, compacting: false, settled: false, text: "" };
+    const deadline = performance.now() + settleTimeoutMs;
     const settled = this.waitForAgentSettled(settleTimeoutMs);
+    // Preflight may itself compact before the prompt acknowledgement.
+    // Observe both timeouts even if the acknowledgement hasn't arrived.
+    settled.catch(() => {});
     try {
       const promptResponse = await this.sendCommand(
         { type: "prompt", message, ...(images.length ? { images } : {}) },
@@ -251,11 +281,24 @@ export class PiJsonlRpcClient {
         return { promptResponse };
       }
       await settled;
+      // Pi 0.79 runs _checkCompaction after agent_end. Let the post-run
+      // handlers start, then cross the RPC boundary before releasing the queue.
+      while (!run.settled) {
+        await delay(run.compacting || !run.ended ? 400 : 50);
+        if (run.settled) break;
+        if (performance.now() >= deadline) throw new Error("Timed out waiting for Pi post-run completion");
+        if (run.compacting || !run.ended) continue;
+        const state = await this.sendCommand({ type: "get_state" }, { timeoutMs: 8000 });
+        if (!state?.success) throw new Error("无法确认 Pi 是否结束本轮任务，请检查连接。");
+        if (run.ended && !run.compacting && !state.data?.isStreaming && !state.data?.isCompacting) break;
+      }
       if (this.assistantFailure) throw new Error("Pi did not complete the model request", { cause: this.assistantFailure });
-      return { promptResponse };
+      return { promptResponse, text: run.text };
     } catch (error) {
       this.cancelSettledWaiters();
       throw error;
+    } finally {
+      this.run = null;
     }
   }
 }

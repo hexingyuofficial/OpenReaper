@@ -93,6 +93,7 @@ export async function startPiRpcHost({
 } = {}) {
   const scopeFile = endpointFile ? endpointFile + "." + randomUUID() + ".scope" : null;
   const spawnOpts = {
+    windowsHide: true,
     env: scopeFile ? { ...piEnv, OPENREAPER_STUDIO_SCOPE_FILE: scopeFile } : piEnv,
     stdio: ["pipe", "pipe", "pipe"],
   };
@@ -252,7 +253,7 @@ export async function startPiRpcHost({
     if (req.method === "GET" && req.url === "/check") {
       try {
         const reply = await client.sendCommand({ type: "get_state" }, { timeoutMs: 8000 });
-        sendJson(res, 200, { ok: !!reply?.success, busy: promptRequests.size > 0 || !!reply?.data?.isStreaming });
+        sendJson(res, 200, { ok: !!reply?.success, busy: promptRequests.size > 0 || !!reply?.data?.isStreaming || !!reply?.data?.isCompacting });
       } catch {
         sendJson(res, 503, { ok: false });
       }
@@ -317,6 +318,48 @@ export async function startPiRpcHost({
         );
       }
       return;
+    }
+
+    // Steering must bypass the serialized prompt queue while its owner is streaming.
+    if (req.method === "POST" && req.url === "/steer") {
+      let sent = false;
+      try {
+        const { scope: raw, item } = await readJson(req);
+        const scope = conversationScope(raw);
+        const source = conversationScope(item?.scope);
+        const current = promptRequests.get(scope?.turn);
+        const message = typeof item?.message === "string" && item.message.trim();
+        if (!message || !source || !current || source.turn === scope.turn ||
+            source.project !== scope.project || source.thread !== scope.thread ||
+            current.scope.project !== scope.project || current.scope.thread !== scope.thread) {
+          return sendJson(res, 409, { ok:false, text:"会话或任务已变化，未插队。" });
+        }
+        const active = () => activeScope === current.scope && !current.cancelled && current.status === "prompting";
+        const unavailable = () => sendJson(res, 409, { ok:false, text:"当前任务暂时无法接收，消息仍在队列中。" });
+        if (!active()) return unavailable();
+        current.steered ??= new Set();
+        const accepted = () => sendJson(res, 200, { ok:true, steered:true });
+        if (current.steered.has(source.turn)) return accepted();
+        const chips = normalizeContextChips(item.chips);
+        const images = current.scope.vision ? await promptImages(chips) : [];
+        const question = formatStudioPromptMessage(message, chips, item.context);
+        const state = await client.sendCommand({type:"get_state"}, {timeoutMs:3500});
+        if (!active() || !state.success || !state.data?.isStreaming || state.data.isCompacting) return unavailable();
+        if (current.steered.has(source.turn)) return accepted();
+        if (current.steering) return unavailable();
+        current.steering = true;
+        try {
+          sent = true;
+          const reply = await client.sendCommand({type:"steer", message:question, images}, {timeoutMs:5000});
+          if (!reply?.success) return unavailable();
+          current.steered.add(source.turn);
+          return accepted();
+        } finally {
+          current.steering = false;
+        }
+      } catch {
+        return sendJson(res, 502, {ok:false, uncertain:sent, text:sent ? "未收到插队确认，请核对后再发送。" : "插队失败，消息仍在队列中。"});
+      }
     }
 
     if (req.method === "POST" && req.url === "/cancel") {
@@ -402,7 +445,7 @@ export async function startPiRpcHost({
           // binding or replay the interrupted prompt while Pi is streaming.
           if (verifyIdle) {
             const status = await client.sendCommand({type:"get_state"}, {timeoutMs:8000});
-            if (!status?.success || status.data?.isStreaming !== false)
+            if (!status?.success || status.data?.isStreaming !== false || status.data?.isCompacting)
               throw Error("上一轮仍在运行或状态未知，未发送新请求。请等待完成后再继续。");
             verifyIdle = false;
           }
@@ -448,7 +491,7 @@ export async function startPiRpcHost({
             const tools = [], steps = [], running = new Map();
             const toolCounts = { started: 0, finished: 0 };
             if (requestState?.cancelled) return { cancelled:true };
-            let thinkingStep = null, textStep = null, compression = null, serial = 0;
+            let thinkingStep = null, textStep = null, finalStep = null, compression = null, serial = 0;
             const addStep = step => {
               step.id = "step-" + (++serial);
               if (steps.length >= 160) steps.shift();
@@ -511,6 +554,7 @@ export async function startPiRpcHost({
               }
               if (event.type === "message_end" && event.message?.role === "assistant") {
                 finishThinking(now);
+                finalStep = event.message.stopReason === "stop" ? textStep : null;
                 textStep = null;
               }
               if (event.type === "tool_execution_start") {
@@ -550,17 +594,28 @@ export async function startPiRpcHost({
               }
             };
             if (requestState) requestState.status = "prompting";
-            const { promptResponse } = await client.promptAndWait(promptText, { images });
+            const { promptResponse, text: finalText } = await client.promptAndWait(promptText, { images });
             if (requestState) requestState.status = "finishing";
             if (requestState?.cancelled) return { cancelled:true };
-            if (!promptResponse?.success) throw new Error("Pi 拒绝了本轮请求，请检查会话状态和模型设置。");
-            const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
-            const text = lastText?.data?.text;
-            if (!lastText?.success || typeof text !== "string" || !text.trim()) {
-              throw new Error("Pi 未返回有效的文字回复，请检查模型和 API 协议。");
+            if (!promptResponse?.success) {
+              if (/already processing|compact|busy/i.test(promptResponse?.error ?? ""))
+                throw new Error("Pi 正在处理上一轮或压缩上下文，本条未发送。请等处理结束后再试。");
+              throw new Error("Pi 拒绝了本轮请求，请检查会话状态和模型设置。");
+            }
+            let text = finalText;
+            if (!text?.trim()) {
+              const lastText = await client.sendCommand({ type: "get_last_assistant_text" });
+              if (lastText?.success) text = lastText.data?.text;
+            }
+            if (typeof text !== "string" || !text.trim()) {
+              throw new Error("本轮没有可显示的最终回复。请先核对上方已执行的操作。");
             }
             // Pi's last message is the answer; earlier narration belongs to the timeline.
-            if (steps.at(-1)?.kind === "text") steps.at(-1).text = text;
+            if (finalStep && steps.includes(finalStep)) {
+              steps.splice(steps.indexOf(finalStep), 1);
+              finalStep.text = text;
+              steps.push(finalStep);
+            } else if (steps.at(-1)?.kind === "text") steps.at(-1).text = text;
             else addStep({kind:"text", text, complete:true});
             return { ok: true, text, mode: "pi_rpc", steps, timing: {
               route_ms: routeMs, route: routeHint?.selected_macro_ids ?? [], tools,
@@ -642,7 +697,11 @@ export async function startPiRpcHost({
   }
 
   let peerWatch = null;
+  // On Windows a forced SIGTERM leaves Pi behind. A staged host retires its
+  // own child once a replacement has taken over the published endpoint.
+  let publicationWatch;
   const shutdown = (reason) => {
+    clearInterval(publicationWatch);
     if (peerWatch) {
       peerWatch.stop();
       peerWatch = null;
@@ -656,6 +715,21 @@ export async function startPiRpcHost({
     log?.(reason ? `Steward shutdown (${reason})` : "Steward shutdown");
   };
 
+  if (process.platform === "win32" && endpointFile && /\.next-\d+$/.test(endpointFile)) {
+    const published = endpointFile.replace(/\.next-\d+$/, "");
+    let checking = false;
+    publicationWatch = setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        if (await lstat(endpointFile).catch(e => { if (e.code !== "ENOENT") throw e; })) return;
+        const current = JSON.parse(await readFile(published, "utf8"));
+        if (current.hostPid !== process.pid || current.promptUrl !== promptUrl) shutdown("replaced");
+      } catch { /* Retry a transient file lock on the next tick. */ }
+      finally { checking = false; }
+    }, 2000);
+    publicationWatch.unref();
+  }
   const parsedReaperPid = Number(reaperPid);
   const watchPid = Number.isInteger(parsedReaperPid) && parsedReaperPid > 0 ? parsedReaperPid : null;
   if (watchPid || reaperPidFile) {

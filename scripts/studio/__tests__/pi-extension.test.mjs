@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
@@ -33,6 +33,13 @@ import { repoRootFromStudio } from "../lib/paths.mjs";
 import { buildPiStartPlan } from "../lib/pi.mjs";
 import { resolveStudioPiLayout } from "../lib/pi/private-layout.mjs";
 import { rankAlpha3_3B1MacroIntents } from "../../../vendor/openreaper-core/packages/mcp-server/src/alpha3-3-b1-agent-context-macro-guide-v1.mjs";
+
+// A developer's running MCP session must never bind offline tests to live REAPER.
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith("OPENREAPER_")) vi.stubEnv(key, undefined);
+  }
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -74,6 +81,7 @@ describe("OpenReaper Pi extension tools", () => {
         TOOL_NAMES.dspAnalysis,
         TOOL_NAMES.findMedia,
         TOOL_NAMES.videoFrames,
+        TOOL_NAMES.silentExport,
       ]),
     );
     expect(names).toContain("openreaper_computer_desktop_snapshot");
@@ -82,7 +90,7 @@ describe("OpenReaper Pi extension tools", () => {
     expect(new Set(names).size).toBe(names.length);
     expect(inspectOpenReaperToolRegistration(names)).toMatchObject({
       ok: true,
-      requiredCount: 11,
+      requiredCount: 12,
       missing: [],
     });
   });
@@ -103,8 +111,8 @@ describe("OpenReaper Pi extension tools", () => {
     ], { studioScope: true });
     expect(report).toMatchObject({
       ok: false,
-      requiredCount: 13,
-      missing: [TOOL_NAMES.undo, "openreaper_propose_edit"],
+      requiredCount: 14,
+      missing: [TOOL_NAMES.silentExport, TOOL_NAMES.undo, "openreaper_propose_edit"],
     });
   });
 

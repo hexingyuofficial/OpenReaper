@@ -12,11 +12,20 @@ select{width:min(37vw,270px);text-overflow:ellipsis}
 #refresh{font-size:18px;padding:2px 7px}
 main,#create{margin:18px 4%}
 .display{position:relative;overflow:hidden;isolation:isolate;border-radius:10px;background:radial-gradient(ellipse at 87% 90%,color-mix(in srgb,var(--accent) 10%,#101214),#0d0e10 90%);box-shadow:0 1px 1px #ffffff38,inset 0 2px 8px #000;display:flex;align-items:center;padding:20px 4%;min-height:116px}
-.display div{max-width:54%}
-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.display div{flex:1;min-width:0}
+.display:not(.art){padding-block:10px;gap:10px}
+#scope{display:flex;align-items:center;gap:clamp(8px,2vw,22px);color:var(--accent);font:10px var(--mono)}
+#scope canvas{display:block;width:clamp(106px,28vw,178px);aspect-ratio:1;height:auto}
+#scope aside{display:grid;gap:7px}
+#scope b{font-size:13px;letter-spacing:.08em}
+#scope i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#505353;vertical-align:middle}
+#scope.live i{background:currentColor;box-shadow:0 0 7px currentColor}
+#scope span{line-height:1.55;color:#aaaeb2}
+#scope-mode{font-size:9px!important}
+#scope button{padding:4px 6px;font:10px var(--mono);background:#ffffff06;border-color:#ffffff24;border-radius:4px;letter-spacing:.05em}
+#scope button:hover,#scope button[aria-pressed=true]{border-color:currentColor;background:color-mix(in srgb,currentColor 10%,transparent)}
 h1{font:650 clamp(25px,6.1vw,48px)/1.1 -apple-system,sans-serif;letter-spacing:-.05em;overflow-wrap:anywhere;margin:9px 0 0}
-small,#shape,#chain,output{font:11px var(--mono);letter-spacing:1.2px;color:var(--accent)}
-#shape{position:absolute;right:4%;bottom:10px;opacity:.72;font-size:9px}
+small,#chain,output{font:11px var(--mono);letter-spacing:1.2px;color:var(--accent)}
 #chain{padding:13px 0;overflow:auto;white-space:nowrap;letter-spacing:.3px;color:#c2c2c5;font-size:11px}
 #chain span{padding:4px 8px;background:#1a1b1d;border-radius:4px}
 #chain span:first-child{color:var(--accent)}
@@ -65,7 +74,7 @@ details{margin:12px 0;color:#a6a6af;font-size:12px}
 summary{cursor:pointer;width:max-content}
 .display{margin-bottom:20px}
 .display.art{background-position:center;background-size:cover;text-shadow:0 2px 6px #000}
-.art canvas,.art #shape{visibility:hidden}
+.art #scope{display:none}
 .brand .wordmark{width:clamp(107px,16vw,142px)}
 .brand span{color:var(--accent);line-height:1;border-left:1px solid #ffffff38;padding-left:9px}
 @media(max-width:630px){.brand{width:100%;margin-bottom:8px}header select{flex:1;min-width:0}}

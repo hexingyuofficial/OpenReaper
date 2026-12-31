@@ -69,27 +69,99 @@ $('dialog').onclose=()=>{
   if(editing && answer!=='cancel') send('cc',{index:editing,value:answer==='remove'?-1:Number($('#cc').value),channel:Number($('#channel').value)});
   editing=null;
 };
+const scope=$('#scope'),canvas=$('#scope canvas'),hold=$('#hold'),gain=$('#gain'),modeButton=$('#scope-mode');
+let sweeps=[],frozen=false,zoom=1,seq=0,idleTimer,scopeMode='xy';
 function plot(){
-  const c=$('canvas'),ctx=c.getContext('2d');
-  if($('#standard').hidden||!c.clientWidth||!state.spec||$('.display').classList.contains('art'))return;
-  const w=c.width=c.clientWidth*2,h=c.height=c.clientHeight*2;
-  const values=state.controls.map(k=>k.value);
-  const color=state.spec.accent||'#fe8047';
-  ctx.strokeStyle=color;ctx.lineWidth=1;
-  for(let i=0;i<32;i++){
-    ctx.beginPath();ctx.globalAlpha=.12+.7*(1-i/32);
-    for(let n=0;n<=360;n++){
-      const t=n/360;
-      const x=w*(.5+t*.47);
-      const phase=t*(5+4*(values[1]??.35))*Math.PI-i*.058;
-      const a=Math.sin(t*Math.PI)**.65*Math.exp(-t*(1-(values[0]??.5)));
-      const y=h*(.5+.32*a*Math.tanh(Math.sin(phase)*(1+(values[2]??values[0]??.2)*3)));
-      ctx.lineTo(x,y);
+  if(!canvas.clientWidth)return;
+  const size=Math.round(canvas.clientWidth*Math.max(2,devicePixelRatio));
+  if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),accent=state.spec?.accent||'#fe8047';
+  ctx.setTransform(size/200,0,0,size/200,0,0);
+  ctx.clearRect(0,0,200,200);
+  ctx.save();
+  if(scopeMode==='wave'){
+    ctx.translate(0,0); ctx.scale(1,1);
+    ctx.strokeStyle='#b7c9dc1a'; ctx.lineWidth=.8;
+    ctx.beginPath(); ctx.moveTo(0,50); ctx.lineTo(200,50); ctx.moveTo(0,100); ctx.lineTo(200,100); ctx.moveTo(0,150); ctx.lineTo(200,150); ctx.stroke();
+    ctx.beginPath(); ctx.rect(0,0,200,200); ctx.clip(); ctx.strokeStyle=accent; ctx.lineWidth=1.4; ctx.lineJoin='round';
+    const scale=92*zoom/32767;
+    for(let n=0;n<sweeps.length;n++){
+      const frame=sweeps[n],age=sweeps.length-n-1; ctx.beginPath();
+      for(let i=0;i<frame.length;i+=2){ const x=i/2*200/512; const y=100-(frame[i]+frame[i+1])*0.5*scale; ctx.lineTo(x,y); }
+      ctx.globalAlpha=Math.pow(.52,age); ctx.lineWidth=age?1:1.5; ctx.stroke();
     }
-    ctx.stroke();
+    ctx.restore(); return;
   }
+  ctx.translate(100,100);
+  ctx.lineWidth=.8;
+  ctx.strokeStyle='#b7c9dc1a';
+  ctx.beginPath();
+  for(let i=-4;i<=4;i++){
+    ctx.moveTo(-92,i*23);ctx.lineTo(92,i*23);
+    ctx.moveTo(i*23,-92);ctx.lineTo(i*23,92);
+  }
+  ctx.moveTo(-92,-92);ctx.lineTo(92,92);
+  ctx.moveTo(-92,92);ctx.lineTo(92,-92);
+  ctx.stroke();
+  ctx.strokeStyle='#b7c9dc42';
+  ctx.beginPath();
+  ctx.arc(0,0,92,0,Math.PI*2);
+  ctx.moveTo(-96,0);ctx.lineTo(96,0);
+  ctx.moveTo(0,-96);ctx.lineTo(0,96);
+  for(let i=-4;i<=4;i++){
+    ctx.moveTo(i*23,-3);ctx.lineTo(i*23,3);
+    ctx.moveTo(-3,i*23);ctx.lineTo(3,i*23);
+  }
+  ctx.stroke();
+  ctx.beginPath();ctx.rect(-92,-92,184,184);ctx.clip();
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.strokeStyle=accent;
+  const scale=92*zoom/32767;
+  for(let n=0;n<sweeps.length;n++){
+    const frame=sweeps[n],age=sweeps.length-n-1;
+    ctx.beginPath();
+    for(let i=0;i<frame.length;i+=2)ctx.lineTo(frame[i]*scale,-frame[i+1]*scale);
+    ctx.globalAlpha=.13*Math.pow(.56,age);
+    ctx.lineWidth=4;ctx.stroke();
+    ctx.globalAlpha=Math.pow(.48,age);
+    ctx.lineWidth=1.25;ctx.stroke();
+  }
+  ctx.restore();
 }
-new ResizeObserver(plot).observe($('canvas'));
+function clearScope(){
+  clearTimeout(idleTimer);
+  sweeps=[];scope.classList.remove('live');plot();
+}
+function listen(){
+  const enabled=!frozen&&!document.hidden&&!$('#standard').hidden&&!$('.display').classList.contains('art');
+  if(!frozen)clearScope();
+  if(state.id)send('scope',{enabled,seq:++seq});
+}
+function receiveScope(packet){
+  if(frozen||packet.id!==state.id||packet.seq!==seq)return;
+  if(sweeps.length===5)sweeps.shift();
+  sweeps.push(packet.scope);
+  scope.classList.toggle('live',packet.scope.some(x=>x!==0));
+  plot();
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(clearScope,240);
+}
+hold.onclick=()=>{
+  frozen=!frozen;
+  hold.setAttribute('aria-pressed',String(frozen));
+  clearTimeout(idleTimer);scope.classList.remove('live');
+  listen();
+};
+gain.onclick=()=>{zoom=zoom===8?1:zoom*2;gain.textContent='×'+zoom;plot()};
+modeButton.onclick=()=>{
+  scopeMode=scopeMode==='xy'?'wave':'xy';
+  modeButton.textContent=scopeMode==='xy'?'WAVE':'XY';
+  modeButton.setAttribute('aria-pressed',String(scopeMode==='wave'));
+  $('#scope span').innerHTML=scopeMode==='xy'?'X · L<br>Y · R':'TIME · L+R';
+  plot();
+};
+document.addEventListener('visibilitychange',listen);
+new ResizeObserver(plot).observe(canvas);
 // Opaque origin, a private message port and no host bridge in the panel API.
 let panelPort,artURL;
 function syncPanel(includeArt=false){
@@ -99,7 +171,7 @@ function togglePanel(custom){
   $('#standard').hidden=custom;
   $('#custom').hidden=!custom;
   $('#switch-panel').textContent=custom?'标准控件 · ENV / MIDI':'返回自定义面板';
-  if(!custom)plot();
+  listen();
 }
 $('#switch-panel').onclick=()=>togglePanel($('#custom').hidden);
 function mountPanel(){
@@ -147,6 +219,7 @@ function mountPanel(){
   host.append(frame);
 }
 function draw(next){
+  if(next.scope)return receiveScope(next);
   const hero=$('.display');
   if(next.artwork){
     if(next.artwork!==state.spec?.artwork)return;
@@ -154,7 +227,7 @@ function draw(next){
       artURL='data:image/jpeg;base64,'+next.jpeg;
       syncPanel(true);
       hero.style.backgroundImage='linear-gradient(90deg, #090a0ef2, #0d0e1070 52%, #0d0e1010),url(data:image/jpeg;base64,'+next.jpeg+')';
-      hero.classList.add('art');
+      hero.classList.add('art');listen();
     }else $('#error').textContent='贴图不在本机，已使用默认面板。';
     return;
   }
@@ -162,8 +235,10 @@ function draw(next){
     artURL=null;
     hero.style.backgroundImage='';
     hero.classList.remove('art');
+    if(next.id===state.id)listen();
   }
   const instanceChanged=next.id!==state.id;
+  if(instanceChanged){frozen=false;hold.setAttribute("aria-pressed","false");clearScope()}
   if(instanceChanged || next.spec?.panel!==state.spec?.panel)panelOverride=null;
   const changed=next.spec?.panel!==state.spec?.panel || instanceChanged || next.controls.length!==state.controls?.length;
   if(changed){

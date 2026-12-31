@@ -81,7 +81,7 @@ reaper.Main_OnCommand(42230, 0)  -- File: Render project, using the most recent 
 
 This is **mostly synchronous**: returns after writing files for simple cases. For long renders it can still block REAPER's main thread, which is acceptable in v0.1 since the bridge is single-threaded anyway.
 
-Avoid `41824` ("Render project, using the most recent render settings, auto-close render dialog") in older REAPER versions — behavior varies.
+Use `42230` ("Render project, using the most recent render settings") for silent Agent exports. Avoid `41824` because its auto-close dialog behavior varies across REAPER versions.
 
 ### Render queue (deferred)
 

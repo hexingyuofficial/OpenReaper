@@ -2,10 +2,10 @@ local function module_paths()
   local entry = debug.getinfo(1, "S").source:match("^@(.+)$")
   local dir = entry:match("^(.*)/")
   local paths = dofile(dir .. "/paths.lua")
-  return paths
+  return paths, dofile(dir .. "/json.lua")
 end
 
-local paths = module_paths()
+local paths, json = module_paths()
 
 local M = {}
 
@@ -16,14 +16,12 @@ function M.read_face_config()
   end
   local content = file:read("*a")
   file:close()
-  return {
-    nodeCommand = content:match('"nodeCommand"%s*:%s*"([^"]+)"'),
-    piBridgeScript = content:match('"piBridgeScript"%s*:%s*"([^"]+)"'),
-    piCommandsScript = content:match('"piCommandsScript"%s*:%s*"([^"]+)"'),
-    piMode = content:match('"piMode"%s*:%s*"([^"]+)"'),
-    piRpcUrl = content:match('"piRpcUrl"%s*:%s*"([^"]+)"'),
-    piCommandsUrl = content:match('"piCommandsUrl"%s*:%s*"([^"]+)"'),
-  }
+  local ok, config = pcall(json.decode, content)
+  if not ok or type(config) ~= "table" then return {} end
+  for _, key in ipairs({"nodeCommand", "piBridgeScript", "piCommandsScript"}) do
+    if type(config[key]) == "string" then config[key] = config[key]:gsub("\\", "/") end
+  end
+  return config
 end
 
 function M.consume_open_on_load_flag()

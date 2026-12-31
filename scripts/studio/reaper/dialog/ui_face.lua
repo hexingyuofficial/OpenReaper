@@ -100,6 +100,50 @@ end
 
 M.merge_steps=merge_steps
 
+function M.steer(state,bridge,id,turn)
+  local job=state.pending
+  if not job or job.turn~=turn or job.obsolete or job.cancel_job or job.cancel_requested
+      or job.finished_result or job.project~=reaper.EnumProjects(-1,"") then
+    state.status="任务已变化，未插队。"
+    return
+  end
+  if job.steer_job then return end
+  for _,item in ipairs(state.queue or {}) do
+    if item.scope.turn==id and not item.stale and item.project==job.project
+        and item.scope.project==job.scope.project and item.scope.thread==job.scope.thread then
+      for _,file in ipairs(item.attachments) do
+        if not reaper.file_exists(file.path) then state.status="附件已失效："..file.label; return end
+      end
+      local control,err=bridge.steer_prompt(state.config,job.scope,item)
+      if not control then state.status=err; return end
+      job.steer_job,job.steer_item,item.sending=control,item,true
+      state.status=""
+      return
+    end
+  end
+end
+
+local function poll_steer(state,bridge,job)
+  local result=bridge.poll(job.steer_job)
+  if not result then return end
+  local item=job.steer_item
+  job.steer_job,job.steer_item,item.sending=nil,nil,nil
+  if result.ok and result.steered then
+    for i,row in ipairs(state.queue) do
+      if row==item then table.remove(state.queue,i);break end
+    end
+    job.entry.question=job.entry.question.."\n\n补充："..item.message
+    for _,file in ipairs(item.attachments) do table.insert(job.entry.attachments,file) end
+    chats.persist(state.book)
+    state.scroll,state.status=true,"已发送给当前智能体。"
+  elseif result.uncertain or result.code=="REQUEST_TIMEOUT" or result.text=="无法读取后台回复。" then
+    item.uncertain=true
+    state.status="未收到插队确认，请核对后再发送。"
+  else
+    state.status=result.text or "插队失败，消息仍在队列中。"
+  end
+end
+
 function M.poll_jobs(state, agent_bridge)
   local commands = state.commands_job and agent_bridge.poll(state.commands_job)
   if commands then
@@ -125,6 +169,7 @@ function M.poll_jobs(state, agent_bridge)
       job.cancel_job = agent_bridge.cancel_prompt(state.config, job.scope)
     end
   end
+  if job.steer_job then poll_steer(state,agent_bridge,job) end
   local cancelled=job.cancel_job and agent_bridge.poll(job.cancel_job)
   if cancelled then
     job.cancel_job=nil
@@ -142,7 +187,7 @@ function M.poll_jobs(state, agent_bridge)
     job.entry.tool=job.tool
   end
   if not result and not job.obsolete and not job.cancel_job and not job.cancel_requested then actions.poll(state) end
-  if not result or job.cancel_job then return end
+  if not result or job.cancel_job or job.steer_job then return end
   state.pending = nil
   job.entry.tools = result.timing and result.timing.tools
   if type(result.steps)=="table" and #result.steps>0 then job.entry.steps=merge_steps(job.entry.steps,result.steps) end
@@ -246,7 +291,8 @@ function M.drain_queue(state,bridge)
   while #queue>0 do
     local item=table.remove(queue,1)
     local sent,why
-    if item.stale then why="已切换工程，排队消息未发送。请核对引用后重新发送。"
+    if item.uncertain then why="未收到插队确认，未自动重发。请核对后再发送。"
+    elseif item.stale then why="已切换工程，排队消息未发送。请核对引用后重新发送。"
     else sent,why=start_turn(state,bridge,item) end
     if sent then return end
     state.messages[#state.messages+1]={question=item.message,text="",attachments=item.attachments,failure=why}

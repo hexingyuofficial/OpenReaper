@@ -150,6 +150,34 @@ it("reports recent RPC event types on timeout without copying prompt content", a
   );
 });
 
+it("waits for overflow compaction to resume instead of reporting the first error", async () => {
+  const client = new PiJsonlRpcClient({ stdin: new PassThrough() });
+  const emit = event => client.handleLine(JSON.stringify(event));
+  client.sendCommand = async () => ({success:true});
+  const result = client.promptAndWait("resume", {settleTimeoutMs:1500});
+  emit({type:"message_end",message:{role:"assistant",stopReason:"error"}});
+  emit({type:"agent_end",willRetry:false});
+  emit({type:"compaction_start"});
+  emit({type:"compaction_end",willRetry:true});
+  await new Promise(resolve=>setTimeout(resolve,75));
+  emit({type:"agent_start"});
+  emit({type:"message_end",message:{role:"assistant",stopReason:"stop",content:[{type:"text",text:"continued"}]}});
+  emit({type:"agent_end",willRetry:false});
+  await expect(result).resolves.toMatchObject({text:"continued"});
+});
+
+it("releases the legacy turn when retry backoff is cancelled", async () => {
+  const client = new PiJsonlRpcClient({ stdin: new PassThrough() });
+  client.sendCommand = async () => ({success:true});
+  const result = client.promptAndWait("cancel", {settleTimeoutMs:1000});
+  for (const event of [
+    {type:"message_end",message:{role:"assistant",stopReason:"error"}},
+    {type:"agent_end",willRetry:true}, {type:"auto_retry_start"},
+    {type:"auto_retry_end",success:false,finalError:"Retry cancelled"},
+  ]) client.handleLine(JSON.stringify(event));
+  await expect(result).rejects.toThrow(/did not complete/);
+});
+
 it("reports final model errors and accepts a successful retry", async () => {
   const client = new PiJsonlRpcClient({ stdin: new PassThrough() });
   for (const retry of [false, true]) {

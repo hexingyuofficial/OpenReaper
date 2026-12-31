@@ -154,6 +154,11 @@ export function buildPiStartPlan({
   if (cwd && !args.includes("--no-skills")) {
     args.push("--no-skills", "--skill", path.resolve(cwd, "skills"));
   }
+  // Windows bundles the Pi CLI directly; avoid cmd.exe and shell quoting.
+  if (process.platform === "win32" && piExecutable.endsWith(".js")) {
+    args.unshift(piExecutable);
+    piExecutable = process.execPath;
+  }
   return {
     mode: "start",
     piExecutable,

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describePromptFailure, startPiRpcHost } from "../lib/agent-seam/pi-rpc-host.mjs";
-import { cancelPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
+import { cancelPrompt, steerPrompt, streamPrompt } from "../lib/agent-seam/stream.mjs";
 import { testPanel } from "../lib/orchestration/panel-runtime.mjs";
 
 const scopes = { project:"project-a", thread:"thread-a", turn:"turn-a", name:"Studio-LAB.RPP" };
@@ -55,7 +55,9 @@ function fakePi(sessionDir, { finishPrompt = true, failure, events = [] } = {}) 
           child.sessionFile=join(sessionDir,`session-${++sessionNumber}.jsonl`);
           await writeFile(child.sessionFile,"session",{mode:0o600});
           respond(command,{cancelled:false});
-        } else if(command.type==="get_state") respond(command,{sessionFile:child.sessionFile,model:null});
+        } else if(command.type==="get_state") respond(command,{sessionFile:child.sessionFile,model:null,
+          isStreaming:!!child.streaming,isCompacting:!!child.compacting});
+        else if(command.type==="steer") { child.steer=command; respond(command); }
         else if(command.type==="prompt") {
           child.prompts.push(command.message);
           child.images = command.images;
@@ -74,6 +76,7 @@ function fakePi(sessionDir, { finishPrompt = true, failure, events = [] } = {}) 
           }
         } else if(command.type==="get_last_assistant_text") respond(command,{text:"Test reply"});
         else if(command.type==="abort") {
+          child.streaming=false;
           respond(command);
           child.stdout.write(JSON.stringify({type:"message_end",message:{role:"assistant",stopReason:"aborted"}})+"\n");
           child.stdout.write(JSON.stringify({type:"agent_end",willRetry:false})+"\n");
@@ -173,11 +176,38 @@ describe("Studio private conversation lifecycle",()=>{
     const sessionFile=index.sessions["thread:thread-a"];
     expect(sessionFile.startsWith(sessions+"/")).toBe(true);
     await expect(stat(sessionFile)).resolves.toBeTruthy();
-    expect(child.calls).toEqual(["new_session","get_state","prompt","get_last_assistant_text"]);
+    expect(child.calls).toEqual(["new_session","get_state","prompt","get_state","get_last_assistant_text"]);
     expect(child.prompts[0]).toContain(JSON.stringify({active_project:"Studio-LAB.RPP"}));
     expect(child.prompts[0]).toContain("对话不绑定工程，切换工程不会切换对话");
     expect(child.prompts[0].split(JSON.stringify(path))).toHaveLength(2);
     expect(child.prompts[0]).not.toContain("no-file-content");
+  });
+
+  it("keeps the current answer and queues the next turn through post-run compaction",async()=>{
+    const {host,child}=await startHost({finishPrompt:false});
+    const send = event => child.stdout.write(JSON.stringify(event)+"\n");
+    const finish = text => {
+      send({type:"message_update",assistantMessageEvent:{type:"text_delta",delta:text}});
+      send({type:"message_end",message:{role:"assistant",stopReason:"stop",
+        content:[{type:"thinking",thinking:"private"},{type:"text",text}]}});
+      send({type:"agent_end",willRetry:false});
+    };
+    const first=streamPrompt(host.promptUrl,{scope:scopes,message:"first"},async()=>{});
+    await vi.waitFor(()=>expect(child.prompts).toHaveLength(1));
+    finish("写入完成");
+    await new Promise(resolve=>setTimeout(resolve,5));
+    send({type:"compaction_start"});
+    const second=streamPrompt(host.promptUrl,{scope:{...scopes,turn:"turn-b"},message:"second"},async()=>{});
+    await new Promise(resolve=>setTimeout(resolve,100));
+    expect(child.prompts).toHaveLength(1);
+    send({type:"compaction_end",result:{summary:"private"}});
+    await expect(first).resolves.toMatchObject({ok:true,text:"写入完成",steps:[
+      {kind:"compaction",complete:true,failed:false},{kind:"text",text:"写入完成"}]});
+    await vi.waitFor(()=>expect(child.prompts).toHaveLength(2));
+    finish("第二轮");
+    send({type:"agent_settled"});
+    await expect(second).resolves.toMatchObject({ok:true,text:"第二轮"});
+    expect(child.calls).not.toContain("get_last_assistant_text");
   });
 
   it("keeps explicit skill invocation first without losing the project or task",async()=>{
@@ -187,6 +217,29 @@ describe("Studio private conversation lifecycle",()=>{
     expect(child.prompts[0]).toContain("Studio-LAB.RPP");
     expect(child.prompts[0]).toContain("做一个浅色副本");
     expect(child.prompts[0]).not.toContain("[Core route hint]");
+  });
+
+  it("steers a streaming turn once without aborting or starting a second prompt",async()=>{
+    const {host,child}=await startHost({finishPrompt:false});
+    const reply=streamPrompt(host.promptUrl,{scope:scopes,message:"first"},async()=>{});
+    await vi.waitFor(()=>expect(child.calls).toContain("prompt"),{timeout:4000});
+    const item={scope:{...scopes,turn:"turn-b"},message:"修改节奏"};
+    const steer=()=>steerPrompt(host.promptUrl,scopes,item);
+    for (const field of ["thread","project","turn"]) {
+      expect(await steerPrompt(host.promptUrl,{...scopes,[field]:"different"},item)).toMatchObject({ok:false});
+    }
+    child.streaming=true;
+    child.compacting=true;
+    expect(await steer()).toMatchObject({ok:false});
+    expect(child.calls).not.toContain("steer");
+    child.compacting=false;
+    expect(await steer()).toMatchObject({ok:true,steered:true});
+    expect(await steer()).toMatchObject({ok:true,steered:true});
+    expect(child.steer.message).toBe(item.message);
+    expect(child.calls.filter(x=>["steer","abort","prompt"].includes(x))).toEqual(["prompt","steer"]);
+    await cancelPrompt(host.promptUrl,scopes);
+    await reply;
+    expect(await steer()).toMatchObject({ok:false});
   });
 
   it("stops only the active scoped prompt and returns its partial answer",async()=>{

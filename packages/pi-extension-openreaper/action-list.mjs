@@ -225,16 +225,17 @@ export async function midiImport(params,signal,options){
     if((batch&&unknown(input,["batch","preserve_selection"]))||spec.some(r=>unknown(r,batch?["id","position_seconds"]:["position_seconds","preserve_selection"]))
        ||(params.input&&Object.keys(params.params??{}).length)||Object.keys(params.context??{}).length
        ||params.dry_run||input.dry_run||params.idempotency_key)throw Error("MIDI 导入不支持该执行模式，未写入。");
+    const absoluteMidi=process.platform==="win32" ? /^file:path:[a-z]:[\\/].*\.midi?$/i : /^file:path:\/.*\.midi?$/i;
     const rows=[];
     for(const [i,row] of spec.entries()){
       const file=ref(files[i]),track=ref(tracks[i]),position=row.position_seconds??0;
-      if(!/^file:path:\/.*\.midi?$/i.test(file)||!/^track:guid:\{[\da-f-]+\}$/i.test(track)
+      if(!absoluteMidi.test(file)||!/^track:guid:\{[\da-f-]+\}$/i.test(track)
         ||!Number.isFinite(position)||position<0||row.start_percent!=null||row.end_percent!=null)
         throw Error("请单独导入完整 MIDI 文件，指定精确轨道 GUID 和非负起点。");
       const info=await stat(file.slice(10));
       if(!info.isFile()||info.size>32*1024*1024)throw Error("需要 32 MiB 以内的 MIDI 文件。");
       const extent=midiExtent(await readFile(file.slice(10)));
-      rows.push({id:row.id,file,track,position,...extent});
+      rows.push({id:row.id,file:process.platform==="win32"?file.replaceAll("\\","/"):file,track,position,...extent});
     }
     return await actionRequest("midi",{rows,preserve:input.preserve_selection!==false},signal,options);
   }catch(e){return result({ok:false,message:e.message+" 请保留当前工程。"})}

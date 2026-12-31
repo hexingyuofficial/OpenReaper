@@ -54,9 +54,17 @@
   <section hidden id="custom"></section>
   <div id="standard">
   <section class="display">
-    <canvas></canvas>
     <div><small id="kind"></small><h1></h1></div>
-    <span id="shape">CONTOUR</span>
+    <section id="scope" aria-label="XY 立体声示波器">
+      <canvas aria-label="横轴左声道，纵轴右声道"></canvas>
+      <aside>
+        <b>XY <i></i></b>
+        <span>X · L<br>Y · R</span>
+        <button id="scope-mode" title="切换示波器模式" aria-pressed="false">WAVE</button>
+        <button id="gain" title="显示增益，不改变音量">×1</button>
+        <button id="hold" title="冻结轨迹" aria-pressed="false">HOLD</button>
+      </aside>
+    </section>
   </section>
 
   <section id="controls"></section>

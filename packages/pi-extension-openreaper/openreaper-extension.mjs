@@ -19,6 +19,7 @@ import {
   executeListRecipes,
   executeCallTemplate,
   executeDspAnalysis,
+  executeSilentExport,
   executeCaptureVideoFrames,
   proposeEdit,
   requestUndo,
@@ -42,6 +43,7 @@ const REQUIRED_DISCOVERY_TOOLS = Object.freeze([
   TOOL_NAMES.listRecipes,
   TOOL_NAMES.callTemplate,
   TOOL_NAMES.dspAnalysis,
+  TOOL_NAMES.silentExport,
   TOOL_NAMES.findMedia,
   TOOL_NAMES.videoFrames,
   "search",
@@ -146,6 +148,14 @@ async function schemas() {
         max_seconds: Type.Optional(Type.Number()),
         limit: Type.Optional(Type.Number()),
       }),
+      silentExport: Type.Object({
+        target_kind: Type.Optional(Type.String()), target_binding: Type.Optional(Type.Object({}, { additionalProperties: true })),
+        refs: Type.Optional(Type.Array(Type.String())), region_refs: Type.Optional(Type.Array(Type.String())),
+        item_refs: Type.Optional(Type.Array(Type.String())), track_refs: Type.Optional(Type.Array(Type.String())),
+        output_basename: Type.Optional(Type.String()), collision_policy: Type.Optional(Type.String()),
+        sample_rate_hz: Type.Optional(Type.Number()), channel_count: Type.Optional(Type.Number()),
+        wav_bit_depth: Type.Optional(Type.Number()), max_targets: Type.Optional(Type.Number()),
+      }),
       videoFrames: Type.Object({
         attachment_path: Type.Optional(Type.String()),
         time_base: Type.Optional(Type.String()),
@@ -246,6 +256,15 @@ async function schemas() {
         limit: { type: "number", minimum: 1, maximum: 128 },
       },
       additionalProperties: false,
+    },
+    silentExport: {
+      type: "object", additionalProperties: false,
+      properties: {
+        target_kind: { type: "string" }, target_binding: { type: "object" }, refs: { type: "array", items: { type: "string" } },
+        region_refs: { type: "array", items: { type: "string" } }, item_refs: { type: "array", items: { type: "string" } },
+        track_refs: { type: "array", items: { type: "string" } }, output_basename: { type: "string" }, collision_policy: { type: "string" },
+        sample_rate_hz: { type: "number" }, channel_count: { type: "number" }, wav_bit_depth: { type: "number" }, max_targets: { type: "number" },
+      },
     },
     videoFrames: {
       type: "object",
@@ -359,6 +378,13 @@ export async function createOpenReaperExtension(pi) {
     description: "Local DSP, independent of listening. 整首歌/全曲/full song: full_song=true with source=file + absolute file_path (including rendered master), take + take_ref, or media_explorer + file_ref. No time limits/preview parameters in this mode. Returns integrated LUFS, LRA, peak, RMS, stereo correlation, bands and timed sections. channel_detail=true opts into per-channel levels/bands when source channels are preserved; full-song decoding is currently stereo. audio_plot=true for one overview; omit full_song for detailed windows up to 120s. source=mix: one timeline-aligned waveform/spectrogram sheet with estimated static levels (LUFS/RMS/peak), Audio-only rows exclude FX and buses. MIDI tracks use temporary REAPER renders when stopped; inspect output_state per window. All tracks or track_refs / folder_ref descendants. page from 1, page_size 1–12 (6 default). media_explorer: query library with query and cursor, or one file_ref from search. Only on explicit user request for that file: preview=true plays locally, listen=true sends up to 3s to configured listening model with listening_question. Plots show seconds and elapsed beats (quarter notes); pass bpm for source tempo, otherwise project tempo reference. mix/library start_seconds/end_seconds default 0–10, max 120s; audio_plot=false for numbers only. Existing sources: file (file_path), take (take_ref, project seconds), recent_master/midi_playback (seconds, offset_seconds) support audio_plot=true; items/track measure selected Items or item_refs via Core.",
     parameters: s.dspAnalysis,
     execute: executeDspAnalysis,
+  });
+  pi.registerTool({
+    name: TOOL_NAMES.silentExport,
+    label: "静默导出音频",
+    description: "将当前工程中明确指定的轨道、项目范围或绑定目标静默导出为托管 WAV；不打开 REAPER Render 窗口，不切换或保存工程。适合 Agent 在分析前获取真实插件输出。",
+    parameters: s.silentExport,
+    execute: executeSilentExport,
   });
   pi.registerTool({
     name: TOOL_NAMES.findMedia,

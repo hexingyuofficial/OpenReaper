@@ -94,7 +94,8 @@ def prepare(root, cycle, preview=False, web=True):
         for key in ("vstpath", "vstpath64", "vstpath_arm64"):
             config.append(key + "=" + str(profile / "EmptyPlugins"))
         if cycle:
-            config.extend(["coreaudioindevnew=BlackHole 2ch", "coreaudiooutdevnew=BlackHole 2ch"])
+            config.extend(["coreaudioindevnew=BlackHole 2ch", "coreaudiooutdevnew=BlackHole 2ch",
+                           "coreaudiobs=512", "coreaudiobsuse=0", "coreaudiosrate=48000", "coreaudiosrateuse=0"])
         ini.write_text("\n".join(config) + "\n")
     if preview or web:
         # REAPER owns the width of a docked ReaWebAPI window. Seed only

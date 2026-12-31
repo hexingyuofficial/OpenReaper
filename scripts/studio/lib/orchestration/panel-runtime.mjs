@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -28,6 +29,7 @@ export async function testPanel(url, scope) {
 
 // An endpoint can outlive its process. Never signal a reused PID.
 function ownedHost(pid, file) {
+  if (process.platform === "win32") return false; // host watches endpoint replacement
   if (!Number.isSafeInteger(pid) || pid <= 1) return false;
   try {
     const cmd = execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8" }).trim();
@@ -51,6 +53,13 @@ export async function restartPanel(homeDir, { onlyIfOffline = false } = {}) {
   let rpc;
   try {
     const env = { ...process.env, PATH: [path.dirname(process.execPath), process.env.PATH].join(path.delimiter) };
+    if (process.platform === "win32") {
+      const bundled = path.join(path.dirname(process.execPath), "agent-desktop.exe");
+      if (existsSync(bundled)) env.OPENREAPER_AGENT_DESKTOP_BIN = bundled;
+      const parent = execFileSync("tasklist.exe", ["/FI", "PID eq " + process.ppid, "/FO", "CSV", "/NH"],
+        {encoding:"utf8", windowsHide:true});
+      if (/^"reaper\.exe",/i.test(parent.trim())) env.OPENREAPER_STUDIO_REAPER_PID = String(process.ppid);
+    }
     if (state.pi.command) env.OPENREAPER_STUDIO_PI_BIN = state.pi.command;
     if (state.pi.cwd) env.OPENREAPER_STUDIO_PI_CWD = state.pi.cwd;
     if (state.pi.privateRoot) env.OPENREAPER_STUDIO_PI_ROOT = state.pi.privateRoot;
@@ -70,7 +79,13 @@ export async function restartPanel(homeDir, { onlyIfOffline = false } = {}) {
       env.OPENREAPER_STUDIO_REAPER_PID = String(process.ppid);
     rpc = await launchPrivatePiRpcHost({ homeDir, env, repoRoot: repoRootFromStudio(),
       nodeCommand: process.execPath, endpointFile: next });
-    if (!(await check(rpc.promptUrl))?.ok) throw new Error("Pi unavailable");
+    // Cold Windows startup can spend the first RPC window loading extensions.
+    // Retry only the read-only readiness probe, never a user request.
+    const attempts = process.platform === "win32" ? 3 : 1;
+    for (let i=0; i<attempts; i++) {
+      if ((await check(rpc.promptUrl))?.ok) break;
+      if (i===attempts-1) throw new Error("Pi unavailable");
+    }
     await writeStudioState(studioStatePath(homeDir), { ...state, pi: { ...state.pi,
       mode: "started", healthy: true, reused: false, hostPid: rpc.hostPid, pid: rpc.piPid, endpointFile: file, rpcPromptUrl: rpc.promptUrl,
       rpcCommandsUrl: rpc.commandsUrl, rpcHealthUrl: rpc.healthUrl } });

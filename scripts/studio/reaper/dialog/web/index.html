@@ -158,31 +158,23 @@
       <section id="model-settings" role="tabpanel" hidden>
         <nav class="settings-subtabs" role="tablist" aria-label="模型设置" data-label-en="Model settings">
           <button role="tab" data-model-tab="providers" data-en="Providers">API 提供商</button>
-          <button role="tab" data-model-tab="chat" data-en="Chat">对话</button>
           <button role="tab" data-model-tab="audio" data-en="Listening">听音</button>
           <button role="tab" data-model-tab="image" data-en="Images">生图</button>
         </nav>
-        <section id="chat-model-settings" role="tabpanel" hidden>
-          <label class="setting"><span data-en="Default model">默认模型</span><select id="model-choice"></select></label>
-          <div id="think-setting">
-            <label for="think-choice" data-en="Reasoning effort">思考强度</label><output id="think-label" for="think-choice"></output>
-            <input type="range" id="think-choice" min="0" step="1">
-          </div>
-        </section>
         <section id="audio-model-settings" role="tabpanel" hidden>
-          <label class="setting"><span data-en="Provider">API 提供商</span><select id="audio-provider"></select></label>
-          <label class="setting" id="audio-setting"><span data-en="Audio model">听音模型</span><select id="audio-choice"></select></label>
-          <button id="audio-add" class="link" data-en="+ Add provider">＋ 添加提供商</button>
+          <div id="audio-list"></div>
+          <button id="audio-add" class="provider-add" data-en="+ Add API provider">＋ 添加 API 提供商</button>
           <p class="muted" data-en="Choose a model that accepts audio. Clips are sent only when you ask to listen.">请选择支持音频输入的模型。仅在你要求听音时发送音频片段。</p>
         </section>
         <section id="image-model-settings" role="tabpanel" hidden>
-          <label class="setting"><span data-en="Provider">API 提供商</span><select id="image-provider"></select></label>
-          <div id="image-provider-summary" class="image-provider-summary" hidden></div>
-          <label class="setting"><span data-en="API URL">API 地址</span><input id="image-url" type="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
-          <label class="setting"><span data-en="API key">API 密钥</span><input id="image-key" type="password" autocomplete="new-password"></label>
-          <label class="setting"><span data-en="Model ID">模型 ID</span><input id="image-model" autocomplete="off" placeholder="gpt-image-2"></label>
-          <div class="provider-actions"><button id="image-fetch" data-en="Fetch models">获取模型</button></div>
-          <label class="setting" hidden><span data-en="Models">可选模型</span><select id="image-list"></select></label>
+          <div id="image-providers"></div>
+          <button id="image-add" class="provider-add" data-en="+ Add API provider">＋ 添加 API 提供商</button>
+          <div id="image-fields" hidden>
+            <label class="setting"><span data-en="API URL">API 地址</span><input id="image-url" type="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+            <label class="setting"><span data-en="API key">API 密钥</span><input id="image-key" type="password" autocomplete="new-password"></label>
+            <label class="setting"><span data-en="Model ID">模型 ID</span><input id="image-model" autocomplete="off" placeholder="gpt-image-2"></label>
+            <div class="provider-actions"><button id="image-fetch" data-en="Fetch models">获取模型</button></div>
+          </div>
           <p class="muted" data-en="Forge sends image prompts to an OpenAI Images compatible API. Charges may apply. Keys stay on this device.">Forge 会将画面描述发送至兼容 OpenAI Images 的接口，可能产生费用。密钥仅保存在本机。</p>
           <button id="image-clear" class="provider-delete" data-en="Clear image settings" hidden>清除生图配置</button>
         </section>
@@ -228,6 +220,17 @@
         </div>
         <div id="skill-list"></div>
         <p class="muted" data-en="Save your changes in the editor, then restart the agent.">在编辑器中保存修改，重启 Agent 后生效。</p>
+        <section id="restore-actions" aria-labelledby="restore-title">
+          <h3 id="restore-title" data-en="Recovery">恢复</h3>
+          <div class="preference">
+            <strong id="agent-recovery" data-en="Agent connection">Agent 连接</strong>
+            <button id="restart" class="secondary" aria-labelledby="agent-recovery restart" data-en="Reconnect">重新连接</button>
+          </div>
+          <div class="preference">
+            <strong id="web-recovery" data-en="Web interface">Web 前端</strong>
+            <button id="restart-web" class="secondary" aria-labelledby="web-recovery restart-web" data-en="Reconnect">重新连接</button>
+          </div>
+        </section>
       </section>
       <section id="forge-settings" role="tabpanel" hidden>
         <label class="preference">
@@ -246,8 +249,7 @@
     </div>
     <div class="setting-actions">
       <span id="settings-note" role="status" class="muted"></span>
-      <button id="restart" class="secondary" data-en="Reconnect Pi" hidden>重新连接 Pi</button>
-      <button id="restart-web" class="secondary" data-en="Restart Web" hidden>重启 Web</button>
+      <button id="provider-restart" class="secondary" data-en="Reconnect Agent" hidden>重新连接 Agent</button>
       <button id="settings-save" class="primary" data-en="Save">保存</button>
     </div>
   </dialog>

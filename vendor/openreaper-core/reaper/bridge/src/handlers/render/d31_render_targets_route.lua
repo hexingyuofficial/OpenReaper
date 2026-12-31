@@ -13,7 +13,9 @@ local D31_EVIDENCE_SPEC = {
   scope = "render_targets_evidence",
   schema = "render.targets_evidence.v1",
 }
-local D31_ACTION_ID = 41824
+-- 42230 renders with the current settings without opening the Render dialog.
+-- 41824 is version-dependent and may surface a modal window.
+local D31_ACTION_ID = 42230
 local D31_MEDIA_ONLINE_ACTION_ID = 40101
 local D31_MAX_TARGETS = 16
 local D31_VIDEO_FINALIZATION_WAIT_SECONDS = 5
@@ -770,7 +772,7 @@ end
 
 -- REAPER can take file-backed media offline while the application is inactive
 -- (`offlineinact=1`).  Action 40101 normally repairs that state, but a render
--- must prove the target source is readable before Action 41824 is allowed to
+-- must prove the target source is readable before the silent render action is allowed to
 -- claim success.  MIDI/VSTi targets have no file-backed audio source and are
 -- intentionally excluded from this probe.
 local function d31_item_overlaps_target(project, item, target)
@@ -1486,7 +1488,7 @@ local function d31_render_targets(request)
         end
       end
       local action_ok = call_reaper("Main_OnCommandEx", D31_ACTION_ID, 0, project)
-      if not action_ok then return { failure = { code = "COMMAND_FAILED", message = "The audited REAPER project-render action 41824 failed.", details = { action_id = D31_ACTION_ID, target_index = index - 1 }, recoverable = false } } end
+      if not action_ok then return { failure = { code = "COMMAND_FAILED", message = "The audited silent REAPER project-render action failed.", details = { action_id = D31_ACTION_ID, target_index = index - 1 }, recoverable = false } } end
       local size, header_ok, actual_format, actual_bitrate, video_probe, finalization_poll_count
       if format.video then
         size, header_ok, actual_format, actual_bitrate, video_probe, finalization_poll_count = d31_wait_for_final_video(output.absolute_path, output.extension)

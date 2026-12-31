@@ -81,7 +81,8 @@ local function snapshot(state)
   local q=state.book.quick or {}
   local queue={}
   for i,item in ipairs(state.queue or {}) do
-    queue[i]={id=item.scope.turn,text=short(item.message,100),stale=item.stale}
+    queue[i]={id=item.scope.turn,text=item.message,stale=item.stale,sending=item.sending,uncertain=item.uncertain,
+      target=state.pending and not state.pending.steer_job and state.pending.turn or nil}
   end
   local config=q.value
   local prompt=face.permission_for(state)
@@ -178,19 +179,13 @@ function M.start()
           end
         elseif p.action=="dequeue" and p.thread==state.thread then
           for i,item in ipairs(state.queue or {}) do
-            if item.scope.turn==p.id then table.remove(state.queue,i);break end
+            if item.scope.turn==p.id and not item.sending then table.remove(state.queue,i);break end
           end
         elseif p.action=="prioritize-queued" and p.thread==state.thread and type(p.id)=="string" then
-          for i,item in ipairs(state.queue or {}) do
-            if item.scope.turn==p.id and not item.stale then
-              if i>1 then table.remove(state.queue,i);table.insert(state.queue,1,item) end
-              state.status="这条消息已排到下一条。"
-              break
-            end
-          end
+          face.steer(state,bridge,p.id,p.turn)
         elseif p.action=="edit-queued" and p.thread==state.thread and type(p.id)=="string" and type(p.message)=="string" then
           for _,item in ipairs(state.queue or {}) do
-            if item.scope.turn==p.id then
+            if item.scope.turn==p.id and not item.sending then
               item.message=p.message:sub(1,20000)
               state.status="排队消息已更新，尚未发送。"
               break

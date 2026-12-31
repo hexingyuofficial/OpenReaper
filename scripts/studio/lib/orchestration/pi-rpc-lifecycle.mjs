@@ -105,7 +105,7 @@ export async function launchPrivatePiRpcHost({
   await stopStalePiRpcHost(endpointFile, log);
 
   const child = spawn(nodeCommand, [hostScript, "--endpoint-file", endpointFile], {
-    detached: true,
+    detached: true, windowsHide: true,
     stdio: ["ignore", "ignore", "ignore"],
     env: { ...env, OPENREAPER_STUDIO: "1" },
   });
