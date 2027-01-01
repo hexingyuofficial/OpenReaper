@@ -1,54 +1,90 @@
-![OpenReaper Studio — audio and MIDI timeline](assets/studio-banner.png)
-
 <p align="center">
-  <a href="README.md">English</a>　·　<a href="README.zh-CN.md"><strong>简体中文</strong></a>　·　<a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.2">Release notes / 版本说明</a>
+  <br />
+  <a href="https://openreaper.uglydog.fun">
+    <img src="assets/openreaper-wordmark.png" alt="OpenReaper" width="400" />
+  </a>
 </p>
 
-## 在 REAPER 里，选中一段，直接说你想怎么改
+<p align="center">
+  <strong>直接长在 REAPER 里的 AI 制作搭档。</strong><br />
+  真实分轨、热加载自造 JSFX 插件、音视频全套工具、步步可撤回。
+</p>
 
-> “副歌第一句有点冲。只把我选的这句降 2 dB，轨道推子别动。”
+<p align="center">
+  <a href="https://openreaper.uglydog.fun"><strong>官网直链下载</strong></a>
+  &nbsp;·&nbsp;
+  <a href="README.md">English</a>
+  &nbsp;·&nbsp;
+  <strong>简体中文</strong>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.2">v0.3.0-rc.2</a>
+</p>
 
-OpenReaper Studio 是 REAPER 里的 AI 助手。你选中的轨道、片段、时间范围或 MIDI 音符，会显示在对话框上方。发送前看一眼，就知道这次说的「这句」指哪一段。改完可以直接在工程里听，觉得不合适就撤销。
+<p align="center">
+  <img src="assets/screenshots/03-trap-loop-full.webp" alt="OpenReaper 直接运行在 REAPER 内" width="100%" />
+</p>
 
-### 下载 Studio · 0.3.0-rc.2 公开预览
+---
 
-| 系统 | 下载安装包 | 完整解压后运行 |
-| --- | --- | --- |
-| Windows x64 | [下载 Windows 版](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | `install.cmd` · 需要 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| macOS · Apple 芯片 | [下载 Mac 版](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | `install.command` |
+## 为什么做它？
 
-准备好 [REAPER 7](https://www.reaper.fm/download.php) 和自己的模型 API 密钥。安装包已包含 Agent 和 Core，无需另装 Node.js 或配置 MCP 客户端。
+1. **功能极全** — 几乎把 REAPER 核心能力全接进来了（轨道、片段、MIDI、效果链、发送、混音台、渲染），模块解耦，随时可增减。
+2. **安全可控** — 每一步都有记录，直接走 REAPER 原生撤销（`Cmd+Z` / `Ctrl+Z`），还支持「更改前询问 / 工作区 / 完全访问」三挡权限。
+3. **实时制作 JSFX 插件** — 赋予 AI 编写 REAPER 原生 **JSFX** 乐器与效果器的能力，搭配现代交互界面，**改完实时热加载**进当前音轨。
+4. **配齐「耳朵」和「眼睛」** — 针对大模型原生听不见、看不懂的短板，补齐了峰值/RMS、片段试听、视频抽帧对位等一整套音视频分析工具。
+5. **开源、易扩展** — 可自定义 `AGENTS.md`、扩展工具、用 Forge 制作个性插件，或通过内置 `bin/openreaper-mcp` 连接外部客户端，欢迎一起共建。
 
-1. **安装。** 先打开一次 REAPER，保存工程并退出。解压整个 ZIP，运行上表中的安装文件。
-2. **接入模型。** 重新打开 REAPER，在 **OpenReaper → 模型 → API 提供商** 填写 API 地址和密钥。获取模型列表或手动填写模型 ID，测试并保存，按提示重启 Agent，选好对话模型。
-3. **先试一句。** 打开工程副本，选中一个片段，问：“这段在哪条轨道？从几秒开始？先别改工程。” 对照时间线看一下，再试试上面的音量调整。
+---
 
-> [!TIP]
-> 第一次用，建议把输入框旁的「完全访问」切到「更改前询问」。默认的「完全访问」允许以你的系统账号执行命令和读写文件。「工作区内修改」会禁用命令行，仍可操作工程。模型服务商会收到你的消息和相关上下文。表达方式等个人偏好可写在可编辑的 `AGENTS.md`；Studio 的工具用法由 Agent 系统提示词单独提供。
+## 实机效果
 
-### 还可以这样试
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/01-selection.webp" alt="选中片段直接开聊" width="100%" />
+      <br /><strong>选哪聊哪</strong> — 选中的片段、轨道和时间区间自动带入对话。
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/02-magma-808.webp" alt="Magma 808 JSFX 合成器" width="100%" />
+      <br /><strong>热加载造 JSFX</strong> — 一句话生成可演奏的 808 合成器与交互面板。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/03-trap-loop.webp" alt="四个采样编分轨 Trap Loop" width="100%" />
+      <br /><strong>真实分轨编曲</strong> — 四个采样直接编成 5 条可编辑音轨。
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/04-video-sfx.webp" alt="看视频配 9 轨音效" width="100%" />
+      <br /><strong>看画面配音效</strong> — 逐帧对位，29 段音效落进 9 条混音轨。
+    </td>
+  </tr>
+</table>
 
-| 场景 | 直接发给 Studio |
-| --- | --- |
-| 剪辑 | 给选中的片段加 10 毫秒淡入，结尾保持原样。 |
-| MIDI | 把选中的音符缩短 15%，起拍和力度都别动。 |
-| 混音 | 帮我看看这几轨都发到了哪个混响，先列出来。 |
-| Forge | 做一个 808，面板上留两个旋钮，分别调音高衰减和失真。 |
-| 导出 | 把整个工程导出成 48 kHz 的 WAV，用新文件名，别覆盖上一版。 |
+---
 
-音频峰值和 RMS 可以在本机测量。需要模型试听时，指定的音频会发给你配置的音频服务。查看视频画面需要支持视觉的模型。
+## 下载体验 · `v0.3.0-rc.2`
+
+内置 Agent、Core 与 Node.js，免配 MCP。准备好 **[REAPER 7](https://www.reaper.fm/download.php)** 和你自己的模型 API Key 即可开始使用。
+
+| 平台 | 国内直链（推荐） | GitHub | 安装方式 |
+| --- | --- | --- | --- |
+| **macOS**（Apple 芯片） | [国内下载](https://openreaper.uglydog.fun/downloads/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | [GitHub 下载](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | 完整解压，运行 `install.command` |
+| **Windows**（x64） | [国内下载](https://openreaper.uglydog.fun/downloads/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | [GitHub 下载](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | 完整解压，运行 `install.cmd`（需 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)） |
+
+**快速上手：** 先打开再退出一次 REAPER 7 → 运行安装脚本 → 重开 REAPER → 在 **OpenReaper → 模型 → API 提供商** 填入 API Key → 选中任意片段直接开聊。
 
 <details>
-<summary>设置、聊天记录和 Forge 工程存在哪儿？</summary>
+<summary>更多说明（文件目录 / 迁移 Forge / 旧版独立 MCP v0.2.0）</summary>
 
-安装器会添加 REAPER 启动脚本。运行文件在 `~/.openreaper/current`，设置、聊天记录和记忆在 `~/.openreaper/studio`。Windows 上的 `~` 指 `%USERPROFILE%`。
-
-把 Forge 工程带到另一台电脑时，记得一起复制 REAPER 资源目录下的 `Effects/OpenReaper/Forge`，以及自定义贴图目录 `~/.openreaper/studio/private/forge-art`。
+- **目录位置**：运行文件在 `~/.openreaper/current`，设置、聊天记录和记忆在 `~/.openreaper/studio`（Windows 下 `~` 为 `%USERPROFILE%`）。
+- **迁移 Forge 工程**：拷到新电脑时带上 REAPER 资源目录里的 `Effects/OpenReaper/Forge` 以及 `~/.openreaper/studio/private/forge-art`。
+- **独立 MCP 旧版**：只需外部客户端连独立内核请看 [v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0)（[配置说明](https://github.com/hexingyuofficial/OpenReaper/tree/v0.2.0)）。
 
 </details>
 
-### 找源码或独立的 MCP 服务？
+---
 
-`main` 分支现已包含 OpenReaper Studio。独立内核 MCP 请使用 [v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0)。
-
-如果你想从外部 AI 客户端控制 REAPER，可以用 [独立 MCP v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0) · [配置说明](https://github.com/hexingyuofficial/OpenReaper/tree/v0.2.0)。Studio 也自带 `bin/openreaper-mcp`（Windows 用 `.ps1`），需要自行连接客户端。
+<p align="center">
+  by <strong>Hexingyu / uglydog studio</strong> · <a href="https://openreaper.uglydog.fun">openreaper.uglydog.fun</a>
+</p>

@@ -1,54 +1,90 @@
-![OpenReaper Studio — audio and MIDI timeline](assets/studio-banner.png)
-
 <p align="center">
-  <a href="README.md">English</a>　·　<a href="README.zh-CN.md"><strong>简体中文</strong></a>　·　<a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.2">Release notes / 版本说明</a>
+  <br />
+  <a href="https://openreaper.uglydog.fun">
+    <img src="assets/openreaper-wordmark.png" alt="OpenReaper" width="400" />
+  </a>
 </p>
 
-## Select a clip in REAPER. Say what you want to change.
+<p align="center">
+  <strong>An AI agent built right inside REAPER.</strong><br />
+  Real tracks, live JSFX plugins, audio & video tools, full undo.
+</p>
 
-> “That first line of the chorus jumps out. Turn just this phrase down 2 dB and leave the track fader alone.”
+<p align="center">
+  <a href="https://openreaper.uglydog.fun"><strong>Website</strong></a>
+  &nbsp;·&nbsp;
+  <strong>English</strong>
+  &nbsp;·&nbsp;
+  <a href="README.zh-CN.md">简体中文</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.3.0-rc.2">v0.3.0-rc.2</a>
+</p>
 
-OpenReaper Studio puts an AI assistant inside REAPER. Select a track, an item, a time range or a few MIDI notes. Your selection appears above the chat box, so you can check what “this phrase” refers to before you send. Play the edit back in the same project and undo it if it doesn't sit right.
+<p align="center">
+  <img src="assets/screenshots/03-trap-loop-full.webp" alt="OpenReaper inside REAPER" width="100%" />
+</p>
 
-### Download Studio · 0.3.0-rc.2 public preview
+---
 
-| Platform | Installer ZIP | Run after extracting |
-| --- | --- | --- |
-| Windows x64 | [Download for Windows](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | `install.cmd` · requires [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| macOS · Apple Silicon | [Download for Mac](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | `install.command` |
+## Why OpenReaper?
 
-You'll need [REAPER 7](https://www.reaper.fm/download.php) and your own model API key. Studio includes the agent, Core and Node.js. No separate MCP client is needed.
+1. **Deep REAPER coverage** — Almost everything in REAPER is wired in (tracks, clips, MIDI, FX, sends, mixer, render), modular and easy to extend.
+2. **Safe & undoable** — Every edit is traceable and undoable right inside REAPER (`Cmd+Z` / `Ctrl+Z`), with **Ask first / Workspace / Full** safety modes.
+3. **Live JSFX plugin forging** — The AI can write native REAPER **JSFX** synths & FX with clean custom UIs and **hot-reload** them straight into your session.
+4. **Built-in ears & eyes** — Ships with audio & video analysis tools (peak/RMS metering, clip listening, video frame extraction) so the AI actually hears your audio and sees your cut.
+5. **Open & hackable** — Customize behavior in `AGENTS.md`, add your own tools, or connect external clients via `bin/openreaper-mcp`. Built to be tinkered with.
 
-1. **Install.** Open REAPER once, save your work and quit. Extract the entire ZIP and run the installer listed above.
-2. **Connect a model.** Reopen REAPER. Under **OpenReaper → Models → Providers**, enter your API URL and key. Fetch the model list or type a model ID, test the connection and save. Restart the agent when prompted and choose a chat model. Switch languages under **General** (通用).
-3. **Try a read-only question.** Open a copy of a project, select an item and ask: “Which track is this on, and when does it start? Don't change anything.” Check the answer against the timeline, then try the gain edit above.
+---
 
-> [!TIP]
-> For a first session, switch **Full access** to **Ask first** next to the chat box. Full access is the default and lets the agent run commands and edit files as your OS user. **Workspace only** disables shell commands and limits file edits while still allowing project edits. Your model provider receives your messages and relevant context. Communication preferences belong in the editable `AGENTS.md`; Studio supplies its tool-use rules separately in the agent system prompt.
+## In action
 
-### A few things to try
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/01-selection.webp" alt="Selection-aware chat" width="100%" />
+      <br /><strong>Select & talk</strong> — Clips, tracks, and time ranges sync straight into chat.
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/02-magma-808.webp" alt="Magma 808 JSFX synth" width="100%" />
+      <br /><strong>Forge JSFX live</strong> — Custom playable synth + UI, hot-reloaded in one prompt.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/03-trap-loop.webp" alt="Multi-track Trap Loop" width="100%" />
+      <br /><strong>Real multi-track</strong> — Drop 4 samples, get an editable 5-track Trap loop.
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/screenshots/04-video-sfx.webp" alt="Video SFX on 9 tracks" width="100%" />
+      <br /><strong>Video SFX</strong> — Watches frames and spots 29 editable clips across 9 tracks.
+    </td>
+  </tr>
+</table>
 
-| Task | Ask Studio |
-| --- | --- |
-| Editing | “Give the selected items a 10 ms fade-in. Leave the ends alone.” |
-| MIDI | “Shorten these notes by 15%. Keep their start times and velocities.” |
-| Mixing | “Which reverbs are these tracks sending to? Just list the sends for now.” |
-| Forge | “Build an 808 with two knobs, one for pitch decay and one for drive.” |
-| Export | “Render the whole project to a 48 kHz WAV. Use a new filename so I can compare mixes.” |
+---
 
-Peak and RMS measurements run locally. If you ask a model to listen, Studio sends the clip to your configured audio provider. Video frames require a vision model.
+## Download · `v0.3.0-rc.2`
+
+Ships with Agent, Core, and Node.js — no separate MCP setup. Needs **[REAPER 7](https://www.reaper.fm/download.php)** + your own model API key.
+
+| Platform | GitHub | China Mirror | Install |
+| --- | --- | --- | --- |
+| **macOS** (Apple Silicon) | [Download .zip](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | [Mirror .zip](https://openreaper.uglydog.fun/downloads/OpenReaper-Studio-0.3.0-rc.2-macOS-arm64.zip) | Unzip & run `install.command` |
+| **Windows** (x64) | [Download .zip](https://github.com/hexingyuofficial/OpenReaper/releases/download/v0.3.0-rc.2/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | [Mirror .zip](https://openreaper.uglydog.fun/downloads/OpenReaper-Studio-0.3.0-rc.2-Windows-x64.zip) | Unzip & run `install.cmd` ([WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)) |
+
+**Quick start:** Open & quit REAPER 7 once → run the installer → reopen REAPER → set your API key under **OpenReaper → Models → Providers** → select a clip and start chatting.
 
 <details>
-<summary>Where do my settings, chats and Forge sounds live?</summary>
+<summary>More details (paths, Forge portability & legacy standalone MCP v0.2.0)</summary>
 
-The installer adds a REAPER startup hook. Runtime files live in `~/.openreaper/current`, and settings, chats and memory in `~/.openreaper/studio`. On Windows, `~` means `%USERPROFILE%`.
-
-When moving a Forge project, copy `Effects/OpenReaper/Forge` from the REAPER resource folder and any custom textures in `~/.openreaper/studio/private/forge-art`.
+- **Files:** Runtime in `~/.openreaper/current`; settings, chats & memory in `~/.openreaper/studio` (`%USERPROFILE%` on Windows).
+- **Moving Forge projects:** Copy `Effects/OpenReaper/Forge` (REAPER resource folder) and `~/.openreaper/studio/private/forge-art`.
+- **Legacy MCP:** Need the standalone MCP server only? See [v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0) ([guide](https://github.com/hexingyuofficial/OpenReaper/tree/v0.2.0)).
 
 </details>
 
-### Looking for the source or standalone MCP?
+---
 
-The `main` branch contains OpenReaper Studio. For the standalone MCP release, see [v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0).
-
-For an external AI client, see [standalone MCP v0.2.0](https://github.com/hexingyuofficial/OpenReaper/releases/tag/v0.2.0) and its [setup guide](https://github.com/hexingyuofficial/OpenReaper/tree/v0.2.0). Studio also ships `bin/openreaper-mcp` (`.ps1` on Windows). Connect your client manually.
+<p align="center">
+  by <strong>Hexingyu / uglydog studio</strong> · <a href="https://openreaper.uglydog.fun">openreaper.uglydog.fun</a>
+</p>
